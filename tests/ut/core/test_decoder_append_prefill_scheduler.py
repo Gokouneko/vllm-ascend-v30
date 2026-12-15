@@ -26,6 +26,7 @@ from vllm.v1.request import Request as NativeRequest
 from vllm.v1.request import RequestStatus
 
 from vllm_ascend import platform
+from vllm_ascend.ascend_config import SchedulerConfig
 from vllm_ascend.core import decoder_append_prefill_scheduler as append_sched_mod
 from vllm_ascend.core import recompute_scheduler as recompute_sched_mod
 from vllm_ascend.core.kv_cache_interface import FullAttentionSpec
@@ -91,11 +92,14 @@ def scheduler_dependencies(monkeypatch):
         "get_ascend_config",
         lambda: SimpleNamespace(finegrained_tp_config=SimpleNamespace(requires_graph=lambda config: False)),
     )
+    ascend_config = SimpleNamespace(scheduler_config=SchedulerConfig())
+    monkeypatch.setattr(append_sched_mod, "get_ascend_config", lambda: ascend_config)
 
     for name in ("skip_reading_external_kv", "get_max_cache_hit_length"):
         member = getattr(NativeRequest, name, None)
         if member is not None:
             monkeypatch.setattr(TestRequest, name, member, raising=False)
+    return ascend_config
 
 
 @pytest.fixture(
@@ -721,3 +725,58 @@ def test_recompute_builds_auxiliary_metadata_for_local_hit(combined):
     assert metadata is not None
     assert metadata.requests == {req.request_id: 0}
     assert list(metadata.block_hashes[req.request_id]) == req.block_hashes[:3]
+
+
+@pytest.mark.parametrize(
+    "cls",
+    [append_sched_mod.DecoderAppendPrefillScheduler, append_sched_mod.AsyncDecoderAppendPrefillScheduler],
+)
+@pytest.mark.parametrize(
+    "enabled,marked,hits,scheduled",
+    [(False, True, 16, 16), (True, False, 0, 32), (True, True, 0, 0), (True, True, 16, 16)],
+)
+def test_append_pcp_shadow_preserves_admission(
+    scheduler_dependencies, monkeypatch, cls, enabled, marked, hits, scheduled
+):
+    if enabled:
+        scheduler_dependencies.scheduler_config = SchedulerConfig.from_additional_config(
+            {"scheduler_config": {"decoder_append_prefill_enable": True, "decoder_append_pcp_shadow": True}}
+        )
+    log = Mock()
+    monkeypatch.setattr(append_sched_mod, "logger", log)
+    sched = make_scheduler(cls)
+    enqueue(sched, "probe", hits=hits, marked=marked)
+    out = sched.schedule()
+    assert out.num_scheduled_tokens == ({"probe": scheduled} if scheduled else {})
+    assert not sched._pcp_hits
+    if enabled and marked and hits:
+        assert log.info.call_count == 1
+        assert log.info.call_args.args[-3:] == ("short", 16, 0)
+    else:
+        log.info.assert_not_called()
+    if not scheduled:
+        assert sched.update_from_output(out, empty_model_output())[2].outputs[0].stop_reason == -1
+
+
+@pytest.mark.parametrize(
+    "scheduled,expected",
+    [(2048, ("candidate", 1024, 1024)), (1024, ("partial_or_padded", 1024, 0))],
+)
+def test_append_pcp_shadow_split(scheduler_dependencies, monkeypatch, scheduled, expected):
+    scheduler_dependencies.scheduler_config = SchedulerConfig(
+        decoder_append_prefill_enable=True, decoder_append_pcp_shadow=True
+    )
+    log = Mock()
+    monkeypatch.setattr(append_sched_mod, "logger", log)
+    sched = make_scheduler(append_sched_mod.DecoderAppendPrefillScheduler)
+    req = enqueue(sched, "append", hits=8192)
+    req.num_prompt_tokens = req.num_tokens = 10240
+    sched.block_size = 128
+    assert sched._handle_blocked_waiting_request(req)
+    req.num_computed_tokens = sched._get_local_prefix_cache_hit(req)[1]
+    sched.requests["background"] = SimpleNamespace(num_output_tokens=5)
+    output = SimpleNamespace(num_scheduled_tokens={"append": scheduled, "background": 1})
+    sched._observe_append_pcp(output)
+    assert log.info.call_args.args[-4:] == (1, *expected)
+    assert output.num_scheduled_tokens == {"append": scheduled, "background": 1}
+    assert not sched._pcp_hits

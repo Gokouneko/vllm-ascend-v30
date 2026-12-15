@@ -180,6 +180,28 @@ Expected startup log: `Initialized 1 prefill clients and 1 decode clients in wor
     - **Cache-miss fallback:** `"initial_route": "decoder_local"`, `"final_route": "pd"`, `"admission_fallback": true`, and `"fallback_reason": "decoder_cache_miss"`.
     - **Streaming note:** HTTP headers (`X-Proxy-Route`, `X-Decoder-Owner`, `X-Decoder-DP-Rank`, `X-Decoder-Engine-Epoch`) reflect the initial route only; check `proxy_metrics` in streamed chunks for fallback status.
 
+### Optional PCP diagnostics
+
+To measure how often a long append shares a batch with generating requests, enable the following settings on the Decoder. Merge them into your existing `--additional-config` and keep the proxy and prefix-cache settings from the example above. Use the synchronous or asynchronous scheduler with recompute disabled.
+
+```bash
+--additional-config '{"scheduler_config":{"decoder_append_prefill_enable":true,"decoder_append_pcp_shadow":true}}'
+```
+
+Replay a warm session with a long follow-up while other requests generate tokens. Search the Decoder's INFO log for `append_pcp_shadow`. Only the first scheduled chunk after a marked request passes local cache admission is observed. Ordinary requests, rejected cache misses and deferred allocations produce no observation.
+
+For example, a local hit of 8192 tokens, a complete suffix of 2048 tokens and a block size of 128 can produce this record.
+
+```text
+append_pcp_shadow step=42 request='turn-2' local_hit=8192 start=8192 prompt=10240 scheduled=2048 block=128 generating_peers=8 reason=candidate would_owner=1024 would_helper=1024
+```
+
+- `generating_peers` counts other scheduled requests that have already emitted tokens. Use worker traces to confirm actual device overlap.
+- `candidate` requires a complete, block-aligned text suffix of at least 2048 tokens and two blocks, with no replay, recovery, speculation, LoRA or encoder inputs. The threshold is experimental. A chunked first step reports `partial_or_padded` even if the entire uncached suffix is long.
+- `would_owner` and `would_helper` estimate a block-aligned split. The Decoder still computes the entire suffix. The diagnostic sends no work or KV to another worker.
+
+Disable `decoder_append_pcp_shadow` for timed runs to avoid per-request logging overhead. Replay the same workload with Decoder Append-Prefill disabled and enabled to measure its TPOT impact. This diagnostic alone cannot establish a PCP speedup.
+
 ## Configuration Parameters
 
 `Required` indicates whether a parameter must be supplied explicitly; omitted parameters use defaults. Enabling the feature requires both `scheduler_config.decoder_append_prefill_enable=true` (with `--enable-prefix-caching`) on every Decoder and `--enable-decoder-append-prefill` at the proxy.
@@ -191,6 +213,7 @@ Configure this field under `scheduler_config` in `--additional-config` (see [Add
 | Parameter | Type | Default Value | Required | Value Range | Description |
 | --- | --- | --- | --- | --- | --- |
 | `scheduler_config.decoder_append_prefill_enable` | bool | `false` | No | `true`, `false` | Enables local cache-hit admission and selects `DecoderAppendPrefillScheduler` or `AsyncDecoderAppendPrefillScheduler` on P/D Decode nodes (`kv_role="kv_consumer"`). Requires `--enable-prefix-caching` and proxy `--enable-decoder-append-prefill`. |
+| `scheduler_config.decoder_append_pcp_shadow` | bool | `false` | No | `true`, `false` | Logs [PCP diagnostics](#optional-pcp-diagnostics) with Decoder Append-Prefill enabled and recompute disabled. |
 
 ### Proxy Server Parameters
 

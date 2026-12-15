@@ -23,6 +23,7 @@ install global patches or change the API server's terminal-event handling.
 from collections import defaultdict
 from typing import TYPE_CHECKING
 
+from vllm.logger import logger
 from vllm.v1.core.kv_cache_manager import KVCacheBlocks
 from vllm.v1.core.sched.async_scheduler import AsyncScheduler
 from vllm.v1.core.sched.output import SchedulerOutput
@@ -31,6 +32,7 @@ from vllm.v1.engine import EngineCoreOutput, EngineCoreOutputs
 from vllm.v1.outputs import ModelRunnerOutput
 from vllm.v1.request import Request, RequestStatus
 
+from vllm_ascend.ascend_config import get_ascend_config
 from vllm_ascend.core.recompute_scheduler import RecomputeScheduler
 
 if TYPE_CHECKING:
@@ -38,6 +40,8 @@ if TYPE_CHECKING:
 else:
     _SchedulerBase = object
 
+# Diagnostic threshold for a hypothetical two-way split.
+_PCP_SHADOW_MIN_TOKENS = 2048
 
 # The standalone proxy consumes these stop reasons. Valid stop token IDs are nonnegative.
 DECODER_CACHE_MISS = -1
@@ -135,6 +139,8 @@ class DecoderAppendPrefillScheduler(DecoderCacheAdmissionMixin, Scheduler):
         self._running_lora_ids: set[int] = set()
         self._lora_scan_step = -1
         self._lora_scan_offset = 0
+        self._pcp_shadow = get_ascend_config().scheduler_config.decoder_append_pcp_shadow
+        self._pcp_hits: dict[str, tuple[Request, int]] = {}
 
     def _running_loras_for_admission(self) -> set[int]:
         if self._lora_scan_step != self.current_step:
@@ -189,10 +195,65 @@ class DecoderAppendPrefillScheduler(DecoderCacheAdmissionMixin, Scheduler):
         admitted = self._admitted_prefix
         self._admitted_prefix = None
         if admitted is not None and admitted[0] is request:
+            if self._pcp_shadow:
+                self._pcp_hits[request.request_id] = (request, admitted[1][1])
             return admitted[1]
         return super()._get_local_prefix_cache_hit(request, max_cache_hit_length)
 
+    def _observe_append_pcp(self, output: SchedulerOutput) -> None:
+        """Log hypothetical splits before the scheduler advances request state."""
+        # One scheduler pass only. A retry must observe a new residency check.
+        if not self._pcp_hits:
+            return
+        hits, self._pcp_hits = self._pcp_hits, {}
+        counts = output.num_scheduled_tokens
+        # A conservative indicator of concurrent generation, not a device step count.
+        generating = sum(self.requests[rid].num_output_tokens > 0 for rid in counts if rid in self.requests)
+        for rid, (req, local_hit) in hits.items():
+            length = counts.get(rid, 0)
+            if length <= 0 or self.requests.get(rid) is not req:
+                continue
+            start = req.num_computed_tokens
+            block = self.block_size
+            # First milestone: one complete, uncached suffix, no replay or recovery.
+            reason = "candidate"
+            if (
+                req.num_preemptions
+                or req.num_output_tokens
+                or req.num_stale_output_tokens
+                or getattr(req, "num_in_flight_tokens", 0)
+            ):
+                reason = "not_initial"
+            elif getattr(self, "prefix_replay_tokens", 0) or local_hit != start:
+                reason = "replay_or_nonlocal"
+            elif self.num_spec_tokens or req.lora_request or req.has_encoder_inputs or req.mm_features:
+                reason = "unsupported"
+            elif start + length != req.num_prompt_tokens:
+                reason = "partial_or_padded"
+            elif length < max(_PCP_SHADOW_MIN_TOKENS, 2 * block):
+                reason = "short"
+            elif start % block or length % block:
+                reason = "unaligned"
+            owner = length // (2 * block) * block if reason == "candidate" else length
+            logger.info(
+                "append_pcp_shadow step=%s request=%r local_hit=%d start=%d prompt=%d "
+                "scheduled=%d block=%d generating_peers=%d reason=%s would_owner=%d would_helper=%d",
+                self.current_step,
+                rid,
+                local_hit,
+                start,
+                req.num_prompt_tokens,
+                length,
+                block,
+                generating - int(req.num_output_tokens > 0),
+                reason,
+                owner,
+                length - owner,
+            )
+
     def _update_after_schedule(self, scheduler_output: SchedulerOutput) -> None:
+        if self._pcp_shadow:
+            self._observe_append_pcp(scheduler_output)
         super()._update_after_schedule(scheduler_output)
         self._admitted_prefix = None
         self._record_decoder_cache_rejections(scheduler_output, self._step_rejections)
