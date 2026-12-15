@@ -73,3 +73,9 @@ Affinity does not move a conversation away from a busy prefill endpoint, so it
 can trade load balance for cache reuse. It does not reserve cache space or
 guarantee hits after eviction, service restart or prompt-prefix changes. Decode
 requests still use the existing KV-transfer flow and load-based scheduler.
+
+## Decoder Append-Prefill experiments
+
+The [single-node PCP experiment guide (中文)](pcp_shadow/README.md) covers the
+PR #19884 proxy, two-turn workloads, Decoder diagnostics and paired TPOT
+measurements. Use `pcp_shadow/run.py` to manage the services and benchmark.

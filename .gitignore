@@ -238,3 +238,6 @@ csrc/third_party/
 
 # local build cache
 .vllm_ascend/
+
+# Local Decoder Append-Prefill experiment outputs
+pcp-results/
