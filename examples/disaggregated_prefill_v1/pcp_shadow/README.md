@@ -115,6 +115,19 @@ grep 'append_pcp_shadow ' "$OUT/main/01-S/decoder.log" | head
 
 保存单次实验目录中的 `config.json`、`preflight.log`、`summary.json`、`SUCCESS`，以及每个子目录中的 `commands.json`、`requests.jsonl`、`prefiller.log`、`decoder.log`、`proxy.log`。`SUCCESS` 只表示脚本的检查通过。中途失败也会尽可能写汇总，先定位错误再补跑。分享日志前检查其中的内网地址、模型路径和其他环境信息。
 
+### 离线复核逐请求停顿
+
+[pcp_shadow_trace_audit.py](./pcp_shadow_trace_audit.py) 只使用 Python 标准库。可以在另一台电脑读取已有实验结果，无需重新启动 P/D。每个输入目录需包含有效的 A/B 配对 `summary.json`，并保留各组子目录下的 `requests.jsonl`。以下示例在仓库根目录执行，路径可替换为实际结果目录，也可以只传一个目录。
+
+```bash
+python3 examples/disaggregated_prefill_v1/pcp_shadow/pcp_shadow_trace_audit.py \
+  "$OUT/main" "$OUT/u4096" --gap-ms 100 > pcp-shadow-trace-review.json
+```
+
+输出按输入路径分组。先看 `trace.B_slowest_roles` 和 `trace.B_slowest`，核对最慢请求的角色和首个流式间隔。再看 `trace.S_by_first_admission_wave_and_reason`，比较不同准入步的续写在首个 token 后出现超过 100 ms 停顿的次数。首块只含一个 token 时才纳入该项统计。客户端间隔重合只能提示可能的干扰。
+
+也可以直接传入汇总 JSON 文件。此时或目录中没有逐请求日志时，只复核汇总指标，输出中的 `trace` 为 `null`。
+
 ## 5. 分开启动与压测
 
 需要手动调整流量时，在终端一执行下方命令。`--serve-only` 保持服务运行，等看到 `Ready for bench.py` 再操作。
