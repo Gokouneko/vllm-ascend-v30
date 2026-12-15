@@ -4,6 +4,8 @@
 
 **只需两张空闲卡。** 分支 `pcp/pr19884-shadow` 基于原始 PR 提交 `9780fae58`，观测代码从 `eda7fa5a6` 开始。D 仍完成全部计算。`would_helper` 是计划长度，当前没有 helper 前向、跨卡 KV 回传或 PCP 加速数据。
 
+跑通本手册后，若有第三张空闲卡，可以按 [G0 通信检查手册](../pcp_live_g0/README.md)验证 D 和辅助卡之间的独立通信。该检查复用这里的启动器和压测脚本。
+
 ## 1. 准备已有的昇腾实验容器
 
 沿用单机 Qwen3-1.7B、P 卡 8、D 卡 9、MooncakeConnectorV1 的环境。需要已经配好的 CANN、torch-npu、匹配该 PR 的 vLLM V1、Ascend 版 Mooncake 和本地模型。以下命令在同一容器、同一 Python 环境执行。请先确认卡空闲，原服务和代理不占用实验端口。
