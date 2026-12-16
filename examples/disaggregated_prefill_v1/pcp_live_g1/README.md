@@ -54,6 +54,25 @@ timeout -k 60s 7200s python3 launch_g1.py "${ARGS[@]}"
 
 数值检查按位比较 BF16 新增 K/V 和转成 FP32 的首个 logits。报告逐层最大绝对误差、相对 L2 和首处差异。`first_difference` 的 KV 下标依次为 K/V（0/1）、后缀内位置、KV 头、通道。位置加 8192 得到绝对位置。前缀只比较按逻辑顺序计算的哈希。任何缺失的实算证据都不能算通过。
 
+### 离线分析 G1 的数值差异
+
+将 [g1_diagnose.py](g1_diagnose.py) 单独复制到保留原始结果的机器。只需 Python 3 和 NumPy，无须启动模型或占用 NPU。传入一到两个不同的 G1 结果根目录，下面用两个示例路径。
+
+```bash
+python3 g1_diagnose.py \
+  /workspace/m0/pcp-results/g1-01 \
+  /workspace/m0/pcp-results/g1-02 \
+  --out g1-detail.json
+```
+
+每个目录需保留状态为 `G1_PASS` 或 `G1_REVIEW` 的 `report.json`、B1/B2/C 各自的 `worker.json` 和 `requests.jsonl`，以及 B1 和 C 各自的 `layer-00.bin` 至 `layer-27.bin` 与 `logits.bin`。仅有汇总 JSON 时无法还原每半段的误差。请选择尚不存在的输出文件。
+
+- `runs[].per_half` 和 `runs[].layers` 把 B1 对 C 的误差分为 D_K、D_V、H_K、H_V。重点比较 D 最后 128 个位置、H 最前 128 个位置与各自内部区域。
+- `runs[].logits` 记录首步前两名及其分差，`runs[].outputs` 统计每轮不同的 token 数量。
+- 传入两次实验且续写输入和前缀 KV 哈希都相同时，`repeat` 会逐字节核对两次 C 组的新增 KV 和首步 logits。
+
+脚本只生成诊断文件，保留原验收结论。带回 `g1-detail.json` 即可分析，无需传输原始张量。
+
 ### 失败定位
 
 - 首先检查 `preflight.log` 和所在组的 `prefiller.log`、`decoder.log`、`proxy.log`。预检失败、外部中断或启动前报错时可能尚无 report。
