@@ -1,0 +1,88 @@
+# PR #19884 · G1 单条续写的真实 PCP 实验
+
+**先验证正确性。** 同一条 4096-token 续写先在 D 上完整执行两次，再由 D 和 H 各执行 2048 个位置。三个独立服务组都走 PR #19884 的代理、Mooncake 和本地续写。H 加载同一份 Qwen3-1.7B 权重。D 保留完整 KV、采样权和后续解码。验收包含第三轮前缀复用。
+
+分支 `pcp/pr19884-g1` 从 `ec4665dfa` 分出，包含 PR #19884 和之前的单机实验工具。G0 的通信探针留在 `pcp/pr19884-shadow`。G1 不导入 G0。这里仅在专用测试进程中安装一次性 worker，未改变默认服务行为。
+
+## 1. 联网 PC 下载
+
+在已克隆的 fork 根目录执行。用显式 refspec 可兼容之前只克隆了一个分支的 PC。
+
+```bash
+git fetch origin refs/heads/pcp/pr19884-g1:refs/remotes/origin/pcp/pr19884-g1
+git switch --no-track -c pcp/pr19884-g1 origin/pcp/pr19884-g1
+git rev-parse HEAD
+```
+
+如果本地已经有 G1 分支，第二行改用 `git switch pcp/pr19884-g1`，再执行 `git merge --ff-only origin/pcp/pr19884-g1`。如果只需带文件去另一台设备，可以直接在 fetch 后打包，不必切换分支。
+
+```bash
+git archive --format=zip --output=pcp_live_g1.zip --prefix=pcp_live_g1/ \
+  origin/pcp/pr19884-g1:examples/disaggregated_prefill_v1/pcp_live_g1
+```
+
+在实验容器解压到新的目录。**保留容器里已经跑通的 0.34.0rc1 移植、代理和 `pcp_shadow` 脚本**，包括现场使用的 `check_env.py`。无需替换平台文件或重新安装整仓。
+
+## 2. 现场执行
+
+在 `pcp_live_g1` 目录执行。激活之前的 vLLM / torch-npu / Mooncake 环境，保留原 HCCL 网络配置。使用单机三张空闲卡，例子沿用 P=8、D=9、H=10。模型必须是三端共享的未量化 BF16 Qwen3-1.7B 本地目录。测试期间不要接入其他流量。
+
+三个服务组依次启动和关闭。D 需要额外的临时计算空间，包括约 448 MiB 的待提交 KV。H 单独加载模型并使用独立单卡 vLLM 引擎。每组保存约 448 MiB 的 KV，结果盘建议至少空出 3 GiB。不要把结果目录放进 Git。
+
+```bash
+npu-smi info
+MODEL=/models/Qwen3-1.7B
+EXP=/vllm-workspace/vllm-ascend/examples/disaggregated_prefill_v1/pcp_shadow
+OUT=/workspace/m0/pcp-results/g1-$(date +%Y%m%d-%H%M%S)
+ARGS=(--exp-dir "$EXP" --model "$MODEL" --p-device 8 --d-device 9 --helper-device 10 --out "$OUT")
+
+python3 launch_g1.py "${ARGS[@]}" --dry-run
+timeout -k 60s 7200s python3 launch_g1.py "${ARGS[@]}"
+```
+
+把 MODEL 改为实际路径，使用 Bash。每次正式运行指定新的 OUT。预演只打印命令。默认 HTTP 端口为 19000 至 19002，KV 基准端口为 36000，独立通信端口为 29587。若冲突，用 `--port`、`--kv-port`、`--link-port` 分别调整。H 的会合地址是本机回环地址。服务默认启动超时为 900 秒，每轮请求超时为 600 秒。
+
+## 3. 判断结果
+
+**先看 `$OUT/report.json`。** 文件汇总三个服务组的请求 ID、前缀命中、D/H 各层计算量、通信量、输入输出哈希、数值误差和首个差异。可直接把这个文件带回分析。原始 `.bin` 文件留在实验机，包含模型中间数据。需要离线重算时，在有 NumPy 的环境运行 `python3 g1_verify.py "$OUT"`。
+
+| 状态 | 含义和处理 |
+| --- | --- |
+| `G1_PASS` | 两组对照都通过严格校验，退出码 0，产生 `SUCCESS`。再考虑混合批次性能实验。 |
+| `G1_REVIEW` | 生成结果一致，但前缀 KV 摘要、新增 KV 或 logits 有数值差异。退出码 1。先看 B1_vs_B2 自身波动，再定位 B1_vs_C 首个分歧。 |
+| `G1_FAIL` | 运行、证据、路由、首 token 或后续生成不符合要求。退出码非零。检查失败阶段和日志。 |
+
+数值检查按位比较 BF16 新增 K/V 和转成 FP32 的首个 logits。报告逐层最大绝对误差、相对 L2 和首处差异。`first_difference` 的 KV 下标依次为 K/V（0/1）、后缀内位置、KV 头、通道。位置加 8192 得到绝对位置。前缀只比较按逻辑顺序计算的哈希。任何缺失的实算证据都不能算通过。
+
+### 失败定位
+
+- 首先检查 `preflight.log` 和所在组的 `prefiller.log`、`decoder.log`、`proxy.log`。预检失败、外部中断或启动前报错时可能尚无 report。
+- `skipped.json` 表示未满足准入条件，原路径仍可能完成请求。若没有 `entry.json`，核对自定义 worker 是否生效、是否实际命中 8192，以及 D 是否在该组目录启动。
+- C 组额外看 `helper.log`。有 `ready.json` 表示 H 已加载模型，有 `open.json` 表示 D 已校验本步位置并请求建链。若未生成 `helper.json`，先看两端日志中的第一个异常。
+- H 失联、通信或缓存写回失败后，终止本次隔离实验，禁止继续复用这组 KV。启动器会尝试关闭本次实验的进程组。外部超时后按各组 `pids.json` 和 `npu-smi info` 核实清理，再使用新目录重试。
+
+## 4. 计算路径与验收细节
+
+三组都使用同步调度、eager、block 128、TP=DP=原生 PCP=1、预算 8192、单会话、无背景流、无推测解码。每次从头启动，种子固定为 19884，每轮贪心生成 32 个 token。原始脚本的 `S` 标识仅用于保留调度诊断，G1 的 B1/B2/C 区分实际执行方式。
+
+| 轮次 | 输入长度 | 预期路由 | 核验目标 |
+| --- | ---: | --- | --- |
+| prime | 8161 | 普通 P/D | 首轮加上 31 个已有 KV 的生成位置，形成 8192 前缀 |
+| append | 12288 | decoder_local | 8192 命中，剩余 4096 完整调度。只有 C 在这一步分片 |
+| reuse | 12416 | decoder_local | 包含前轮完整生成，实际复用 12288 个位置，走 D 原路径补算 128 |
+
+1. [启动器](launch_g1.py)和[检查器](g1_verify.py)关联客户端 ID、响应 ID 和 worker 请求，逐轮校验路由、无回退、输入哈希、32 个输出 ID 和下一轮历史。三个服务组分别记录实际输入，若前轮已分歧，后轮输入也会被标出。
+2. [D worker](g1_worker.py)只接受与客户端完整提示哈希匹配、无同批请求的本地续写。调度器维护全部 4096 个位置和 D 的完整槽位。B1/B2 用原模型直接前向。C 在模型入口切分，D 仅计算位置 `[8192,10240)`，H 仅计算 `[10240,12288)`。每层记录 D 的 QKV 投影行数和 H 的实际 query 行数。
+3. [分片代码](g1_split.py)在两侧保留原模型的投影、归一化、绝对位置 RoPE、MLP 和输出层归一化。在选中步骤里临时接管 attention，按 D 真实块表取历史 K/V，使用右对齐的因果 FIA。H 的 query 可见完整历史、低半段和高半段截至自身的位置。两侧不共享物理块号。
+4. [H worker](g1_helper.py)和[独立 HCCL 链路](g1_link.py)执行 58 次有序广播。先发后半段输入 ID，每层 D 发前缀和低半段 KV，H 发高半段 KV。最后 H 发回归一化后的末位隐藏状态。D 发出 1120 MiB 加 16 KiB，接收 224 MiB 加 4 KiB。包含 896 MiB 冷前缀，无热缓存假设。
+5. D 收齐所有层后才按原槽位提交完整新增 KV，逐层从真实缓存读回并核对。逻辑输出保留 4096 行，H 只回传末位，其他无人消费的高半段行置零。D 检查原采样器只取该末位，由原模型计算 logits 并采样。此实现不适用于 prompt logprobs、池化、并发请求或需要完整隐藏序列的任务。
+
+该实验采用同步通信、完整前缀拷贝、逐层读回和磁盘快照。**不要用本轮耗时估算 TPOT 改善。** 下一阶段才测试背景解码、混合调度步和热前缀。
+
+## 5. 开发自测
+
+在含 PyTorch 和 NumPy 的环境执行，测试会复用相邻或现场默认路径下的 `pcp_shadow`。无需 NPU。小模型数值测试用两路 CPU 计算和非连续物理页，对照按行计算的完整因果注意力。NPU 算子、HCCL 和 vLLM 服务兼容性需要现场验证。
+
+```bash
+python3 -m unittest discover -s . -p 'test*.py' -v
+```
