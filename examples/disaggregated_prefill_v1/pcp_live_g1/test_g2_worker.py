@@ -20,6 +20,7 @@ import g2_transport
 import torch
 from g1_verify import digest
 from g2_verify import MIXED, WARM
+from g21_runtime import DEFERRED
 from test_g1_split import Wire, cpu_fia
 from test_g2_execution import MixedModelFixture, cpu_mixed
 from test_g2_layout import CFG
@@ -132,7 +133,26 @@ class TestWorker(MixedModelFixture):
         self.assertNotIn("compute_logits", vars(self.model))
 
     def test_mixed_then_delayed_sampler_and_reuse(self):
+        self.exercise_split(None)
+
+    def test_inline_g21(self):
+        self.exercise_split("C0")
+
+    def test_deferred_g21(self):
+        self.exercise_split("C1")
+
+    def test_deferred_rehearsal_g21(self):
+        self.exercise_split("C2")
+
+    def exercise_split(self, label):
         mod = self.mod
+        request = {"request": "prime"}
+        if label:
+            self.folder = self.folder.parent / label / "C"
+            self.folder.mkdir(parents=True)
+            self.stack.enter_context(patch.object(Path, "cwd", return_value=self.folder))
+            mod.save(self.folder / "g21.json", dict(label=label))
+            request["g21_label"] = label
         helper = deepcopy(self.model)
         peer = NS(model_runner=NS(get_model=lambda: helper), vllm_config=NS())
         ready = dict(model="tiny", visible="10", helper_model=True)
@@ -154,7 +174,7 @@ class TestWorker(MixedModelFixture):
         )
         oracle = self.oracle([layer.kv_cache.clone() for layer in self.layers])
         with ThreadPoolExecutor(max_workers=1) as pool:
-            task = pool.submit(g2_transport.run_helper, peer, {"request": "prime"}, self.plan["port"], lambda _: ready)
+            task = pool.submit(g2_transport.run_helper, peer, request, self.plan["port"], lambda _: ready)
             try:
                 prime = NS(num_scheduled_tokens={"prime": 1}, inputs=(torch.tensor([7]), torch.tensor([7])))
                 with (
@@ -164,18 +184,32 @@ class TestWorker(MixedModelFixture):
                     self.worker.execute_model(prime)
                 mod.save(self.folder / "armed.json", self.armed)
                 self.worker.execute_model(self.output)
+                self.assertFalse(self.worker._g2_step.sampled)
+                logits = self.worker.sample_tokens()
+                self.assertTrue(torch.equal(logits, 2 * oracle[[0, 1, -1]].float()))
+                self.worker.execute_model(NS(num_scheduled_tokens={"a": 1}, scheduled_new_reqs=[]))
+                self.assertEqual(self.worker._g2_channel is d, label in DEFERRED)
+                if label in DEFERRED:
+                    self.assertFalse(task.done())
+                    self.assertFalse((self.folder / "release.json").exists())
+                reuse = NS(req_id="reuse", prompt_token_ids=self.prompt + [1, 2], num_computed_tokens=CFG.end)
+                self.worker.execute_model(NS(num_scheduled_tokens={"reuse": CFG.block}, scheduled_new_reqs=[reuse]))
+                self.assertIsNone(self.worker._g2_channel)
+                result = task.result(timeout=5)
             finally:
                 # A failing assertion before admission must not park the helper in the 540-second wait.
-                (self.folder / "entry.json").touch()
-            result = task.result()
+                if not task.done():
+                    (self.folder / "skipped.json").touch()
         self.assertEqual(result["counts"], [4, 4])
         self.assertEqual(result["calls"], 2 * CFG.layers + 2)
-        self.assertFalse(self.worker._g2_step.sampled)
-        logits = self.worker.sample_tokens()
-        self.assertTrue(torch.equal(logits, 2 * oracle[[0, 1, -1]].float()))
-        reuse = NS(req_id="reuse", prompt_token_ids=self.prompt + [1, 2], num_computed_tokens=CFG.end)
-        self.worker.execute_model(NS(num_scheduled_tokens={"reuse": CFG.block}, scheduled_new_reqs=[reuse]))
         evidence = mod.read(self.folder, "worker")
+        if label:
+            for endpoint in (evidence, result):
+                self.assertEqual(endpoint["g21_label"], label)
+                self.assertEqual(endpoint["teardown_phase"], "reuse" if label in DEFERRED else "mixed")
+                self.assertEqual(len(endpoint["broadcasts"]["exchange_ms"]), 2 * CFG.layers + 2)
+            self.assertEqual("rehearsal_ms" in mod.read(self.folder, "warm_helper"), label == "C2")
+            self.assertEqual(result.get("release_request"), "reuse" if label in DEFERRED else None)
         self.assertEqual(evidence["counts"], [6, 6])
         self.assertEqual(evidence["top1"], logits.argmax(dim=-1).tolist())
         self.assertTrue(evidence["kv_checked"])

@@ -231,6 +231,8 @@ def run_mode(a, mode, *, worker_cls=None, prepare=None, workload=None, shadow=No
     run.check_ports(a)
     if mode == "C":
         with socket.socket() as sock:
+            # Repeated G2.1 arms reuse the rendezvous port after the prior TCPStore exits.
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             sock.bind(("127.0.0.1", a.link_port))
     processes = {}
     try:

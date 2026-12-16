@@ -16,6 +16,7 @@ from g1_verify import digest, require
 from g1_worker import Append, owner_state, prefill_tokens, save
 from g2_bootstrap import engine
 from g2_transport import counters, warm_owner, wire
+from g21_runtime import DEFERRED, HotTransfer, arm_label
 from vllm.forward_context import get_forward_context
 
 from vllm_ascend.ops.rotary_embedding import update_cos_sin
@@ -150,7 +151,7 @@ class MixedAppend(Append):
         with temporary_method(self.model, "compute_logits", logits):
             yield
 
-    def verify_reuse(self, req, size):
+    def verify_reuse(self, req, size, release=None):
         require(
             self.sampled
             and self.record["committed"]
@@ -160,6 +161,8 @@ class MixedAppend(Append):
             and digest(list(prefill_tokens(req)[: self.layout.end])) == self.record["prompt_sha256"],
             "Expected a reuse of the exact append history after background streams drained",
         )
+        if release is not None:
+            release(self, req.req_id)
         if self.split:
             execution.verify_append(self.layers, self.pages, self.written, self.layout)
             self.written = None
@@ -183,7 +186,10 @@ class G2Worker(NPUWorker):
                 ready["helper_model"] and ready["visible"] != state["visible"] and ready["model"] == state["model"],
                 "Wrong warm helper",
             )
-            save(folder / "open.json", dict(request=request, model=state["model"], g2_warm=True))
+            message = dict(request=request, model=state["model"], g2_warm=True)
+            if self._g21_label:
+                message["g21_label"] = self._g21_label
+            save(folder / "open.json", message)
             channel = self._g2_stack.enter_context(link(0, plan["port"], wire(G1)))
         signature = warm_owner(channel, layers, pages, G1)
         if channel is not None:
@@ -227,21 +233,45 @@ class G2Worker(NPUWorker):
         with temporary_method(model, "forward", forward):
             return call()
 
+    def _close_link(self, step, reuse_request=None):
+        if reuse_request is not None:
+            require(self._g21_label in DEFERRED and self._g2_channel is not None, "No deferred link")
+            save(
+                step.folder / "release.json",
+                dict(label=self._g21_label, request=step.record["request"], reuse_request=reuse_request),
+            )
+        start = time.monotonic_ns()
+        self._g2_stack.close()
+        stop = time.monotonic_ns()
+        step.record["teardown_ms"] = (stop - start) / 1e6
+        if self._g21_label:
+            step.record.update(
+                teardown_phase="reuse" if reuse_request is not None else "mixed" if step.split else "none",
+                teardown_start_ns=start,
+                teardown_end_ns=stop,
+            )
+        self._g2_channel = None
+        require(owner_state(self, self._g2_plan["model"]) == self._g2_state, "Default decoder group changed")
+
     def _mixed(self, call, output, folder, plan):
         armed = read(folder, "armed")
         require(all(armed.get(k) == v for k, v in plan.items()), "Armed config changed")
         req, peers = admit(output, armed)
         require(self._g2_state == owner_state(self, plan["model"]), "Owner state changed since prime")
         step = MixedAppend(folder, self.model_runner.get_model(), armed, req, self._g2_state, layout=G1)
-        step.prepare(peers, self._g2_prefix, self._g2_channel)
+        channel = self._g2_channel
+        if self._g21_label and step.split:
+            channel = HotTransfer(channel)
+        step.prepare(peers, self._g2_prefix, channel)
         with step.model_step(), step.sampler():
             result = call()
-        stop = time.monotonic_ns()
-        self._g2_stack.close()
-        step.record["teardown_ms"] = (time.monotonic_ns() - stop) / 1e6
-        require(owner_state(self, plan["model"]) == self._g2_state, "Default decoder group changed")
+        if self._g21_label:
+            step.record.update(g21_label=self._g21_label, mixed_start_ns=step.model_start)
+            if step.split:
+                step.record["broadcasts"] = channel.trace
+        if self._g21_label not in DEFERRED:
+            self._close_link(step)
         self._g2_step = step
-        self._g2_channel = None
         step.channel = None
         return result
 
@@ -254,6 +284,7 @@ class G2Worker(NPUWorker):
         folder = Path.cwd()
         if not hasattr(self, "_g2_plan"):
             self._g2_plan = read(folder, "g2")
+            self._g21_label = arm_label(folder)
             require(self._g2_plan["mode"] == folder.name and folder.name in ("B1", "C"), "Wrong G2 directory")
             self._g2_stack = ExitStack()
         sizes = scheduler_output.num_scheduled_tokens
@@ -264,7 +295,8 @@ class G2Worker(NPUWorker):
                 require(step.sampled, "Another step arrived before synchronous mixed sampling")
                 if len(sizes) == 1 and G1.block in sizes.values() and len(scheduler_output.scheduled_new_reqs) == 1:
                     req = scheduler_output.scheduled_new_reqs[0]
-                    step.verify_reuse(req, sizes[req.req_id])
+                    release = self._close_link if self._g21_label in DEFERRED else None
+                    step.verify_reuse(req, sizes[req.req_id], release)
                     self._g2_done = True
                     self._g2_step = None
                 return call()
@@ -285,7 +317,12 @@ class G2Worker(NPUWorker):
         step = getattr(self, "_g2_step", None)
         if step is None or step.sampled:
             return super().sample_tokens(*args, **kwargs)
-        with step.sampler():
-            result = super().sample_tokens(*args, **kwargs)
-        require(step.sampled, "Missing mixed sampler evidence")
-        return result
+        try:
+            with step.sampler():
+                result = super().sample_tokens(*args, **kwargs)
+            require(step.sampled, "Missing mixed sampler evidence")
+            return result
+        except Exception as exc:
+            save(step.folder / "skipped.json", dict(error=str(exc), stage="sample"))
+            self._g2_stack.__exit__(*sys.exc_info())
+            raise

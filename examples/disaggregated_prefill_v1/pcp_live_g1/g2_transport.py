@@ -10,6 +10,7 @@ from pathlib import Path
 
 from g1_link import link
 from g1_verify import digest, require
+from g21_runtime import DEFERRED, HotTransfer, arm_label, wait_for_release
 
 
 def wire(cfg):
@@ -73,6 +74,9 @@ def run_helper(worker, request, port, worker_state):
     from vllm_ascend.ops.rotary_embedding import update_cos_sin
 
     folder = Path.cwd()
+    label = arm_label(folder)
+    require(label == request.get("g21_label"), "D and H were started for different experiments")
+    details = {}
     state = worker_state(worker)
     model = worker.model_runner.get_model()
     start = time.monotonic_ns()
@@ -83,6 +87,11 @@ def run_helper(worker, request, port, worker_state):
             kv = transfer(0, G1.shape(G1.prefix))
             prefixes.append(kv)
             checksum.update(kv.cpu().view(torch.int16).numpy())
+        rehearsal = {}
+        if label == "C2":
+            from g21_rehearsal import rehearse
+
+            rehearsal = rehearse(worker, model, prefixes, G1)
         transfer(1, (1,), torch.ones(1, dtype=torch.int64, device=prefixes[0].device))
         prepared = counters(transfer)
         save(
@@ -90,6 +99,7 @@ def run_helper(worker, request, port, worker_state):
             dict(
                 **state,
                 **prepared,
+                **rehearsal,
                 request=request["request"],
                 prefix_sha256=checksum.hexdigest(),
                 warm_ms=(time.monotonic_ns() - start) / 1e6,
@@ -98,9 +108,13 @@ def run_helper(worker, request, port, worker_state):
         # Avoid parking an HCCL operation across unrelated background steps.
         deadline = time.monotonic() + 540
         while not (folder / "entry.json").is_file():
+            if (folder / "skipped.json").is_file():
+                raise RuntimeError("Mixed step rejected by D")
             if time.monotonic() >= deadline:
                 raise TimeoutError("No mixed append admitted after warmup")
             time.sleep(0.001)
+        if label:
+            transfer = HotTransfer(transfer)
         ids = transfer(0, (G1.half,))
         begin = time.monotonic_ns()
         entry = json.loads((folder / "entry.json").read_text())
@@ -118,10 +132,20 @@ def run_helper(worker, request, port, worker_state):
         transfer(1, (1, G1.hidden), last)
         forward_ms = (time.monotonic_ns() - begin) / 1e6
         hot = counters(transfer, prepared)
+        if label:
+            details.update(g21_label=label, broadcasts=transfer.trace, teardown_phase="mixed")
+            if label in DEFERRED:
+                reuse = wait_for_release(folder, label, entry["request"])
+                details.update(release_request=reuse, teardown_phase="reuse")
+            details["teardown_start_ns"] = time.monotonic_ns()
+    if label:
+        end = time.monotonic_ns()
+        details.update(teardown_end_ns=end, teardown_ms=(end - details["teardown_start_ns"]) / 1e6)
     require(state == worker_state(worker), "Helper model or default group changed")
     return dict(
         **state,
         **hot,
+        **details,
         request=entry["request"],
         prompt_sha256=entry["prompt_sha256"],
         token_sha256=token_hash,
