@@ -17,8 +17,9 @@ _WIRE = (
 
 
 class Transfer:
-    def __init__(self, comm):
+    def __init__(self, comm, wire=None):
         self.comm = comm
+        self.wire = _WIRE if wire is None else wire
         self.calls = self.tx_bytes = self.rx_bytes = 0
         self.exchange_ms = 0.0
 
@@ -26,9 +27,9 @@ class Transfer:
         import torch
 
         i = self.calls
-        if i >= len(_WIRE) or (src, tuple(shape)) != _WIRE[i][:2]:
-            raise ValueError(f"Out-of-order G1 broadcast {i}, got source {src} and shape {shape}")
-        dtype = getattr(torch, _WIRE[i][2])
+        if i >= len(self.wire) or (src, tuple(shape)) != self.wire[i][:2]:
+            raise ValueError(f"Out-of-order PCP broadcast {i}, got source {src} and shape {shape}")
+        dtype = getattr(torch, self.wire[i][2])
         sending = src == self.comm.rank
         if sending:
             if (
@@ -61,7 +62,7 @@ class Transfer:
 
 
 @contextmanager
-def link(rank, port):
+def link(rank, port, wire=None):
     import torch
     from vllm.distributed.utils import StatelessProcessGroup
 
@@ -75,9 +76,10 @@ def link(rank, port):
     try:
         if not comm.available or comm.disabled or (comm.rank, comm.world_size) != (rank, 2):
             raise RuntimeError("Expected an active two-rank HCCL link")
-        transfer = Transfer(comm)
+        transfer = Transfer(comm, wire)
         yield transfer
-        if transfer.calls != len(_WIRE):
-            raise RuntimeError(f"Incomplete G1 exchange ({transfer.calls}/{len(_WIRE)} broadcasts)")
+        if transfer.calls != len(transfer.wire):
+            protocol = "G1" if wire is None else "G2"
+            raise RuntimeError(f"Incomplete {protocol} exchange ({transfer.calls}/{len(transfer.wire)} broadcasts)")
     finally:
         comm.close()

@@ -1,0 +1,291 @@
+# SPDX-License-Identifier: Apache-2.0
+"""One isolated G2 session. Keep the scheduler's logical batch and the original sampler."""
+
+from __future__ import annotations
+
+import json
+import sys
+import time
+from contextlib import ExitStack, contextmanager
+from pathlib import Path
+
+import torch
+from g1_link import link
+from g1_split import G1, attention_layers, temporary_method
+from g1_verify import digest, require
+from g1_worker import Append, owner_state, prefill_tokens, save
+from g2_bootstrap import engine
+from g2_transport import counters, warm_owner, wire
+from vllm.forward_context import get_forward_context
+
+from vllm_ascend.ops.rotary_embedding import update_cos_sin
+from vllm_ascend.worker.worker import NPUWorker
+
+layout_checks = engine("layout")
+execution = engine("execution")
+
+
+def read(folder, name):
+    return json.loads((folder / f"{name}.json").read_text())
+
+
+def admit(output, armed):
+    n = armed["background"]
+    suffix = 2 * G1.half
+    sizes = output.num_scheduled_tokens
+    cached = output.scheduled_cached_reqs
+    require(
+        n >= 1
+        and len(sizes) == n + 1
+        and output.total_num_scheduled_tokens == n + suffix
+        and len(output.scheduled_new_reqs) == 1
+        and not output.scheduled_spec_decode_tokens
+        and not getattr(output, "preempted_req_ids", None)
+        and not getattr(cached, "resumed_req_ids", None),
+        "Expected a single complete new append with active decodes and no preemption",
+    )
+    req = output.scheduled_new_reqs[0]
+    prompt = prefill_tokens(req)
+    require(
+        sizes.get(req.req_id) == suffix
+        and req.num_computed_tokens == G1.prefix
+        and prompt is not None
+        and len(prompt) == G1.end
+        and digest(list(prompt)) == armed["prompt_sha256"]
+        and getattr(getattr(req, "sampling_params", None), "prompt_logprobs", None) is None,
+        "New request is not the armed 8192 + 4096 append",
+    )
+    peers = [k for k in sizes if k != req.req_id]
+    require(
+        set(peers) == set(cached.req_ids) and all(sizes[k] == 1 for k in peers),
+        "Expected exactly one scheduled token per cached peer",
+    )
+    matched = []
+    for item in armed["background_requests"]:
+        ids = (item["request_id"], item.get("response_id"))
+        hits = [k for k in peers if any(token and token in k for token in ids)]
+        require(len(hits) == 1, "Unexpected background request in mixed step")
+        matched.extend(hits)
+    require(len(matched) == n and set(matched) == set(peers), "Missing or repeated background request")
+    return req, peers
+
+
+class MixedAppend(Append):
+    def prepare(self, peers, pages, channel):
+        self.n = len(peers)
+        self.prefix = pages
+        self.channel = channel
+        self.started = counters(channel)
+        self.written = None
+        self.record.update(peers=peers, scheduled=len(self.tokens) + self.n, kv_checked=False)
+        self.model_start = None
+
+    @contextmanager
+    def model_step(self):
+        original = self.model.forward
+        cfg = self.layout
+
+        def forward(input_ids, positions, *args, **kwargs):
+            require(
+                self.model_start is None and input_ids is not None and kwargs.get("inputs_embeds") is None,
+                "Expected one token-only mixed forward",
+            )
+            md = get_forward_context().attn_metadata
+            batch = layout_checks.check_mixed(md, self.layers, input_ids, positions, self.tokens, self.n, cfg)
+            require(torch.equal(batch.pages[: len(self.prefix)], self.prefix), "Warm prefix pages were replaced")
+            self.pages = batch.pages.clone()
+            self.record.update(
+                warm_pages_match=True, decode_lengths=batch.lengths[:-1], decode_ids=input_ids[: self.n].cpu().tolist()
+            )
+            # H must not enter a receive until D has checked the actual layout and retained pages.
+            save(self.folder / "entry.json", self.record)
+            self.model_start = time.monotonic_ns()
+            if self.split:
+                mixed = execution.MixedForward(batch, self.channel, cfg)
+                hidden = mixed.run(self.layers, original, input_ids, positions, args, kwargs, update_cos_sin)
+                self.written = mixed.written
+            else:
+                hidden = original(input_ids, positions, *args, **kwargs)
+            require(
+                hidden.shape == (len(input_ids), cfg.hidden) and hidden.dtype == torch.bfloat16,
+                "Wrong logical hidden states",
+            )
+            self.last = torch.cat((hidden[: self.n], hidden[-1:]))
+            require(torch.isfinite(self.last).all().item(), "Nonfinite decode or append hidden state")
+            self.record.update(
+                mixed_ms=(time.monotonic_ns() - self.model_start) / 1e6,
+                committed=True,
+                **counters(self.channel, self.started),
+            )
+            return hidden
+
+        with ExitStack() as stack:
+            for layer in self.model.model.layers:
+                handle = layer.self_attn.qkv_proj.register_forward_pre_hook(self.count_queries)
+                stack.callback(handle.remove)
+            stack.enter_context(temporary_method(self.model, "forward", forward))
+            yield
+        physical = self.n + (cfg.half if self.split else cfg.half * 2)
+        require(
+            self.last is not None and self.record["counts"] == [physical] * cfg.layers,
+            "Unexpected D projection rows in mixed forward",
+        )
+
+    @contextmanager
+    def sampler(self):
+        original = self.model.compute_logits
+
+        def logits(hidden_states, *args, **kwargs):
+            require(
+                not self.sampled and self.last is not None and torch.equal(self.last, hidden_states),
+                "Sampler did not select all decode rows and the final append row",
+            )
+            result = original(hidden_states, *args, **kwargs)
+            require(result.ndim == 2 and len(result) == self.n + 1, "Wrong sampler output rows")
+            # Preserve the native logits. Only copy this small greedy trace to the CPU.
+            self.record.update(vocab_size=result.shape[-1], top1=result.argmax(dim=-1).cpu().tolist())
+            self.sampled = True
+            return result
+
+        with temporary_method(self.model, "compute_logits", logits):
+            yield
+
+    def verify_reuse(self, req, size):
+        require(
+            self.sampled
+            and self.record["committed"]
+            and req.num_computed_tokens == self.layout.end
+            and size == self.layout.block
+            and len(prefill_tokens(req)) == self.layout.end + size
+            and digest(list(prefill_tokens(req)[: self.layout.end])) == self.record["prompt_sha256"],
+            "Expected a reuse of the exact append history after background streams drained",
+        )
+        if self.split:
+            execution.verify_append(self.layers, self.pages, self.written, self.layout)
+            self.written = None
+            self.record["kv_checked"] = True
+        self.record.update(reuse_request=req.req_id, reuse_hit=req.num_computed_tokens)
+        self.finish()
+
+
+class G2Worker(NPUWorker):
+    """Test-only opt-in to the engine's mixed append-PCP forward for a single armed session."""
+
+    def _warm(self, folder, plan, model, request, metadata):
+        state = owner_state(self, plan["model"])
+        layers = attention_layers(model, G1)
+        pages = layout_checks.check_prime(metadata, layers, G1)
+        start = time.monotonic_ns()
+        channel = None
+        if plan["mode"] == "C":
+            ready = read(folder, "ready")
+            require(
+                ready["helper_model"] and ready["visible"] != state["visible"] and ready["model"] == state["model"],
+                "Wrong warm helper",
+            )
+            save(folder / "open.json", dict(request=request, model=state["model"], g2_warm=True))
+            channel = self._g2_stack.enter_context(link(0, plan["port"], wire(G1)))
+        signature = warm_owner(channel, layers, pages, G1)
+        if channel is not None:
+            # The HCCL acknowledgement can arrive just before the helper publishes its digest.
+            deadline = time.monotonic() + 30
+            while not (folder / "warm_helper.json").is_file():
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("No helper prefix digest after acknowledgement")
+                time.sleep(0.005)
+            peer = read(folder, "warm_helper")
+            require(
+                signature == peer["prefix_sha256"] and request == peer["request"],
+                "Warm history does not match the helper",
+            )
+        self._g2_prefix = pages.clone()
+        self._g2_channel = channel
+        self._g2_state = state
+        save(
+            folder / "warm.json",
+            dict(
+                **state,
+                mode=plan["mode"],
+                request=request,
+                prefix_sha256=signature,
+                warm_ms=(time.monotonic_ns() - start) / 1e6,
+                **counters(channel),
+            ),
+        )
+
+    def _watch_prime(self, call, plan, request):
+        model = self.model_runner.get_model()
+        original = model.forward
+
+        def forward(input_ids, positions, *args, **kwargs):
+            result = original(input_ids, positions, *args, **kwargs)
+            # The final prime decode just materialized KV for position 8191. Start no background yet.
+            if positions.shape == (1,) and positions.item() == G1.prefix - 1:
+                self._warm(Path.cwd(), plan, model, request, get_forward_context().attn_metadata)
+            return result
+
+        with temporary_method(model, "forward", forward):
+            return call()
+
+    def _mixed(self, call, output, folder, plan):
+        armed = read(folder, "armed")
+        require(all(armed.get(k) == v for k, v in plan.items()), "Armed config changed")
+        req, peers = admit(output, armed)
+        require(self._g2_state == owner_state(self, plan["model"]), "Owner state changed since prime")
+        step = MixedAppend(folder, self.model_runner.get_model(), armed, req, self._g2_state, layout=G1)
+        step.prepare(peers, self._g2_prefix, self._g2_channel)
+        with step.model_step(), step.sampler():
+            result = call()
+        stop = time.monotonic_ns()
+        self._g2_stack.close()
+        step.record["teardown_ms"] = (time.monotonic_ns() - stop) / 1e6
+        require(owner_state(self, plan["model"]) == self._g2_state, "Default decoder group changed")
+        self._g2_step = step
+        self._g2_channel = None
+        step.channel = None
+        return result
+
+    def execute_model(self, scheduler_output, *args, **kwargs):
+        def call():
+            return super(G2Worker, self).execute_model(scheduler_output, *args, **kwargs)
+
+        if getattr(self, "_g2_done", False):
+            return call()
+        folder = Path.cwd()
+        if not hasattr(self, "_g2_plan"):
+            self._g2_plan = read(folder, "g2")
+            require(self._g2_plan["mode"] == folder.name and folder.name in ("B1", "C"), "Wrong G2 directory")
+            self._g2_stack = ExitStack()
+        sizes = scheduler_output.num_scheduled_tokens
+        plan = self._g2_plan
+        try:
+            step = getattr(self, "_g2_step", None)
+            if step is not None:
+                require(step.sampled, "Another step arrived before synchronous mixed sampling")
+                if len(sizes) == 1 and G1.block in sizes.values() and len(scheduler_output.scheduled_new_reqs) == 1:
+                    req = scheduler_output.scheduled_new_reqs[0]
+                    step.verify_reuse(req, sizes[req.req_id])
+                    self._g2_done = True
+                    self._g2_step = None
+                return call()
+            if not hasattr(self, "_g2_prefix"):
+                if (folder / "armed.json").exists():
+                    raise RuntimeError("No 8192-position prime observed before append")
+                if len(sizes) == 1 and 1 in sizes.values():
+                    return self._watch_prime(call, plan, next(iter(sizes)))
+            elif scheduler_output.scheduled_new_reqs and (folder / "armed.json").is_file():
+                return self._mixed(call, scheduler_output, folder, plan)
+            return call()
+        except Exception as exc:
+            save(folder / "skipped.json", dict(error=str(exc), scheduled=sizes))
+            self._g2_stack.__exit__(*sys.exc_info())
+            raise
+
+    def sample_tokens(self, *args, **kwargs):
+        step = getattr(self, "_g2_step", None)
+        if step is None or step.sampled:
+            return super().sample_tokens(*args, **kwargs)
+        with step.sampler():
+            result = super().sample_tokens(*args, **kwargs)
+        require(step.sampled, "Missing mixed sampler evidence")
+        return result

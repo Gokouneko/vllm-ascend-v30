@@ -1,0 +1,160 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Inject one pinned G1 append while the same decoder serves active background streams."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import random
+import uuid
+
+from launch_g1 import OUTPUT
+
+READY = 32
+
+
+def _check_overlap(bg, append):
+    for row in bg:
+        before = sum(n for timestamp, n in row["chunks"] if timestamp < append["send_ns"])
+        if before < READY or row["last_ns"] <= append["first_ns"]:
+            raise RuntimeError(f"{row['request_id']} did not cover append TTFT. Increase --bg-output.")
+
+
+async def turns(a, mode, folder, client):
+    """Keep the target random stream identical to G1, independent of background concurrency."""
+    from bench import digest, read_stream
+
+    if not 1 <= a.background <= 16 or not READY < a.bg_output <= 24576 - 256:
+        raise ValueError("G2 requires 1..16 background streams and 33..24320 output tokens per stream")
+    rng = random.Random(a.seed)
+    bg_rng = random.Random(f"g2-bg-{a.seed}")
+    session = f"g2-{mode}-{uuid.uuid4().hex}"
+    rows = []
+    owners = {}
+
+    def make_row(turn, number, prompt, index=0):
+        is_bg = turn == "bg"
+        row = dict(
+            mode=mode,
+            arm="S",
+            round=number,
+            seed=a.seed,
+            turn=turn,
+            role="bg" if is_bg else "warm" if turn == "prime" else "append",
+            index=index,
+            session=None if is_bg else session,
+            request_id=f"{session}-bg-{index:03d}" if is_bg else f"{session}-{turn}",
+            response_id=None,
+            prompt_tokens=len(prompt),
+            prompt_ids=prompt,
+            prompt_sha256=digest(prompt),
+            output_ids=[],
+            n_tokens=0,
+            chunks=[],
+            ok=False,
+            initial_route=None,
+            final_route=None,
+            admission_fallback=None,
+            send_ns=None,
+            first_ns=None,
+            last_ns=None,
+            done_ns=None,
+        )
+        rows.append(row)
+        return row
+
+    async def send(row):
+        headers = {"X-Request-Id": row["request_id"]}
+        if row["session"]:
+            headers["X-Session-ID"] = row["session"]
+        payload = dict(
+            model=a.served_name,
+            prompt=row["prompt_ids"],
+            temperature=0,
+            ignore_eos=True,
+            n=1,
+            return_token_ids=True,
+            add_special_tokens=False,
+            stream=True,
+            stream_options={"include_usage": True},
+            max_tokens=a.bg_output if row["role"] == "bg" else OUTPUT,
+        )
+        try:
+            await asyncio.wait_for(read_stream(client, payload, headers, row, row["output_ids"]), timeout=a.timeout)
+            if not row["response_id"] or row["admission_fallback"]:
+                raise RuntimeError("Missing response ID or decoder-local admission fallback")
+            metrics = row.get("proxy_metrics") or {}
+            if metrics.get("recovered") or metrics.get("recovery_count"):
+                raise RuntimeError("Request was retried on a different route")
+            # Old backports can omit these fields. The launch plan uses one single-rank D.
+            for field in ("decoder_owner", "decoder_dp_rank", "decoder_engine_epoch"):
+                value = metrics.get(field)
+                if value is not None and value != owners.setdefault(field, value):
+                    raise RuntimeError(f"Decoder changed across streams: {field}")
+            row["ok"] = True
+        except asyncio.CancelledError:
+            row["error"] = "Cancelled after another request failed"
+            raise
+        except Exception as exc:
+            row["error"] = f"{type(exc).__name__}: {exc}"[:512]
+            raise RuntimeError(f"{row['request_id']} {row['error']}") from exc
+        finally:
+            row["output_sha256"] = digest(row["output_ids"])
+            log.write(json.dumps(row) + "\n")
+            log.flush()
+
+    def target(turn, number, size, history):
+        prompt = history + [rng.randrange(1000, 30000) for _ in range(size - len(history))]
+        return make_row(turn, number, prompt)
+
+    with (folder / "requests.jsonl").open("x") as log:
+        prime = target("prime", 1, 8161, [])
+        await send(prime)
+        bg = [make_row("bg", 2, [bg_rng.randrange(1000, 30000) for _ in range(256)], i) for i in range(a.background)]
+        jobs = [asyncio.create_task(send(row)) for row in bg]
+        try:
+            # read_stream publishes token counts as each SSE chunk arrives. Every task has a deadline.
+            while True:
+                await asyncio.sleep(0.005)
+                for job in jobs:
+                    if job.done():
+                        job.result()
+                        raise RuntimeError("Background finished before injection. Increase --bg-output.")
+                counts = [r["n_tokens"] for r in bg]
+                if max(counts) >= a.bg_output:
+                    raise RuntimeError("Background drained before injection. Increase --bg-output.")
+                if min(counts) >= READY:
+                    break
+
+            append = target("append", 2, 12288, prime["prompt_ids"] + prime["output_ids"])
+            record = dict(
+                mode=mode,
+                port=a.link_port,
+                model=str(a.model),
+                prompt_sha256=append["prompt_sha256"],
+                background=a.background,
+                background_requests=[dict(request_id=r["request_id"], response_id=r["response_id"]) for r in bg],
+            )
+            temp = folder / "armed.tmp"
+            temp.write_text(json.dumps(record))
+            temp.replace(folder / "armed.json")
+            print(f"{mode}: sending 4096-token append at background token counts {counts}", flush=True)
+            jobs.append(asyncio.create_task(send(append)))
+            await asyncio.gather(*jobs)
+            _check_overlap(bg, append)
+        finally:
+            for job in jobs:
+                if not job.done():
+                    job.cancel()
+            await asyncio.gather(*jobs, return_exceptions=True)
+
+        reuse = target("reuse", 3, 12416, append["prompt_ids"] + append["output_ids"])
+        await send(reuse)
+    return rows
+
+
+async def benchmark(a, mode, folder):
+    import httpx
+
+    async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{a.port}", trust_env=False, timeout=a.timeout) as client:
+        return await turns(a, mode, folder, client)

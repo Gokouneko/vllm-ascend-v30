@@ -24,7 +24,7 @@ OUTPUT = 32
 MODES = ("B1", "B2", "C")
 
 
-def parse(argv=None, *, replay=False, description=None):
+def parse(argv=None, *, replay=False, description=None, extend=None):
     p = argparse.ArgumentParser(description=description or __doc__)
     p.add_argument("--exp-dir", type=Path, help="Working pcp_shadow directory in the container")
     p.add_argument("--model", type=Path, required=True, help="Local Qwen3-1.7B directory")
@@ -39,6 +39,8 @@ def parse(argv=None, *, replay=False, description=None):
     p.add_argument("--startup-timeout", type=int, default=900, help="Seconds per service")
     p.add_argument("--timeout", type=int, default=600, help="Seconds per streamed turn")
     p.add_argument("--dry-run", action="store_true", help="Print commands without creating output or using an NPU")
+    if extend is not None:
+        extend(p)
     p.set_defaults(connector="v1", budget=8192, served_name="qwen", async_scheduling=False)
     a = p.parse_args(argv)
     if a.exp_dir is None:
@@ -177,12 +179,17 @@ async def benchmark(a, mode, folder):
         return await turns(a, mode, folder, client)
 
 
-def check_shadow(folder, rows):
+def collect_shadow(folder, rows):
     import run
     from report import read_shadow
 
     observations = read_shadow(folder / "decoder.log", rows)
     run.save(folder / "shadow.json", observations)
+    return observations
+
+
+def check_shadow(folder, rows):
+    observations = collect_shadow(folder, rows)
     by_request = {obs["request_id"]: obs for obs in observations}
     for row, hit, length in zip(rows[1:], [8192, 12288], [4096, 128]):
         obs = by_request.get(row["request_id"], {})
@@ -207,7 +214,7 @@ def wait_helper(processes, timeout, folder):
         time.sleep(0.5)
 
 
-def run_mode(a, mode, *, worker_cls=None):
+def run_mode(a, mode, *, worker_cls=None, prepare=None, workload=None, shadow=None):
     import run
 
     folder = a.out / mode
@@ -218,6 +225,8 @@ def run_mode(a, mode, *, worker_cls=None):
     if a.dry_run:
         return
     folder.mkdir()
+    if prepare is not None:
+        prepare(a, mode, folder)
     run.save(folder / "commands.json", plan)
     run.check_ports(a)
     if mode == "C":
@@ -241,15 +250,15 @@ def run_mode(a, mode, *, worker_cls=None):
                 wait_helper(processes, a.startup_timeout, folder)
             else:
                 run.wait_ready(processes, name, url, a.startup_timeout, folder)
-        rows = asyncio.run(benchmark(a, mode, folder))
+        rows = asyncio.run((workload or benchmark)(a, mode, folder))
         if not (folder / "worker.json").is_file():
-            raise RuntimeError(f"No G1 worker evidence. See {folder}/decoder.log")
+            raise RuntimeError(f"No worker evidence. See {folder}/decoder.log")
         if mode == "C":
             if processes["helper"].wait(timeout=a.timeout) != 0 or not (folder / "helper.json").is_file():
                 raise RuntimeError(f"Helper did not finish. See {folder}/helper.log")
     finally:
         run.shutdown(processes)
-    check_shadow(folder, rows)
+    (shadow or check_shadow)(folder, rows)
 
 
 def create_output(a):
@@ -275,12 +284,12 @@ def preflight(a):
         raise SystemExit(f"Preflight failed. See {a.out}/preflight.log")
 
 
-def diagnostics(out, modes):
+def diagnostics(out, modes, *, extra=()):
     """Collect compact JSON evidence even if the service died before the final check."""
     evidence = {}
     for mode in modes:
         records = {}
-        for name in ("skipped", "entry", "ready", "open", "worker", "helper", "shadow", "replay", "projection"):
+        for name in ("skipped", "entry", "ready", "open", "worker", "helper", "shadow", "replay", "projection", *extra):
             path = out / mode / f"{name}.json"
             if path.is_file():
                 try:

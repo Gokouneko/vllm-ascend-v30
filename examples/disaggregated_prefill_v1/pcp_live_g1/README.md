@@ -1,6 +1,8 @@
-# PR #19884 · G1 单条续写的真实 PCP 实验
+# PR #19884 · Decoder 本地续写的真实 PCP 实验
 
-**当前实验为 [G1.2 输出投影回放](G1.2.md)。** 沿用 G1.1 环境，设置 `HELPER_DEVICE=10` 后执行 [run_g12.sh](run_g12.sh)，可对照真实分片的 `o_proj` 输入、逻辑权重和输出。
+**当前实验为 [G2 混批与背景 TPOT 对照](G2.md)。** 本轮新增了 `vllm_ascend/worker/append_pcp`。请用 [pack_g2.py](pack_g2.py) 将 worker 与脚本一起打包，沿用 G1.2 的三张卡运行 [run_g2.sh](run_g2.sh)。下方单目录打包命令适用于 G1 系列。
+
+[G1.2 输出投影回放](G1.2.md) 通过 [run_g12.sh](run_g12.sh) 对照真实分片的 `o_proj` 输入、逻辑权重和输出。
 
 **要定位第 1 层 KV 差异，请直接看 [G1.1 第 0 层回放实验](G1.1.md)。** 用 [run_g11.sh](run_g11.sh) 在 D 上做单卡回放，设置 `HELPER_DEVICE=10` 后追加 B2 和真实双卡 C 对照。下面的 `launch_g1.py` 仍运行原始 G1 实验。
 

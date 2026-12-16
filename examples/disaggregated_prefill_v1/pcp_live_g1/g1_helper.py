@@ -147,8 +147,7 @@ def main():
         request = json.loads((folder / "open.json").read_text())
         if (
             not request["request"]
-            or not request["prompt_sha256"]
-            or not request["token_sha256"]
+            or (not request.get("g2_warm") and (not request["prompt_sha256"] or not request["token_sha256"]))
             or Path(request["model"]).resolve() != model_path
         ):
             raise ValueError("Missing G1 request metadata or mismatched D/H model")
@@ -171,4 +170,8 @@ elif __name__ != "__mp_main__":
             return worker_state(self)
 
         def g1_forward(self, request, port):
+            if request.get("g2_warm"):
+                from g2_transport import run_helper
+
+                return run_helper(self, request, port, worker_state)
             return run_forward(self, request, port)

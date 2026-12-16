@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Warm one immutable prefix before the background streams, then exchange only new K/V."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import time
+from pathlib import Path
+
+from g1_link import link
+from g1_verify import digest, require
+
+
+def wire(cfg):
+    block = (cfg.shape(cfg.half), "bfloat16")
+    return (
+        [(0, cfg.shape(cfg.prefix), "bfloat16")] * cfg.layers
+        + [(1, (1,), "int64"), (0, (cfg.half,), "int64")]
+        + [(0, *block), (1, *block)] * cfg.layers
+        + [(1, (1, cfg.hidden), "bfloat16")]
+    )
+
+
+def counters(channel, initial=None):
+    initial = initial or {}
+    return {k: (getattr(channel, k, 0) - initial.get(k, 0)) for k in ("tx_bytes", "rx_bytes", "calls", "exchange_ms")}
+
+
+class WarmHistory:
+    """Adapt the G1 helper to the warm protocol, retaining only H's own prefix between requests."""
+
+    def __init__(self, transfer, prefixes, cfg):
+        self.transfer = transfer
+        self.prefixes = prefixes
+        self.cfg = cfg
+        self.index = 0
+
+    def __call__(self, src, shape, payload=None):
+        import torch
+
+        if src == 1:
+            return self.transfer(src, shape, payload)
+        if self.index >= len(self.prefixes) or tuple(shape) != self.cfg.shape(self.cfg.middle) or payload is not None:
+            raise RuntimeError("Out-of-order warm history request")
+        prefix = self.prefixes[self.index]
+        self.index += 1
+        return torch.cat((prefix, self.transfer(0, self.cfg.shape(self.cfg.half))), dim=1)
+
+
+def warm_owner(channel, layers, pages, cfg):
+    import torch
+    from g1_split import gather
+
+    checksum = hashlib.sha256()
+    for layer in layers:
+        kv = gather(layer.kv_cache, pages)
+        checksum.update(kv.cpu().view(torch.int16).numpy())
+        if channel is not None:
+            channel(0, cfg.shape(cfg.prefix), kv)
+    if channel is not None:
+        require(channel(1, (1,)).item() == 1, "No warm helper acknowledgement")
+    return checksum.hexdigest()
+
+
+def run_helper(worker, request, port, worker_state):
+    import torch
+    from g1_helper import save
+    from g1_split import G1, helper_forward
+    from vllm.config import set_current_vllm_config
+    from vllm.forward_context import set_forward_context
+
+    from vllm_ascend.ops.rotary_embedding import update_cos_sin
+
+    folder = Path.cwd()
+    state = worker_state(worker)
+    model = worker.model_runner.get_model()
+    start = time.monotonic_ns()
+    with torch.inference_mode(), link(1, port, wire(G1)) as transfer:
+        prefixes = []
+        checksum = hashlib.sha256()
+        for _ in range(G1.layers):
+            kv = transfer(0, G1.shape(G1.prefix))
+            prefixes.append(kv)
+            checksum.update(kv.cpu().view(torch.int16).numpy())
+        transfer(1, (1,), torch.ones(1, dtype=torch.int64, device=prefixes[0].device))
+        prepared = counters(transfer)
+        save(
+            folder / "warm_helper.json",
+            dict(
+                **state,
+                **prepared,
+                request=request["request"],
+                prefix_sha256=checksum.hexdigest(),
+                warm_ms=(time.monotonic_ns() - start) / 1e6,
+            ),
+        )
+        # Avoid parking an HCCL operation across unrelated background steps.
+        deadline = time.monotonic() + 540
+        while not (folder / "entry.json").is_file():
+            if time.monotonic() >= deadline:
+                raise TimeoutError("No mixed append admitted after warmup")
+            time.sleep(0.001)
+        ids = transfer(0, (G1.half,))
+        begin = time.monotonic_ns()
+        entry = json.loads((folder / "entry.json").read_text())
+        token_hash = digest(ids.cpu().tolist())
+        require(entry["suffix_ids_sha256"] == token_hash and entry["mode"] == "C", "H append IDs disagree")
+        positions = torch.arange(G1.middle, G1.end, dtype=torch.int64, device=ids.device)
+        history = WarmHistory(transfer, prefixes, G1)
+        with (
+            set_current_vllm_config(worker.vllm_config),
+            set_forward_context(None, worker.vllm_config, num_tokens=G1.half),
+        ):
+            update_cos_sin(positions)
+            last, counts = helper_forward(model, ids, positions, history, layout=G1)
+        require(history.index == G1.layers, "Incomplete helper history")
+        transfer(1, (1, G1.hidden), last)
+        forward_ms = (time.monotonic_ns() - begin) / 1e6
+        hot = counters(transfer, prepared)
+    require(state == worker_state(worker), "Helper model or default group changed")
+    return dict(
+        **state,
+        **hot,
+        request=entry["request"],
+        prompt_sha256=entry["prompt_sha256"],
+        token_sha256=token_hash,
+        counts=counts,
+        forward_ms=forward_ms,
+    )
