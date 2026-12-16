@@ -174,6 +174,12 @@ class MixedAppend(Append):
 class G2Worker(NPUWorker):
     """Test-only opt-in to the engine's mixed append-PCP forward for a single armed session."""
 
+    def _configure(self, folder):
+        self._g2_folder = folder
+        self._g2_plan = read(folder, "g2")
+        self._g21_label = arm_label(folder)
+        require(self._g2_plan["mode"] == folder.name and folder.name in ("B1", "C"), "Wrong G2 directory")
+
     def _warm(self, folder, plan, model, request, metadata):
         state = owner_state(self, plan["model"])
         layers = attention_layers(model, G1)
@@ -227,7 +233,7 @@ class G2Worker(NPUWorker):
             result = original(input_ids, positions, *args, **kwargs)
             # The final prime decode just materialized KV for position 8191. Start no background yet.
             if positions.shape == (1,) and positions.item() == G1.prefix - 1:
-                self._warm(Path.cwd(), plan, model, request, get_forward_context().attn_metadata)
+                self._warm(self._g2_folder, plan, model, request, get_forward_context().attn_metadata)
             return result
 
         with temporary_method(model, "forward", forward):
@@ -253,27 +259,43 @@ class G2Worker(NPUWorker):
         self._g2_channel = None
         require(owner_state(self, self._g2_plan["model"]) == self._g2_state, "Default decoder group changed")
 
-    def _mixed(self, call, output, folder, plan):
+    def _forward_mixed(self, call, output, folder, plan, *, trace, extra):
         armed = read(folder, "armed")
         require(all(armed.get(k) == v for k, v in plan.items()), "Armed config changed")
         req, peers = admit(output, armed)
         require(self._g2_state == owner_state(self, plan["model"]), "Owner state changed since prime")
         step = MixedAppend(folder, self.model_runner.get_model(), armed, req, self._g2_state, layout=G1)
-        channel = self._g2_channel
-        if self._g21_label and step.split:
+        channel = self._g2_channel if step.split else None
+        if trace and step.split:
             channel = HotTransfer(channel)
         step.prepare(peers, self._g2_prefix, channel)
+        step.record.update(extra)
         with step.model_step(), step.sampler():
             result = call()
-        if self._g21_label:
-            step.record.update(g21_label=self._g21_label, mixed_start_ns=step.model_start)
+        if trace:
+            step.record.update(mixed_start_ns=step.model_start)
             if step.split:
                 step.record["broadcasts"] = channel.trace
-        if self._g21_label not in DEFERRED:
-            self._close_link(step)
         self._g2_step = step
         step.channel = None
         return result
+
+    def _mixed(self, call, output, folder, plan):
+        label = self._g21_label
+        extra = dict(g21_label=label) if label else {}
+        result = self._forward_mixed(call, output, folder, plan, trace=bool(label), extra=extra)
+        if label not in DEFERRED:
+            self._close_link(self._g2_step)
+        return result
+
+    def _reuse(self, step, req, size):
+        release = self._close_link if self._g21_label in DEFERRED else None
+        step.verify_reuse(req, size, release)
+        self._g2_done = True
+
+    def _abort(self, **details):
+        save(self._g2_root / "skipped.json", details)
+        self._g2_stack.__exit__(*sys.exc_info())
 
     def execute_model(self, scheduler_output, *args, **kwargs):
         def call():
@@ -281,12 +303,11 @@ class G2Worker(NPUWorker):
 
         if getattr(self, "_g2_done", False):
             return call()
-        folder = Path.cwd()
         if not hasattr(self, "_g2_plan"):
-            self._g2_plan = read(folder, "g2")
-            self._g21_label = arm_label(folder)
-            require(self._g2_plan["mode"] == folder.name and folder.name in ("B1", "C"), "Wrong G2 directory")
+            self._g2_root = Path.cwd()
             self._g2_stack = ExitStack()
+            self._configure(self._g2_root)
+        folder = self._g2_folder
         sizes = scheduler_output.num_scheduled_tokens
         plan = self._g2_plan
         try:
@@ -295,9 +316,7 @@ class G2Worker(NPUWorker):
                 require(step.sampled, "Another step arrived before synchronous mixed sampling")
                 if len(sizes) == 1 and G1.block in sizes.values() and len(scheduler_output.scheduled_new_reqs) == 1:
                     req = scheduler_output.scheduled_new_reqs[0]
-                    release = self._close_link if self._g21_label in DEFERRED else None
-                    step.verify_reuse(req, sizes[req.req_id], release)
-                    self._g2_done = True
+                    self._reuse(step, req, sizes[req.req_id])
                     self._g2_step = None
                 return call()
             if not hasattr(self, "_g2_prefix"):
@@ -309,8 +328,7 @@ class G2Worker(NPUWorker):
                 return self._mixed(call, scheduler_output, folder, plan)
             return call()
         except Exception as exc:
-            save(folder / "skipped.json", dict(error=str(exc), scheduled=sizes))
-            self._g2_stack.__exit__(*sys.exc_info())
+            self._abort(error=str(exc), scheduled=sizes)
             raise
 
     def sample_tokens(self, *args, **kwargs):
@@ -323,6 +341,5 @@ class G2Worker(NPUWorker):
             require(step.sampled, "Missing mixed sampler evidence")
             return result
         except Exception as exc:
-            save(step.folder / "skipped.json", dict(error=str(exc), stage="sample"))
-            self._g2_stack.__exit__(*sys.exc_info())
+            self._abort(error=str(exc), stage="sample")
             raise

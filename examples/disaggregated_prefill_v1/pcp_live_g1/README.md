@@ -1,6 +1,8 @@
 # PR #19884 · Decoder 本地续写的真实 PCP 实验
 
-**当前实验为 [G2.1 通信释放与背景 TPOT 对照](G2.1.md)。** 请用 `pack_g2.py --g21` 将 worker 与脚本一起打包，沿用 G2 的三张卡执行一次 [run_g21.sh](run_g21.sh)。下方单目录打包命令适用于 G1 系列。
+**当前实验为 [G2.2 常驻服务配对实验](G2.2.md)。** 请用 `pack_g2.py --g22` 将 worker 与脚本一起打包，沿用 G2.1 的三张卡执行一次 [run_g22.sh](run_g22.sh)。下方单目录打包命令适用于 G1 系列。
+
+[G2.1 通信释放与背景 TPOT 对照](G2.1.md) 通过 `pack_g2.py --g21` 和 [run_g21.sh](run_g21.sh) 复测五组独立启动的服务。
 
 [G2 混批与背景 TPOT 对照](G2.md) 在 `vllm_ascend/worker/append_pcp` 中实现混批前向。用 [pack_g2.py](pack_g2.py) 默认参数打包，运行 [run_g2.sh](run_g2.sh) 可重测原始两组对照。
 

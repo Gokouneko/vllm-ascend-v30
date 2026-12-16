@@ -20,12 +20,14 @@ def _check_overlap(bg, append):
             raise RuntimeError(f"{row['request_id']} did not cover append TTFT. Increase --bg-output.")
 
 
-async def turns(a, mode, folder, client):
+async def turns(a, mode, folder, client, *, cache_salt=None):
     """Keep the target random stream identical to G1, independent of background concurrency."""
     from bench import digest, read_stream
 
     if not 1 <= a.background <= 16 or not READY < a.bg_output <= 24576 - 256:
         raise ValueError("G2 requires 1..16 background streams and 33..24320 output tokens per stream")
+    if cache_salt is not None and (not isinstance(cache_salt, str) or not cache_salt.strip()):
+        raise ValueError("Expected a nonempty cache salt")
     rng = random.Random(a.seed)
     bg_rng = random.Random(f"g2-bg-{a.seed}")
     session = f"g2-{mode}-{uuid.uuid4().hex}"
@@ -79,6 +81,8 @@ async def turns(a, mode, folder, client):
             stream_options={"include_usage": True},
             max_tokens=a.bg_output if row["role"] == "bg" else OUTPUT,
         )
+        if cache_salt is not None:
+            payload["cache_salt"] = row["cache_salt"] = cache_salt
         try:
             await asyncio.wait_for(read_stream(client, payload, headers, row, row["output_ids"]), timeout=a.timeout)
             if not row["response_id"] or row["admission_fallback"]:
@@ -153,8 +157,8 @@ async def turns(a, mode, folder, client):
     return rows
 
 
-async def benchmark(a, mode, folder):
+async def benchmark(a, mode, folder, *, cache_salt=None):
     import httpx
 
     async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{a.port}", trust_env=False, timeout=a.timeout) as client:
-        return await turns(a, mode, folder, client)
+        return await turns(a, mode, folder, client, cache_salt=cache_salt)

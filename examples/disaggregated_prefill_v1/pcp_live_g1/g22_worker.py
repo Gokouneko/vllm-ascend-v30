@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Recheck each independently primed decoder prefix before using one resident H prefix."""
+
+from __future__ import annotations
+
+import time
+
+from g1_link import link
+from g1_split import G1, attention_layers
+from g1_verify import require
+from g1_worker import owner_state, save
+from g2_transport import counters, warm_owner
+from g2_worker import G2Worker, layout_checks, read
+from g22_plan import protocol, trial_dir, trials
+
+
+class G22Worker(G2Worker):
+    """Alternate the native and split paths within one synchronous D process."""
+
+    def _configure(self, folder):
+        self._suite = read(folder, "g22")
+        self._sequence = trials(self._suite["pairs"])
+        self._select(0)
+
+    def _select(self, index):
+        self._trial = self._sequence[index]
+        self._g2_folder = trial_dir(self._g2_root, self._trial)
+        self._g2_plan = {k: self._suite[k] for k in ("model", "port", "background")}
+        self._g2_plan["mode"] = self._trial["mode"]
+
+    def _connect(self, state, request):
+        ready = read(self._g2_root, "ready")
+        require(
+            ready["helper_model"] and ready["model"] == state["model"] and ready["visible"] != state["visible"],
+            "Expected an independent resident H",
+        )
+        self._g2_state = state
+        self._first_request = request
+        save(self._g2_root / "open.json", dict(request=request, model=state["model"], g2_warm=True, g22=True))
+        self._g2_channel = self._g2_stack.enter_context(
+            link(0, self._suite["port"], protocol(G1, self._suite["pairs"]))
+        )
+
+    def _warm(self, folder, plan, model, request, metadata):
+        require(read(self._g2_root, "current") == self._trial, "Unexpected G2.2 prime order")
+        state = owner_state(self, plan["model"])
+        layers = attention_layers(model, G1)
+        pages = layout_checks.check_prime(metadata, layers, G1)
+        first = self._trial["index"] == 0
+        start = time.monotonic_ns()
+        if first:
+            self._connect(state, request)
+        require(state == self._g2_state, "D changed between trials")
+        # New cache_salt, new session and possibly different physical pages. Only bytes can authorize reuse.
+        channel = self._g2_channel if first else None
+        signature = warm_owner(channel, layers, pages, G1)
+        if first:
+            deadline = time.monotonic() + 30
+            while not (self._g2_root / "warm_helper.json").is_file():
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("Missing H prefix evidence")
+                time.sleep(0.005)
+            peer = read(self._g2_root, "warm_helper")
+            require(peer["request"] == request and peer["prefix_sha256"] == signature, "Initial D/H prefix mismatch")
+            self._signature = signature
+        require(signature == self._signature, "Freshly primed KV differs from the retained H prefix")
+        self._g2_prefix = pages.clone()
+        save(
+            folder / "warm.json",
+            dict(
+                **state,
+                **counters(channel),
+                mode=plan["mode"],
+                request=request,
+                source_request=self._first_request,
+                trial_index=self._trial["index"],
+                prefix_sha256=signature,
+                warm_ms=(time.monotonic_ns() - start) / 1e6,
+            ),
+        )
+
+    def _mixed(self, call, output, folder, plan):
+        require(read(self._g2_root, "current") == self._trial, "Unexpected G2.2 mixed order")
+        extra = dict(
+            trial_index=self._trial["index"], prefix_sha256=self._signature, teardown_phase="resident", teardown_ms=0
+        )
+        return self._forward_mixed(call, output, folder, plan, trace=True, extra=extra)
+
+    def _reuse(self, step, req, size):
+        require(read(self._g2_root, "current") == self._trial, "Unexpected G2.2 reuse order")
+        step.verify_reuse(req, size)
+        # The next session must supply its own physical pages, even when every prefix byte matches.
+        del self._g2_prefix
+        following = self._trial["index"] + 1
+        if following < len(self._sequence):
+            self._select(following)
+            return
+        # All measured streams have drained. Only this final reuse pays the one-off teardown.
+        save(self._g2_root / "release.json", dict(request=self._first_request, reuse_request=req.req_id))
+        start = time.monotonic_ns()
+        self._g2_stack.close()
+        end = time.monotonic_ns()
+        require(owner_state(self, self._suite["model"]) == self._g2_state, "D changed during cleanup")
+        save(
+            self._g2_root / "worker.json",
+            dict(
+                **self._g2_state,
+                **counters(self._g2_channel),
+                request=self._first_request,
+                prefix_sha256=self._signature,
+                release_request=req.req_id,
+                teardown_start_ns=start,
+                teardown_end_ns=end,
+                teardown_ms=(end - start) / 1e6,
+            ),
+        )
+        self._g2_channel = None
+        self._g2_done = True

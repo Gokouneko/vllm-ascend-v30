@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Bundle a G2 or G2.1 launcher and worker from the same committed revision for an offline host."""
+"""Bundle a G2 series launcher and worker from the same committed revision for an offline host."""
 
 from __future__ import annotations
 
@@ -16,10 +16,12 @@ ENGINE = "vllm_ascend/worker/append_pcp"
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--g21", action="store_true", help="Bundle the G2.1 five-arm experiment as pcp-g21.zip")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--g21", action="store_const", const="g21", dest="version", help="Bundle G2.1")
+    variants.add_argument("--g22", action="store_const", const="g22", dest="version", help="Bundle G2.2")
     parser.add_argument("--out", type=Path, help="New zip path")
     args = parser.parse_args()
-    version = "g21" if args.g21 else "g2"
+    version = args.version or "g2"
     base_name = f"pcp-{version}"
     dest = args.out or Path(f"{base_name}.zip")
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()

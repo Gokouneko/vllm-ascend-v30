@@ -151,7 +151,8 @@ def main():
             or Path(request["model"]).resolve() != model_path
         ):
             raise ValueError("Missing G1 request metadata or mismatched D/H model")
-        (result,) = llm.collective_rpc("g1_forward", args=(request, args.port), timeout=600)
+        timeout = 3600 if request.get("g22") else 600
+        (result,) = llm.collective_rpc("g1_forward", args=(request, args.port), timeout=timeout)
         if any(result[k] != v for k, v in ready.items()):
             raise RuntimeError("H worker changed between readiness and execution")
         save(folder / "helper.json", result)
@@ -170,6 +171,10 @@ elif __name__ != "__mp_main__":
             return worker_state(self)
 
         def g1_forward(self, request, port):
+            if request.get("g22"):
+                from g22_helper import run_helper
+
+                return run_helper(self, request, port, worker_state)
             if request.get("g2_warm"):
                 from g2_transport import run_helper
 

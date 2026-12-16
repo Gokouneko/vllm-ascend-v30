@@ -30,10 +30,12 @@ class Streams:
         self.release = asyncio.Event()
         self.drained = asyncio.Event()
         self.armed = None
+        self.payloads = {}
 
     @asynccontextmanager
     async def stream(self, method, path, *, json: dict, headers):
         rid = headers["X-Request-Id"]
+        self.payloads[rid] = json
         length = len(json["prompt"])
         bg = length == 256
         if bg == ("X-Session-ID" in headers):
@@ -95,18 +97,24 @@ class TestG2Client(unittest.TestCase):
         paths.start()
         self.addCleanup(paths.stop)
 
-    def run_client(self, label, mode, fault=None):
+    def run_client(self, label, mode, fault=None, *, cache_salt=None):
         folder = self.root / label
         folder.mkdir()
 
         async def run():
             streams = Streams(folder, fault)
-            return streams, await g2_client.turns(self.a, mode, folder, streams)
+            return streams, await g2_client.turns(self.a, mode, folder, streams, cache_salt=cache_salt)
 
         with redirect_stdout(io.StringIO()):
             streams, rows = asyncio.run(run())
         recorded = [json.loads(line) for line in (folder / "requests.jsonl").read_text().splitlines()]
         self.assertEqual({r["request_id"]: r for r in recorded}, {r["request_id"]: r for r in rows})
+        for row in recorded:
+            for item in (row, streams.payloads[row["request_id"]]):
+                if cache_salt is None:
+                    self.assertNotIn("cache_salt", item)
+                else:
+                    self.assertEqual(item["cache_salt"], cache_salt)
         target = [r for r in rows if r["role"] != "bg"]
         bg = [r for r in rows if r["role"] == "bg"]
         self.assertEqual(streams.armed["prompt_sha256"], target[1]["prompt_sha256"])
@@ -129,6 +137,13 @@ class TestG2Client(unittest.TestCase):
         for run in (baseline, split):
             self.assertEqual([r["prompt_ids"] for r in run], [r["prompt_ids"] for r in native])
         self.assertEqual([r["prompt_ids"] for r in bg], [r["prompt_ids"] for r in split_bg])
+
+    def test_trial_cache_salt_is_shared_by_all_requests_without_changing_tokens(self):
+        a, bg_a = self.run_client("first", "C", cache_salt="trial-0")
+        b, bg_b = self.run_client("second", "B1", cache_salt="trial-1")
+        self.assertEqual([r["prompt_ids"] for r in a + bg_a], [r["prompt_ids"] for r in b + bg_b])
+        with self.assertRaisesRegex(ValueError, "cache salt"):
+            self.run_client("bad", "C", cache_salt=" ")
 
     def test_inadequate_overlap_routing_and_cancellation(self):
         for fault, reason in (

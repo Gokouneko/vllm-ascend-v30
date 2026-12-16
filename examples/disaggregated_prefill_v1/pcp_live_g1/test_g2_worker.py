@@ -37,7 +37,7 @@ class Runner:
         return self.model_runner.get_model().compute_logits(self.hidden[[0, 1, -1]])
 
 
-class TestWorker(MixedModelFixture):
+class WorkerFixture(MixedModelFixture):
     def setUp(self):
         super().setUp()
         stack = self.stack = ExitStack()
@@ -81,6 +81,8 @@ class TestWorker(MixedModelFixture):
             inputs=(self.ids, self.positions),
         )
 
+
+class TestWorker(WorkerFixture):
     def test_admission(self):
         self.assertEqual(self.mod.admit(self.output, self.armed)[1], ["cmpl-b1-0", "cmpl-a0-1"])
         for field, invalid in (

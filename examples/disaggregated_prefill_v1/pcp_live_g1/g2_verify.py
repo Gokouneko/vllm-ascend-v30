@@ -127,7 +127,7 @@ def _counts(worker, rows):
     )
 
 
-def _arm(folder, cfg, rows, turns):
+def _arm(folder, cfg, rows, turns, *, resident=None):
     mode = folder.name
     split = mode == "C"
     warm = _read(folder / "warm.json")
@@ -135,7 +135,8 @@ def _arm(folder, cfg, rows, turns):
     shadow = _read(folder / "shadow.json")
     _check_shadow(shadow, turns)
     _device(warm, worker, cfg["model"], cfg["d_device"])
-    _traffic(warm, WARM if split else LOCAL, "warm_ms")
+    first = resident is None or warm["request"] == resident["request"]
+    _traffic(warm, WARM if split and first else LOCAL, "warm_ms")
     _traffic(worker, MIXED if split else LOCAL, "mixed_ms", "teardown_ms")
     _counts(worker, len(turns["bg"]) + (2048 if split else 4096))
     prefix = warm["prefix_sha256"]
@@ -166,10 +167,11 @@ def _arm(folder, cfg, rows, turns):
     _background(worker, turns)
     helper = warm_helper = None
     for name in ("helper", "warm_helper"):
-        require((folder / f"{name}.json").is_file() == split, f"Missing or unexpected {name}")
+        expected = split and (name == "helper" or resident is None)
+        require((folder / f"{name}.json").is_file() == expected, f"Missing or unexpected {name}")
     if split:
         helper = _read(folder / "helper.json")
-        warm_helper = _read(folder / "warm_helper.json")
+        warm_helper = _read(folder / "warm_helper.json") if resident is None else resident
         _device(warm_helper, helper, cfg["model"], cfg["helper_device"])
         _traffic(warm_helper, (WARM[0], WARM[2], WARM[1]), "warm_ms")
         _traffic(helper, (MIXED[0], MIXED[2], MIXED[1]), "forward_ms")
@@ -179,7 +181,7 @@ def _arm(folder, cfg, rows, turns):
             and helper["pid"] != worker["pid"]
             and warm_helper["helper_model"] is True
             and helper["helper_model"] is True
-            and warm_helper["request"] == warm["request"]
+            and warm_helper["request"] == (warm["request"] if resident is None else warm["source_request"])
             and warm_helper["prefix_sha256"] == prefix
             and helper["request"] == worker["request"]
             and helper["prompt_sha256"] == worker["prompt_sha256"]

@@ -64,14 +64,53 @@ def warm_owner(channel, layers, pages, cfg):
     return checksum.hexdigest()
 
 
-def run_helper(worker, request, port, worker_state):
+def prepare_helper(worker, model, transfer, cfg, *, rehearse):
+    """Receive and acknowledge the immutable prefix once per link."""
     import torch
-    from g1_helper import save
-    from g1_split import G1, helper_forward
+
+    prefixes = []
+    checksum = hashlib.sha256()
+    for _ in range(cfg.layers):
+        kv = transfer(0, cfg.shape(cfg.prefix))
+        prefixes.append(kv)
+        checksum.update(kv.cpu().view(torch.int16).numpy())
+    rehearsal = {}
+    if rehearse:
+        from g21_rehearsal import rehearse as run_rehearsal
+
+        rehearsal = run_rehearsal(worker, model, prefixes, cfg)
+    transfer(1, (1,), torch.ones(1, dtype=torch.int64, device=prefixes[0].device))
+    return prefixes, dict(**rehearsal, prefix_sha256=checksum.hexdigest())
+
+
+def helper_append(worker, model, transfer, prefixes, cfg, entry, ids):
+    """Evaluate a single suffix with fresh history cursors and the prepared prefix."""
+    import torch
+    from g1_split import helper_forward
     from vllm.config import set_current_vllm_config
     from vllm.forward_context import set_forward_context
 
     from vllm_ascend.ops.rotary_embedding import update_cos_sin
+
+    token_hash = digest(ids.cpu().tolist())
+    require(entry["suffix_ids_sha256"] == token_hash and entry["mode"] == "C", "H append IDs disagree")
+    positions = torch.arange(cfg.middle, cfg.end, dtype=torch.int64, device=ids.device)
+    history = WarmHistory(transfer, prefixes, cfg)
+    with (
+        set_current_vllm_config(worker.vllm_config),
+        set_forward_context(None, worker.vllm_config, num_tokens=cfg.half),
+    ):
+        update_cos_sin(positions)
+        last, counts = helper_forward(model, ids, positions, history, layout=cfg)
+    require(history.index == cfg.layers, "Incomplete helper history")
+    transfer(1, (1, cfg.hidden), last)
+    return token_hash, counts
+
+
+def run_helper(worker, request, port, worker_state):
+    import torch
+    from g1_helper import save
+    from g1_split import G1
 
     folder = Path.cwd()
     label = arm_label(folder)
@@ -81,27 +120,15 @@ def run_helper(worker, request, port, worker_state):
     model = worker.model_runner.get_model()
     start = time.monotonic_ns()
     with torch.inference_mode(), link(1, port, wire(G1)) as transfer:
-        prefixes = []
-        checksum = hashlib.sha256()
-        for _ in range(G1.layers):
-            kv = transfer(0, G1.shape(G1.prefix))
-            prefixes.append(kv)
-            checksum.update(kv.cpu().view(torch.int16).numpy())
-        rehearsal = {}
-        if label == "C2":
-            from g21_rehearsal import rehearse
-
-            rehearsal = rehearse(worker, model, prefixes, G1)
-        transfer(1, (1,), torch.ones(1, dtype=torch.int64, device=prefixes[0].device))
+        prefixes, warm = prepare_helper(worker, model, transfer, G1, rehearse=label == "C2")
         prepared = counters(transfer)
         save(
             folder / "warm_helper.json",
             dict(
                 **state,
                 **prepared,
-                **rehearsal,
+                **warm,
                 request=request["request"],
-                prefix_sha256=checksum.hexdigest(),
                 warm_ms=(time.monotonic_ns() - start) / 1e6,
             ),
         )
@@ -118,18 +145,7 @@ def run_helper(worker, request, port, worker_state):
         ids = transfer(0, (G1.half,))
         begin = time.monotonic_ns()
         entry = json.loads((folder / "entry.json").read_text())
-        token_hash = digest(ids.cpu().tolist())
-        require(entry["suffix_ids_sha256"] == token_hash and entry["mode"] == "C", "H append IDs disagree")
-        positions = torch.arange(G1.middle, G1.end, dtype=torch.int64, device=ids.device)
-        history = WarmHistory(transfer, prefixes, G1)
-        with (
-            set_current_vllm_config(worker.vllm_config),
-            set_forward_context(None, worker.vllm_config, num_tokens=G1.half),
-        ):
-            update_cos_sin(positions)
-            last, counts = helper_forward(model, ids, positions, history, layout=G1)
-        require(history.index == G1.layers, "Incomplete helper history")
-        transfer(1, (1, G1.hidden), last)
+        token_hash, counts = helper_append(worker, model, transfer, prefixes, G1, entry, ids)
         forward_ms = (time.monotonic_ns() - begin) / 1e6
         hot = counters(transfer, prepared)
         if label:
