@@ -100,6 +100,7 @@ class Append:
     """Preserve vLLM's 4096 logical positions and its original sampler for the single selected row."""
 
     observer = None
+    trace_projection = False
 
     def __init__(self, folder, model, armed, request, state, layout=G1):
         self.folder = folder
@@ -145,6 +146,7 @@ class Append:
                 prompt_sha256=self.record["prompt_sha256"],
                 token_sha256=self.record["suffix_ids_sha256"],
                 **({"trace_layer0": True} if self.observer is not None else {}),
+                **({"trace_projection": True} if self.trace_projection else {}),
             ),
         )
         with link(0, self.armed["port"]) as transfer:

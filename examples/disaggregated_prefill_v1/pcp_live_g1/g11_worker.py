@@ -12,9 +12,14 @@ from g11_trace import LayerTrace
 
 
 class ReplayAppend(Append):
+    replay_attention = True
+
+    def make_trace(self):
+        return LayerTrace("D" if self.split else "full", self.layout)
+
     @contextmanager
     def model_step(self):
-        trace = LayerTrace("D" if self.split else "full", self.layout)
+        trace = self.make_trace()
         if self.split:
             self.observer = trace
 
@@ -26,7 +31,7 @@ class ReplayAppend(Append):
                 result,
                 self.pages,
                 trace,
-                run_matrix=self.record["mode"] == "B1",
+                run_matrix=self.replay_attention and self.record["mode"] == "B1",
                 layout=self.layout,
             )
             if report is not None:

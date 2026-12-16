@@ -26,11 +26,12 @@ def tiny_forward(model, input_ids, positions):
         attn = layer.self_attn
         x = attn.qkv_proj(x)
         q = (x.float() + positions[:, None] / 32).bfloat16()
-        x = layer.mlp(x + attn.o_proj(attn.attn(q, q[:, :4], x[:, 4:])))
+        y = attn.o_proj(attn.attn(q, q[:, :4], x[:, 4:]))
+        x = layer.mlp(x + (y[0] if isinstance(y, tuple) else y))
     return x
 
 
-class TestReplay(SplitFixture):
+class ReplayFixture(SplitFixture):
     def setUp(self):
         super().setUp()
         self.npu = sys.modules["torch_npu"]
@@ -85,6 +86,8 @@ class TestReplay(SplitFixture):
             hidden = self.model(input_ids=self.ids[8:], positions=self.positions)
         return hidden, step.record["layer0"]
 
+
+class TestReplay(ReplayFixture):
     def test_real_matrix_and_native_result(self):
         expected, trace = self.run_model("B1")
         report = json.loads((self.folder / "replay.json").read_text())

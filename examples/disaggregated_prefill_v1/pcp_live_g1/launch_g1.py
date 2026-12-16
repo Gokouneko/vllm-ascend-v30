@@ -24,14 +24,14 @@ OUTPUT = 32
 MODES = ("B1", "B2", "C")
 
 
-def parse(argv=None, *, replay=False):
-    p = argparse.ArgumentParser(description="Replay layer 0 on the native PR #19884 decoder." if replay else __doc__)
+def parse(argv=None, *, replay=False, description=None):
+    p = argparse.ArgumentParser(description=description or __doc__)
     p.add_argument("--exp-dir", type=Path, help="Working pcp_shadow directory in the container")
     p.add_argument("--model", type=Path, required=True, help="Local Qwen3-1.7B directory")
     p.add_argument("--out", type=Path, required=True, help="New results directory")
     p.add_argument("--p-device", type=int, default=8)
     p.add_argument("--d-device", type=int, default=9)
-    p.add_argument("--helper-device", type=int, required=not replay, help="H for split C. With G1.1, adds B2 and C.")
+    p.add_argument("--helper-device", type=int, required=not replay, help="H for split C. With replay, adds B2 and C.")
     p.add_argument("--port", type=int, default=19000)
     p.add_argument("--kv-port", type=int, default=36000)
     p.add_argument("--link-port", type=int, help="D/H rendezvous port (default 29587 with --helper-device)")
@@ -275,6 +275,71 @@ def preflight(a):
         raise SystemExit(f"Preflight failed. See {a.out}/preflight.log")
 
 
+def diagnostics(out, modes):
+    """Collect compact JSON evidence even if the service died before the final check."""
+    evidence = {}
+    for mode in modes:
+        records = {}
+        for name in ("skipped", "entry", "ready", "open", "worker", "helper", "shadow", "replay", "projection"):
+            path = out / mode / f"{name}.json"
+            if path.is_file():
+                try:
+                    records[name] = json.loads(path.read_text())
+                except (OSError, ValueError) as exc:
+                    records[name] = {"error": str(exc)}
+        if records:
+            evidence[mode] = records
+    return evidence
+
+
+def run_replay(argv, *, version, description, worker_cls, baseline, add_controls):
+    """Use the same service lifecycle for the attention and projection experiments."""
+    prefix = version.replace(".", "")
+    a = parse(argv, replay=True, description=description)
+    import run
+
+    modes = MODES if a.helper_device is not None else ("B1",)
+    print(
+        f"{version} {', '.join(modes)}. Replay on D only. 8161 → 12288 → 12416 prompt tokens, 32 greedy outputs each."
+    )
+    if not a.dry_run:
+        create_output(a)
+    stage = "preflight"
+    report = {}
+    try:
+        if not a.dry_run:
+            preflight(a)
+        for mode in modes:
+            stage = mode
+            run_mode(a, mode, worker_cls=worker_cls)
+            if mode == "B1" and not a.dry_run:
+                report = baseline(a.out)
+        if a.dry_run:
+            return
+        if a.helper_device is not None:
+            stage = "controls"
+            add_controls(a.out, report)
+    except (Exception, SystemExit) as exc:
+        if a.dry_run:
+            raise
+        report.update(
+            status=f"{prefix}_FAIL",
+            stage=stage,
+            error=f"{type(exc).__name__}: {exc}",
+            diagnostics=diagnostics(a.out, modes),
+        )
+        print(report["error"], file=sys.stderr)
+    run.save(a.out / "report.json", report)
+    print(f"{report['status']}  {a.out}/report.json")
+    if "findings" in report.get("replay", {}):
+        print(f"Replay patterns: {report['replay']['findings']}")
+    if "status" in report.get("g1", {}):
+        print(f"Original G1 checks: {report['g1']['status']}")
+    if report["status"] not in (f"{prefix}_MATCH", f"{prefix}_DIFF"):
+        raise SystemExit(1)
+    (a.out / "SUCCESS").touch()
+
+
 def main(argv=None):
     a = parse(argv)
     import run
@@ -288,12 +353,7 @@ def main(argv=None):
             run_mode(a, mode)
         except Exception as exc:
             if not a.dry_run:
-                folder = a.out / mode
-                traces = {}
-                for name in ("skipped", "entry", "ready", "open", "worker", "helper", "shadow"):
-                    path = folder / f"{name}.json"
-                    if path.is_file():
-                        traces[name] = json.loads(path.read_text())
+                traces = diagnostics(a.out, (mode,)).get(mode, {})
                 run.save(
                     a.out / "report.json",
                     dict(status="G1_FAIL", mode=mode, error=f"{type(exc).__name__}: {exc}", diagnostics=traces),

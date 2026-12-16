@@ -60,7 +60,11 @@ def run_forward(worker, request, port):
     state = worker_state(worker)
     model = worker.model_runner.get_model()
     observer = None
-    if request.get("trace_layer0"):
+    if request.get("trace_projection"):
+        from g12_projection import ProjectionTrace
+
+        observer = ProjectionTrace("H")
+    elif request.get("trace_layer0"):
         from g11_trace import LayerTrace
 
         observer = LayerTrace("H")
@@ -97,6 +101,7 @@ def run_forward(worker, request, port):
         exchange_ms=transfer.exchange_ms,
         link_ms=(time.monotonic() - start) * 1000,
         **({"layer0": observer.records} if observer else {}),
+        **({"projection": observer.metadata} if request.get("trace_projection") else {}),
     )
 
 

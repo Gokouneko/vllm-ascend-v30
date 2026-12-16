@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
-from g1_verify import require, verify
+import json
+
+from g1_verify import compare_tensor, require, validate_arm, verify
 
 INPUTS = ("query", "history_key", "history_value", "tail_key", "tail_value")
 STAGES = INPUTS + (
@@ -15,6 +17,16 @@ STAGES = INPUTS + (
     "next_qkv_input",
     "next_qkv_output",
 )
+
+
+def load_b1(out):
+    """Verify the native session, scheduler evidence and first greedy token."""
+    folder = out / "B1"
+    rows, summary = validate_arm(folder, json.loads((out / "config.json").read_text()))
+    logits = folder / "logits.bin"
+    sample = compare_tensor(logits, logits, (summary["worker"]["vocab_size"],), bf16=False)["top1"][0]
+    require(sample == rows[1]["output_ids"][0], "B1 logits do not match the first append token")
+    return summary
 
 
 def trace_for(arm, side):
