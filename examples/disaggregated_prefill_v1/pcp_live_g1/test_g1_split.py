@@ -107,7 +107,7 @@ class Wire:
         return payload
 
 
-class TestSplit(unittest.TestCase):
+class SplitFixture(unittest.TestCase):
     def setUp(self):
         self.orig_threads = torch.get_num_threads()
         torch.set_num_threads(1)
@@ -144,8 +144,8 @@ class TestSplit(unittest.TestCase):
         self.ids = torch.arange(16)
         self.positions = torch.arange(8, 16)
 
-    def step(self, mode):
-        return self.worker.Append(
+    def step(self, mode, cls=None):
+        return (cls or self.worker.Append)(
             self.folder,
             self.model,
             dict(mode=mode, port=1, prompt_sha256=digest(self.ids.tolist())),
@@ -154,6 +154,8 @@ class TestSplit(unittest.TestCase):
             L,
         )
 
+
+class TestSplit(SplitFixture):
     def test_numerical_split_and_sampling(self):
         helper = deepcopy(self.model)
         original = deepcopy(self.model)

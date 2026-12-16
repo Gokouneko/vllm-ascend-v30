@@ -99,6 +99,8 @@ def snapshot(folder, layers, pages, layout):
 class Append:
     """Preserve vLLM's 4096 logical positions and its original sampler for the single selected row."""
 
+    observer = None
+
     def __init__(self, folder, model, armed, request, state, layout=G1):
         self.folder = folder
         self.model = model
@@ -142,11 +144,12 @@ class Append:
                 model=self.record["model"],
                 prompt_sha256=self.record["prompt_sha256"],
                 token_sha256=self.record["suffix_ids_sha256"],
+                **({"trace_layer0": True} if self.observer is not None else {}),
             ),
         )
         with link(0, self.armed["port"]) as transfer:
             transfer(0, (self.layout.half,), ids[self.layout.half :].to(torch.int64))
-            split = SplitLayers(transfer, pages, self.layout)
+            split = SplitLayers(transfer, pages, self.layout, observer=self.observer)
             try:
                 update_cos_sin(positions[: self.layout.half])
                 with split.installed(self.layers):
@@ -187,6 +190,7 @@ class Append:
             if self.split:
                 hidden = self.split_forward(original, input_ids, positions, pages, slots, args, kwargs)
             else:
+                self.pages = pages
                 hidden = original(input_ids, positions, *args, **kwargs)
             if hidden.shape != (2 * self.layout.half, self.layout.hidden):
                 raise RuntimeError("Unexpected logical hidden shape")
@@ -236,7 +240,9 @@ class Append:
 
 
 class G1Worker(NPUWorker):
-    """Enabled only by launch_g1.py in a fresh, single-session test process."""
+    """Used only in a fresh, single-session G1 or G1.1 test process."""
+
+    append_cls = Append
 
     def execute_model(self, scheduler_output, *args, **kwargs):
         original = super().execute_model
@@ -273,7 +279,7 @@ class G1Worker(NPUWorker):
             return original(scheduler_output, *args, **kwargs)
         self._g1_done = True
         state = owner_state(self, armed["model"])
-        step = Append(folder, self.model_runner.get_model(), armed, req, state)
+        step = self.append_cls(folder, self.model_runner.get_model(), armed, req, state)
         save(folder / "entry.json", step.record)
         with step.model_step(), step.sampler():
             result = original(scheduler_output, *args, **kwargs)

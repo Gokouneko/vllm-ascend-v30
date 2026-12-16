@@ -24,17 +24,17 @@ OUTPUT = 32
 MODES = ("B1", "B2", "C")
 
 
-def parse(argv=None):
-    p = argparse.ArgumentParser(description=__doc__)
+def parse(argv=None, *, replay=False):
+    p = argparse.ArgumentParser(description="Replay layer 0 on the native PR #19884 decoder." if replay else __doc__)
     p.add_argument("--exp-dir", type=Path, help="Working pcp_shadow directory in the container")
     p.add_argument("--model", type=Path, required=True, help="Local Qwen3-1.7B directory")
     p.add_argument("--out", type=Path, required=True, help="New results directory")
     p.add_argument("--p-device", type=int, default=8)
     p.add_argument("--d-device", type=int, default=9)
-    p.add_argument("--helper-device", type=int, required=True)
+    p.add_argument("--helper-device", type=int, required=not replay, help="H for split C. With G1.1, adds B2 and C.")
     p.add_argument("--port", type=int, default=19000)
     p.add_argument("--kv-port", type=int, default=36000)
-    p.add_argument("--link-port", type=int, default=29587)
+    p.add_argument("--link-port", type=int, help="D/H rendezvous port (default 29587 with --helper-device)")
     p.add_argument("--seed", type=int, default=19884)
     p.add_argument("--startup-timeout", type=int, default=900, help="Seconds per service")
     p.add_argument("--timeout", type=int, default=600, help="Seconds per streamed turn")
@@ -46,9 +46,15 @@ def parse(argv=None):
     a.exp_dir = a.exp_dir.expanduser().resolve()
     a.model = a.model.expanduser().resolve()
     a.out = a.out.expanduser().resolve()
-    devices = {a.p_device, a.d_device, a.helper_device}
-    if len(devices) != 3 or min(devices) < 0:
-        p.error("Choose three distinct non-negative NPU IDs")
+    devices = [a.p_device, a.d_device]
+    if a.helper_device is not None:
+        devices.append(a.helper_device)
+        if a.link_port is None:
+            a.link_port = 29587
+    elif a.link_port is not None:
+        p.error("--link-port needs --helper-device")
+    if len(set(devices)) != len(devices) or min(devices) < 0:
+        p.error(f"Choose {len(devices)} distinct non-negative NPU IDs")
     if min(a.startup_timeout, a.timeout, a.seed) < 1:
         p.error("Timeouts and seed must be positive")
     if not a.dry_run and not (a.model / "config.json").is_file():
@@ -60,17 +66,19 @@ def parse(argv=None):
     sys.path.insert(0, str(a.exp_dir))
     import run
 
-    ports = [*run.ports(a), a.link_port]
+    ports = list(run.ports(a))
+    if a.link_port is not None:
+        ports.append(a.link_port)
     if len(set(ports)) != len(ports) or min(ports) < 1024 or max(ports) > 65535:
         p.error("Choose disjoint HTTP, KV and link ports in 1024..65535")
     return a
 
 
-def service_plan(a, mode, folder):
+def service_plan(a, mode, folder, *, worker_cls=None):
     import run
 
     services = run.services(a, "S")
-    services["decoder"][0].extend(["--worker-cls", "g1_worker.G1Worker"])
+    services["decoder"][0].extend(["--worker-cls", worker_cls or "g1_worker.G1Worker"])
     if mode == "C":
         cmd = [
             sys.executable,
@@ -199,11 +207,11 @@ def wait_helper(processes, timeout, folder):
         time.sleep(0.5)
 
 
-def run_mode(a, mode):
+def run_mode(a, mode, *, worker_cls=None):
     import run
 
     folder = a.out / mode
-    plan = service_plan(a, mode, folder)
+    plan = service_plan(a, mode, folder, worker_cls=worker_cls)
     print(f"\n{mode}  {folder}", flush=True)
     for name, (cmd, device, _) in plan.items():
         print(f"{name} device={device} {shlex.join(cmd)}", flush=True)
@@ -244,27 +252,37 @@ def run_mode(a, mode):
     check_shadow(folder, rows)
 
 
+def create_output(a):
+    if not shutil.which("vllm"):
+        raise SystemExit("Activate the Ascend environment containing vllm")
+    a.out.mkdir(parents=True, exist_ok=False)
+
+
+def preflight(a):
+    import run
+
+    run.save(a.out / "config.json", vars(a))
+    with (a.out / "preflight.log").open("wb") as log:
+        result = subprocess.run(
+            [sys.executable, str(a.exp_dir / "check_env.py")],
+            cwd=a.out,
+            env=run.environment(a.d_device),
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            timeout=a.startup_timeout,
+        )
+    if result.returncode:
+        raise SystemExit(f"Preflight failed. See {a.out}/preflight.log")
+
+
 def main(argv=None):
     a = parse(argv)
     import run
 
     print("One session per run, no background. 8161 → 12288 → 12416 prompt tokens. 32 greedy outputs each.")
     if not a.dry_run:
-        if not shutil.which("vllm"):
-            raise SystemExit("Activate the Ascend environment containing vllm")
-        a.out.mkdir(parents=True, exist_ok=False)
-        run.save(a.out / "config.json", vars(a))
-        with (a.out / "preflight.log").open("wb") as log:
-            preflight = subprocess.run(
-                [sys.executable, str(a.exp_dir / "check_env.py")],
-                cwd=a.out,
-                env=run.environment(a.d_device),
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                timeout=a.startup_timeout,
-            )
-        if preflight.returncode:
-            raise SystemExit(f"Preflight failed. See {a.out}/preflight.log")
+        create_output(a)
+        preflight(a)
     for mode in MODES:
         try:
             run_mode(a, mode)

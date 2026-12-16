@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 from g1_link import link
@@ -58,6 +59,11 @@ def run_forward(worker, request, port):
 
     state = worker_state(worker)
     model = worker.model_runner.get_model()
+    observer = None
+    if request.get("trace_layer0"):
+        from g11_trace import LayerTrace
+
+        observer = LayerTrace("H")
     start = time.monotonic()
     with torch.inference_mode(), link(1, port) as transfer:
         ids = transfer(0, (2048,))
@@ -72,7 +78,8 @@ def run_forward(worker, request, port):
             set_forward_context(None, worker.vllm_config, num_tokens=2048),
         ):
             update_cos_sin(positions)
-            last, counts = helper_forward(model, ids, positions, transfer)
+            with observer.projections(model) if observer else nullcontext():
+                last, counts = helper_forward(model, ids, positions, transfer, observer=observer)
         if counts != [2048] * 28:
             raise RuntimeError(f"Unexpected H query counts {counts}")
         transfer(1, (1, 2048), last)
@@ -89,6 +96,7 @@ def run_forward(worker, request, port):
         calls=transfer.calls,
         exchange_ms=transfer.exchange_ms,
         link_ms=(time.monotonic() - start) * 1000,
+        **({"layer0": observer.records} if observer else {}),
     )
 
 
