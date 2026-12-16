@@ -73,6 +73,8 @@ python3 g1_diagnose.py \
 
 脚本只生成诊断文件，保留原验收结论。带回 `g1-detail.json` 即可分析，无需传输原始张量。
 
+两次实机运行的结论见 [G1 数值复核与 G1.1 单卡回放方案](g1-detail-review.md)。[逐层误差 CSV](g1-detail-layers.csv) 列出了 D、H 各自的 K/V 误差和分界附近的统计。两次运行都得到 `G1_REVIEW`，G1.1 回放尚未执行。
+
 ### 失败定位
 
 - 首先检查 `preflight.log` 和所在组的 `prefiller.log`、`decoder.log`、`proxy.log`。预检失败、外部中断或启动前报错时可能尚无 report。
