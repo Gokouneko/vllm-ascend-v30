@@ -7,7 +7,7 @@ import json
 import unittest
 from copy import deepcopy
 
-from g3_metrics import summarize_cell
+from g3_metrics import step_timing, summarize_cell, timing_pairs
 from g22_metrics import summarize
 from g22_plan import trials
 from test_g2_metrics import stream
@@ -27,6 +27,49 @@ def fixture(pairs=4):
         metrics = dict(base, bg_append_max_gap_ms=peak, append_ttft_ms=peak + 5, d_mixed_ms=peak, d_exchange_ms=0)
         row.update(index=row["index"] + 42, cell=7, suffix=2048, background=1, metrics=metrics)
     return runs
+
+
+class TestStepTiming(unittest.TestCase):
+    def setUp(self):
+        self.worker = dict(mixed_start_ns=50_000_000, mixed_ms=64, decode_lengths=[320, 284])
+        self.bg = [
+            dict(index=0, chunks=[[20_000_000, 1], [120_000_000, 1]]),
+            dict(index=1, chunks=[[40_000_000, 1], [160_000_000, 1]]),
+        ]
+
+    def test_longest_gap_keeps_one_stream_for_both_edges(self):
+        timing = step_timing(self.bg, self.worker)
+        self.assertEqual(timing["decode_tokens"], 604)
+        self.assertEqual(timing["max_age_ms"], 30)
+        self.assertEqual(timing["forward_ms"], 64)
+        self.assertEqual(timing["longest_covering_gap"], dict(stream=1, age_ms=10, tail_ms=46, itl_ms=120))
+
+    def test_boundary_arrivals_and_missing_evidence(self):
+        self.bg[0]["chunks"] = [[50_000_000, 1], [114_000_000, 1]]
+        self.assertEqual(step_timing(self.bg[:1], self.worker)["longest_covering_gap"]["itl_ms"], 64)
+        self.bg[0]["chunks"].insert(1, [62_000_000, 1])
+        timing = step_timing(self.bg, self.worker)
+        self.assertEqual(timing["streams_with_arrival_during_forward"], 1)
+        self.assertIsNone(timing["longest_covering_gap"])
+        self.bg[1]["chunks"][0][1] = 2
+        self.assertIsNone(step_timing(self.bg, self.worker)["max_age_ms"])
+        self.bg[0]["chunks"].pop()
+        with self.assertRaisesRegex(ValueError, "span"):
+            step_timing(self.bg, self.worker)
+
+    def test_paired_order_and_partial_coverage(self):
+        runs = trials(2)
+        for row in runs[2:]:
+            self.bg[1]["chunks"][-1][0] = (160 if row["mode"] == "B1" else 150) * 1_000_000
+            row["timing"] = step_timing(self.bg, self.worker)
+        timings = timing_pairs(runs)
+        self.assertEqual(timings["itl_deltas_ms"], [-10, -10])
+        self.assertEqual(timings["median_delta_ms"], -10)
+        runs[4]["timing"]["longest_covering_gap"] = None
+        timings = timing_pairs(runs)
+        self.assertEqual(timings["valid_pairs"], 1)
+        self.assertEqual(timings["itl_deltas_ms"], [-10, None])
+        self.assertIsNone(timings["median_delta_ms"])
 
 
 class TestG3Metrics(unittest.TestCase):

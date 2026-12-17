@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import asynccontextmanager
@@ -126,6 +128,16 @@ class TestG3Verify(unittest.TestCase):
             self.assertEqual(cell["reuse_hit"], 8192 + size)
             self.assertEqual(cell["rows_per_layer"]["B1"], dict(d=n + size, h=0))
             self.assertEqual(cell["rows_per_layer"]["C"], dict(d=n + size // 2, h=size // 2))
+            self.assertEqual(cell["step_timing"]["valid_pairs"], 2)
+            self.assertEqual([t["pair"] for t in cell["step_timing"]["measured"]], [1, 1, 2, 2])
+
+    def test_existing_directory_offline_replay(self):
+        script = Path(__file__).resolve().with_name("g3_verify.py")
+        output = subprocess.check_output([sys.executable, "-S", str(script), str(self.out)], text=True)
+        self.assertEqual(json.loads(output), verify(self.out))
+        self.assertFalse((self.out / "report.json").exists())
+        for key in ("prompt_ids", "output_ids", "request_id", "cache_salt", "mixed_start_ns"):
+            self.assertNotIn(key, output)
 
     def _change_requests(self, index, edit):
         path = trial_dir(self.root, self.sequence[index]) / "requests.jsonl"
@@ -146,6 +158,7 @@ class TestG3Verify(unittest.TestCase):
         cells = self._change_requests(11, change_reuse)
         self.assertEqual([c["status"] for c in cells], ["OK", "REVIEW", "OK", "OK"])
         self.assertNotIn("summary", cells[1])
+        self.assertNotIn("step_timing", cells[1])
         self.assertEqual(cells[1]["mismatches"][0]["trial"], 11)
         self.assertEqual(cells[1]["mismatches"][0]["turn"], "reuse")
 
@@ -158,6 +171,8 @@ class TestG3Verify(unittest.TestCase):
         self.assertEqual([c["status"] for c in cells], ["OK", "OK", "INCOMPLETE", "OK"])
         self.assertEqual(cells[2]["summary"]["bg_first32_gap_ms"]["valid_pairs"], 1)
         self.assertIsNone(cells[2]["summary"]["bg_first32_gap_ms"]["median_ms"])
+        self.assertEqual(cells[2]["step_timing"]["valid_pairs"], 1)
+        self.assertIsNone(cells[2]["step_timing"]["median_delta_ms"])
 
     def test_reject_wrong_shape_or_link_counts(self):
         for name, changes, stage in (

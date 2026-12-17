@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from statistics import median
 
 from g1_verify import require
@@ -17,6 +18,55 @@ _SUMMARY = _PAIRED + (
     "bg_tpot_without_peak_ms",
     "bg_peak_excess_ms",
 )
+
+
+def step_timing(background, worker):
+    """Join validated local client and D clocks at forward entry. This is a retrospective observation."""
+    start = worker["mixed_start_ns"]
+    duration = round(worker["mixed_ms"] * 1_000_000)
+    end = start + duration
+    gaps = []
+    merged = overlap = 0
+    for row in background:
+        chunks = row["chunks"]
+        times = [t for t, _ in chunks]
+        i = bisect_right(times, start)
+        require(0 < i < len(times) and times[-1] >= end, "Background does not span the mixed forward")
+        left, right = times[i - 1], times[i]
+        merged += int(any(n != 1 for _, n in chunks))
+        overlap += int(right < end)
+        gaps.append((right - left, row["index"], start - left, right - end))
+
+    result = dict(
+        decode_tokens=sum(worker["decode_lengths"]),
+        forward_ms=duration / 1e6,
+        merged_streams=merged,
+        streams_with_arrival_during_forward=overlap,
+        max_age_ms=None if merged else max(g[2] for g in gaps) / 1e6,
+        longest_covering_gap=None,
+    )
+    # A previous token can still be in flight. Do not bridge across an arrival, infer
+    # individual times inside a merged chunk, or silently drop the ambiguous streams.
+    if not (merged or overlap) and duration > 0:
+        gap, index, age, tail = max(gaps, key=lambda g: g[0])
+        result["longest_covering_gap"] = dict(stream=index, age_ms=age / 1e6, tail_ms=tail / 1e6, itl_ms=gap / 1e6)
+    return result
+
+
+def timing_pairs(records):
+    """Keep observed forward timing separate from peak ITL over the wider append TTFT window."""
+    measured = [dict(index=r["index"], pair=r["pair"], mode=r["mode"], **r["timing"]) for r in records[2:]]
+    deltas = []
+    for left, right in zip(measured[::2], measured[1::2]):
+        b, c = (left, right) if left["mode"] == "B1" else (right, left)
+        gaps = [row["longest_covering_gap"] for row in (b, c)]
+        deltas.append(None if None in gaps else gaps[1]["itl_ms"] - gaps[0]["itl_ms"])
+    return dict(
+        measured=measured,
+        valid_pairs=len(deltas) - deltas.count(None),
+        itl_deltas_ms=deltas,
+        median_delta_ms=median(deltas) if None not in deltas else None,
+    )
 
 
 def _arm_median(runs, mode, field):

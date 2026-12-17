@@ -3,13 +3,15 @@
 
 from __future__ import annotations
 
+import argparse
+import json
 from pathlib import Path
 from statistics import median
 
 from g1_verify import require
 from g2_audit import compare_rows
 from g2_verify import INVALID, _device, _read
-from g3_metrics import summarize_cell
+from g3_metrics import step_timing, summarize_cell, timing_pairs
 from g3_plan import MAX_OUTPUT, MIN_OUTPUT, trials
 from g22_verify import _check_plan, _finish, _read_trial
 
@@ -70,6 +72,8 @@ class Audit:
                         position=diff["position"],
                     )
                 )
+        if trial["pair"]:
+            summary["timing"] = step_timing(turns["bg"], worker)
         self.sessions.add(session)
         self.last = turns
         self.arms.append(arm)
@@ -91,6 +95,7 @@ class Audit:
             cell.update(status="REVIEW", mismatches=self.changes)
         else:
             cell.update(summarize_cell(self.records))
+            cell["step_timing"] = timing_pairs(self.records)
             split = [t for t in self.records[2:] if t["mode"] == "C"]
             cell["split_medians"] = {
                 key: median(t["metrics"][key] for t in split)
@@ -138,3 +143,11 @@ def verify(out: Path):
         result = audit.report() if audit else {}
         result.update(status="G3_FAIL", errors={stage: str(exc)})
         return result
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Rebuild the G3 report from a completed run without starting vLLM.")
+    parser.add_argument("run_dir", type=Path, help="Original G3 output directory with config.json and C/")
+    result = verify(parser.parse_args().run_dir)
+    print(json.dumps(result, indent=2, allow_nan=False))
+    raise SystemExit(0 if result["status"] == "G3_PASS" else 1)
