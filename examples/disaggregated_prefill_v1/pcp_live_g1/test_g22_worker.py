@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 import g3_plan
 import g4_plan
+import g4a_plan
 import g22_helper
 import g31_plan
 import g32_plan
@@ -225,12 +226,16 @@ class TestG22Worker(WorkerFixture):
             else:
                 self.assertEqual(trace["layers"][0]["gate_up_out"], trace["layers"][0]["mlp_in"])
 
-    def _instrument(self, make_mlp):
-        for block in self.model.model.layers:
+    @staticmethod
+    def _attach_projections(model, make_mlp):
+        for block in model.model.layers:
             attn = block.self_attn
             attn.o_proj = torch.nn.Identity()
             block.mlp = make_mlp()
             attn.attn.register_forward_hook(lambda _m, _args, x, b=block: b.mlp(b.self_attn.o_proj(x)))
+
+    def _instrument(self, make_mlp):
+        self._attach_projections(self.model, make_mlp)
 
         def native(*args):
             for block in self.model.model.layers:
@@ -317,6 +322,80 @@ class TestG22Worker(WorkerFixture):
         step = NS(record=record, split=False, n=2, layout=CFG)
         with self.assertRaisesRegex(ValueError, "requires a trace trial"):
             RecheckProbe(step, self.worker.model_runner, version="g4")
+
+    def _native_mixed_attention(self, layer, query, key, value):
+        # Exercise the full B1 forward so its two logical spans can be compared at each projection.
+        k, v = (t.reshape(-1, CFG.kv_heads, CFG.dim) for t in (key, value))
+        layer.impl.do_kv_cache_update(layer, k, v, layer.kv_cache, self.md.slot_mapping)
+        return cpu_mixed(
+            query.reshape(len(query), -1, CFG.dim),
+            layer.kv_cache,
+            self.md.block_tables,
+            self.md.seq_lens_list,
+            self.md.actual_seq_lengths_q,
+            layer.impl.scale,
+            CFG,
+        )
+
+    def test_g4a_both_shards_match_the_native_logical_spans(self):
+        plan = dict(**self.plan, g3=True, g4a=True, accuracy_only=True, nonce="tiny")
+        self.mod.save(self.folder / "g22.json", plan)
+        for model in (self.model, self.helper.model_runner.get_model()):
+            self._attach_projections(model, IdentityMLP)
+        for layer in self.layers:
+            self.stack.enter_context(patch.object(layer, "forward", partial(self._native_mixed_attention, layer)))
+        trial = dict(cell=0, pair=1, background=2, suffix=8, phase="trace", accuracy_only=True)
+        self.sequence = [
+            dict(
+                trial,
+                index=i,
+                mode="B1" if arm == "B1" else "C",
+                append_arm=arm,
+                g4_candidate="OM" if arm == "F" else "S",
+            )
+            for i, arm in enumerate(("R", "B1", "Q", "F"))
+        ]
+        with (
+            patch.object(g4a_plan, "trials", return_value=self.sequence),
+            patch.object(self, "_native", self.model.forward),
+        ):
+            self._run()
+        native = self.mod.read(trial_dir(self.folder, self.sequence[1]), "worker")
+        spans = native["projection_probe"]["stages"]
+        self.assertEqual(set(spans), {"D", "H"})
+        embedded = torch.sin(self.ids[:, None].float() + torch.arange(CFG.hidden)).bfloat16()
+        self.assertEqual(spans["D"]["qkv_in"], fingerprint(embedded[2:6]))
+        self.assertEqual(spans["H"]["qkv_in"], fingerprint(embedded[6:]))
+        for side in spans.values():
+            self.assertEqual(
+                set(side), {"qkv_in", "qkv_out", "o_in", "o_out", "mlp_in", "mlp_out", "next_qkv_in", "next_qkv_out"}
+            )
+            for digest_value in side.values():
+                self.assertEqual(len(bytes.fromhex(digest_value)), 32)
+        for t in self.sequence:
+            folder = trial_dir(self.folder, t)
+            worker = self.mod.read(folder, "worker")
+            arm = t["append_arm"]
+            self.assertEqual(worker["append_arm"], arm)
+            self.assertEqual(worker["g4"]["append_state"], native["g4"]["append_state"])
+            full = arm in ("B1", "F")
+            self.assertEqual(worker["g4"]["o_rows"], [10 if full else 6] * CFG.layers)
+            self.assertEqual(worker["g4"]["mlp_rows"], [[10] if full else [4, 2]] * CFG.layers)
+            probe = worker["projection_probe"]
+            self.assertEqual(probe["arm"], arm)
+            if arm == "B1":
+                self.assertEqual(probe["side"], "B1")
+                self.assertEqual(probe["padded"], {})
+                self.assertFalse((folder / "helper.json").exists())
+                continue
+            self.assertEqual(probe["side"], "D")
+            self.assertEqual(probe["stages"], {"D": spans["D"]})
+            self.assertEqual(probe["padded"], {} if arm == "R" else {"qkv": [10, 0, 6, CFG.layers]})
+            helper = self.mod.read(folder, "helper")["projection_probe"]
+            self.assertEqual((helper["side"], helper["arm"]), ("H", arm))
+            self.assertEqual(helper["stages"], {"H": spans["H"]})
+            modules = {"R": (), "Q": ("qkv",), "F": ("qkv", "o", "mlp")}[arm]
+            self.assertEqual(helper["padded"], {name: [10, 6, 4, CFG.layers] for name in modules})
 
     def test_g4_repeated_dynamic_splits_and_native_skips_share_one_prefix(self):
         from test_g4 import good_row

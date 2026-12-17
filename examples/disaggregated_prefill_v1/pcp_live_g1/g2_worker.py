@@ -313,8 +313,18 @@ class G2Worker(NPUWorker):
             from g32_probe import DecodeProbe
 
             probe = DecodeProbe(extra["g32_label"], step.split, step.n, layout)
-        with step.model_step(probe), step.sampler():
+        append_probe = None
+        with step.model_step(probe), step.sampler(), ExitStack() as stack:
+            if "append_arm" in extra:
+                from g4a_probe import AppendProbe
+
+                require(extra.get("accuracy_only") and extra["phase"] == "trace", "Unexpected G4A timing trial")
+                side = "D" if step.split else "B1"
+                append_probe = AppendProbe(step.model, layout, step.n, side, extra["append_arm"])
+                stack.enter_context(append_probe.installed())
             result = call()
+        if append_probe is not None:
+            step.record["projection_probe"] = append_probe.finish()
         if probe is not None:
             step.record[probe.version] = probe.finish(step.last, step.layers)
         if trace:

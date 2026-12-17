@@ -77,7 +77,7 @@ def position_review(pairs):
             and len(a["mixed"]) == len(b["mixed"]),
             "Unexpected G4R comparison",
         )
-        route = f"{x['g4_label']}-{y['g4_label']}"
+        route = f"{x['g4_label']}-{y.get('append_arm', y['g4_label'])}"
         routes[route] += 1
         counts = Counter(_alignment(rows) for rows in zip(a["mixed"], b["mixed"]))
         positions.update(counts)

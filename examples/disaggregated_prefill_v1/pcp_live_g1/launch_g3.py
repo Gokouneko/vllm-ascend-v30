@@ -24,9 +24,15 @@ from launch_g21 import _save
 
 def _args(parser, *, experiment):
     g31 = experiment == "G3.1"
-    if experiment in ("G4", "G4R"):
+    if experiment in ("G4", "G4R", "G4A"):
         import g4_plan
 
+        pairs = g4_plan.PAIRS
+        if experiment == "G4A":
+            from g4a_plan import GROUPS
+
+            pairs = GROUPS
+            parser.set_defaults(accuracy_only=True)
         if experiment == "G4R":
             parser.add_argument(
                 "--accuracy-only",
@@ -42,7 +48,7 @@ def _args(parser, *, experiment):
             g4=True,
             lengths=list(g4_plan.LENGTHS),
             backgrounds=list(g4_plan.BACKGROUNDS),
-            pairs=g4_plan.PAIRS,
+            pairs=pairs,
             bg_output=128,
         )
         return
@@ -94,7 +100,7 @@ def _plan(a):
     )
     if a.experiment != "G3":
         plan[a.experiment.lower().replace(".", "")] = True
-    if a.experiment == "G4R" and a.accuracy_only:
+    if a.experiment in ("G4R", "G4A") and a.accuracy_only:
         plan["accuracy_only"] = True
     return plan
 
@@ -112,7 +118,9 @@ def _preview(a):
     if a.g4:
         from g4_plan import SHAPES
 
-        if a.experiment == "G4R" and a.accuracy_only:
+        if a.experiment == "G4A":
+            print("Accuracy only: two groups per shape, B1/R/F and an extra Q for suffix 2048. No calibration or AUTO.")
+        elif a.experiment == "G4R" and a.accuracy_only:
             print("Accuracy only: 14 B1/PCP pairs with append KV checks. No calibration or AUTO.")
         elif a.experiment == "G4R":
             print("4096x16 has 4 trace, 16 calibration and 16 validation pairs. Other cells use 2, 4 and 4.")
@@ -147,7 +155,9 @@ def _prepare(a, mode, root):
 
 
 def _verifier(a):
-    if a.experiment == "G4R":
+    if a.experiment == "G4A":
+        import g4a_verify as verifier
+    elif a.experiment == "G4R":
         import g4r_verify as verifier
     elif a.g4:
         import g4_verify as verifier
@@ -173,13 +183,15 @@ async def _workload(a, mode, root):
             index = trial["index"]
             folder = trial_dir(root, trial)
             _save(root / "current.json", trial)
-            unit = "group" if a.g33 or a.g34 else "triple" if a.g32 else "pair"
+            unit = "group" if a.g33 or a.g34 or a.experiment == "G4A" else "triple" if a.g32 else "pair"
             phase = f"{unit} {trial['pair']}" if trial["pair"] else "warmup"
             if a.g34 or a.g4:
                 phase = f"{trial['phase']} {phase}"
             label = f"layout={trial['layout']}" if a.g31 else _label(trial)
             if "g4_candidate" in trial:
                 label += f"  candidate={trial['g4_candidate']}"
+            if "append_arm" in trial:
+                label += f"  arm={trial['append_arm']}"
             print(
                 f"{a.experiment} trial {index + 1}/{len(sequence)}  cell={trial['cell']}  "
                 f"suffix={trial['suffix']}  background={trial['background']}  {phase}  {label}",

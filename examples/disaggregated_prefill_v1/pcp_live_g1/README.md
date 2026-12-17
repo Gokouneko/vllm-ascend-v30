@@ -1,6 +1,8 @@
 # PR #19884 · Decoder 本地续写的真实 PCP 实验
 
-**当前先做 [G4R 精度复核](G4R-accuracy.md)。** 已有 172 轮原始结果时，用 `python3 -S g4r_verify.py "$OUT" > g4r-recheck.json` 检查各阶段实际混步位置和背景输出分叉。需要补查两段续写 KV 时，可用 `bash run_g4r.sh --accuracy-only` 跑 28 轮专用对照。
+**当前实验为 [G4A 双卡续写精度对照](G4A.md)。** 用 `pack_g2.py --g4a` 打包，沿用 G4R 环境，运行 [run_g4a.sh](run_g4a.sh) 检查投影行数与两段新增 KV 的关系。带回 `report.json`。
+
+[G4R 精度复核](G4R-accuracy.md) 用 `python3 -S g4r_verify.py "$OUT" > g4r-recheck.json` 检查各阶段实际混步位置和背景输出分叉。可用 `bash run_g4r.sh --accuracy-only` 跑 28 轮专用对照。
 
 [G4R 按负载复核 PCP 精度与背景 TPOT](G4R.md) 通过 `pack_g2.py --g4r` 和 [run_g4r.sh](run_g4r.sh) 运行完整的精度、性能校准与路由验证。
 

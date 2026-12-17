@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 from g1_link import link
@@ -64,8 +65,14 @@ def run_helper(worker, request, port, worker_state):
             entry = _wait(root, folder / "entry.json", deadline)
             layout = layout_for(G1, trial)
             require(entry.get("layout") == trial.get("layout"), "D and H selected different partitions")
-            for key in ("g32_label", "g33_label", "g34_label", "phase", "g4_candidate"):
+            for key in ("g32_label", "g33_label", "g34_label", "phase", "g4_candidate", "append_arm"):
                 require(entry.get(key) == trial.get(key), f"D and H selected different {key} values")
+            probe = None
+            if "append_arm" in trial:
+                from g4a_probe import AppendProbe
+
+                require(entry.get("accuracy_only") and entry["phase"] == "trace", "Unexpected G4A timing trial")
+                probe = AppendProbe(model, layout, trial["background"], "H", trial["append_arm"])
             if "g4_candidate" in trial:
                 expected = trial["g4_candidate"] if entry["mode"] == "C" else "B1"
                 require(entry["g4_label"] == expected, "Unexpected G4R projection or MLP mode")
@@ -100,7 +107,8 @@ def run_helper(worker, request, port, worker_state):
             hot = HotTransfer(transfer)
             ids = hot(0, (layout.half,))
             begin = time.monotonic_ns()
-            token_hash, counts = helper_append(worker, model, hot, prefixes, layout, entry, ids)
+            with probe.installed() if probe is not None else nullcontext():
+                token_hash, counts = helper_append(worker, model, hot, prefixes, layout, entry, ids)
             forward_ms = (time.monotonic_ns() - begin) / 1e6
             require(state == worker_state(worker), "Helper model or default group changed")
             save(
@@ -116,6 +124,7 @@ def run_helper(worker, request, port, worker_state):
                     trial_index=trial["index"],
                     prefix_sha256=signature,
                     broadcasts=hot.trace,
+                    **({"projection_probe": probe.finish()} if probe is not None else {}),
                     **({"layout": trial["layout"]} if "layout" in trial else {}),
                 ),
             )
