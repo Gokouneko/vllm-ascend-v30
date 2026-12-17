@@ -93,6 +93,8 @@ class G22Worker(G2Worker):
             extra.update(cell=self._trial["cell"], suffix=self._trial["suffix"])
         if self._suite.get("g31"):
             extra["layout"] = self._trial["layout"]
+        if self._suite.get("g32"):
+            extra["g32_label"] = self._trial["g32_label"]
         return self._forward_mixed(call, output, folder, plan, trace=True, extra=extra, layout=self._layout)
 
     def _reuse(self, step, req, size):

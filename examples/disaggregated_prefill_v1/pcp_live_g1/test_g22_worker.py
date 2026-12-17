@@ -15,8 +15,10 @@ from unittest.mock import patch
 import g3_plan
 import g22_helper
 import g31_plan
+import g32_plan
 import torch
 from g1_verify import digest
+from g11_trace import fingerprint
 from g22_plan import trial_dir, trials
 from test_g1_split import Wire
 from test_g2_execution import cpu_mixed
@@ -178,3 +180,35 @@ class TestG22Worker(WorkerFixture):
         for t in self.sequence:
             helper = self.mod.read(trial_dir(self.folder, t), "helper")
             self.assertEqual(helper["layout"], t["layout"])
+
+    def test_g32_changes_only_d_output_projection_height(self):
+        plan = dict(**self.plan, g3=True, g32=True, lengths=[4096], backgrounds=[16], pairs=6)
+        # Scale one triple down to the fixture's two decodes and eight append tokens.
+        self.sequence = [dict(t, suffix=8, background=2) for t in g32_plan.trials(plan)[:3]]
+        self.mod.save(self.folder / "g22.json", plan)
+        for block in self.model.model.layers:
+            attn = block.self_attn
+            attn.o_proj = torch.nn.Identity()
+            block.mlp = torch.nn.Identity()
+            attn.attn.register_forward_hook(lambda _m, _args, x, b=block: b.mlp(b.self_attn.o_proj(x)))
+
+        def native(*args):
+            for block in self.model.model.layers:
+                attn = block.self_attn
+                block.mlp(attn.o_proj(attn.qkv_proj(self.expected)))
+            return self.expected
+
+        cache = self.layers[0].kv_cache
+        history = fingerprint(cache[:, [1, 4]].flatten(1, 2)[:, :3])
+        with patch.object(g32_plan, "trials", return_value=self.sequence), patch.object(self, "_native", native):
+            self._run()
+        for t in self.sequence:
+            record = self.mod.read(trial_dir(self.folder, t), "worker")
+            trace = record["g32"]
+            self.assertEqual(trace["o_rows"], [6 if t["g32_label"] == "C" else 10] * CFG.layers)
+            self.assertEqual(record["counts"], [10 if t["mode"] == "B1" else 6] * CFG.layers)
+            self.assertEqual(trace["layers"][0]["history"][1], history)
+            self.assertEqual(trace["layers"][0]["written"][1], fingerprint(cache[:, 4, 1]))
+        for block in self.model.model.layers:
+            self.assertNotIn("forward", vars(block.self_attn.o_proj))
+            self.assertFalse(block.self_attn.qkv_proj._forward_hooks)

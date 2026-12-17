@@ -22,8 +22,11 @@ from g31_plan import BACKGROUNDS, LENGTHS
 from launch_g21 import _save
 
 
-def _args(parser, *, g31):
-    parser.set_defaults(g31=g31)
+def _args(parser, *, g31, g32):
+    parser.set_defaults(g31=g31, g32=g32, experiment="G3.2" if g32 else "G3.1" if g31 else "G3")
+    if g32:
+        parser.set_defaults(lengths=[4096], backgrounds=[16], pairs=6, bg_output=128)
+        return
 
     def distinct(allowed):
         def parse(value):
@@ -61,22 +64,27 @@ def _plan(a):
     )
     if a.g31:
         plan["g31"] = True
+    if a.g32:
+        plan["g32"] = True
     return plan
 
 
 def _preview(a):
     sequence = suite_trials(_plan(a))
     count = len(a.lengths) * len(a.backgrounds)
-    print(f"{'G3.1' if a.g31 else 'G3'} engine: {g2_bootstrap.runtime_path()}")
+    print(f"{a.experiment} engine: {g2_bootstrap.runtime_path()}")
     cells = "1 cell" if count == 1 else f"{count} cells"
     print(f"{cells}, {len(sequence)} trials on one resident P/D/H deployment.")
-    print(f"{a.pairs} measured pairs per cell, {a.bg_output} tokens per background stream.")
+    groups = "triples" if a.g32 else "pairs"
+    print(f"{a.pairs} measured {groups} per cell, {a.bg_output} tokens per background stream.")
+    if a.g32:
+        print("Accuracy only. B1 is native, C uses PCP, O adds D o_proj padding to C.")
     if a.g31:
         print("Both layouts use PCP. C splits contiguous halves and Z pairs the head with the tail.")
     for cell, group in groupby(sequence, key=lambda t: t["cell"]):
         entries = list(group)
         first = entries[0]
-        order = " ".join(t.get("layout", t["mode"]) for t in entries)
+        order = " ".join(t.get("g32_label", t.get("layout", t["mode"])) for t in entries)
         print(f"Cell {cell}  suffix={first['suffix']}  background={first['background']}  {order}", flush=True)
 
 
@@ -87,24 +95,30 @@ def _prepare(a, mode, root):
     _save(root / "g22.json", plan)
 
 
-async def _workload(a, mode, root):
-    if a.g31:
-        from g31_verify import Audit
+def _verifier(a):
+    if a.g32:
+        import g32_verify as verifier
+    elif a.g31:
+        import g31_verify as verifier
     else:
-        from g3_verify import Audit
+        import g3_verify as verifier
+    return verifier
 
+
+async def _workload(a, mode, root):
     plan = json.loads((root / "g22.json").read_text())
     sequence = suite_trials(plan)
-    audit = Audit(a.out)
+    audit = _verifier(a).Audit(a.out)
     for _, group in groupby(sequence, key=lambda t: t["cell"]):
         for trial in group:
             index = trial["index"]
             folder = trial_dir(root, trial)
             _save(root / "current.json", trial)
-            phase = f"pair {trial['pair']}" if trial["pair"] else "warmup"
-            label = f"layout={trial['layout']}" if a.g31 else trial["mode"]
+            unit = "triple" if a.g32 else "pair"
+            phase = f"{unit} {trial['pair']}" if trial["pair"] else "warmup"
+            label = f"layout={trial['layout']}" if a.g31 else trial.get("g32_label", trial["mode"])
             print(
-                f"{'G3.1' if a.g31 else 'G3'} trial {index + 1}/{len(sequence)}  cell={trial['cell']}  "
+                f"{a.experiment} trial {index + 1}/{len(sequence)}  cell={trial['cell']}  "
                 f"suffix={trial['suffix']}  background={trial['background']}  {phase}  {label}",
                 flush=True,
             )
@@ -115,13 +129,15 @@ async def _workload(a, mode, root):
             )
             await launch_g22._collect(root, folder, rows)
             audit.add(trial)
-        # A partial report always ends at a complete cell, including its two calibration trials.
+            if a.g32 and (index + 1) % 3 == 0 and index + 1 < len(sequence):
+                _save(a.out / "partial.json", audit.report())
+        # The regular sweeps checkpoint at cell boundaries.
         _save(a.out / "partial.json", audit.report())
 
 
-def main(argv=None, *, g31=False, description=__doc__):
-    a = launch_g1.parse(argv, description=description, extend=partial(_args, g31=g31))
-    version = "G31" if g31 else "G3"
+def main(argv=None, *, g31=False, g32=False, description=__doc__):
+    a = launch_g1.parse(argv, description=description, extend=partial(_args, g31=g31, g32=g32))
+    version = a.experiment.replace(".", "")
     if not a.dry_run:
         launch_g1.create_output(a)
     stage = "runtime"
@@ -142,12 +158,7 @@ def main(argv=None, *, g31=False, description=__doc__):
         if a.dry_run:
             return
         stage = "verify"
-        if g31:
-            from g31_verify import verify
-        else:
-            from g3_verify import verify
-
-        report = verify(a.out)
+        report = _verifier(a).verify(a.out)
         if report["status"] not in (f"{version}_PASS", f"{version}_REVIEW", f"{version}_FAIL"):
             raise ValueError(f"Unknown {version} status: {report['status']}")
     except (Exception, SystemExit, KeyboardInterrupt) as exc:

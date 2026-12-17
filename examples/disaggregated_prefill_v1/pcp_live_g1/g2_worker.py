@@ -83,7 +83,7 @@ class MixedAppend(Append):
         self.model_start = None
 
     @contextmanager
-    def model_step(self):
+    def model_step(self, probe=None):
         original = self.model.forward
         cfg = self.layout
 
@@ -99,6 +99,8 @@ class MixedAppend(Append):
             self.record.update(
                 warm_pages_match=True, decode_lengths=batch.lengths[:-1], decode_ids=input_ids[: self.n].cpu().tolist()
             )
+            if probe is not None:
+                probe.history(self.layers, batch)
             # H must not enter a receive until D has checked the actual layout and retained pages.
             save(self.folder / "entry.json", self.record)
             self.model_start = time.monotonic_ns()
@@ -124,6 +126,8 @@ class MixedAppend(Append):
             return hidden
 
         with ExitStack() as stack:
+            if probe is not None:
+                stack.enter_context(probe.installed(self.model))
             for layer in self.model.model.layers:
                 handle = layer.self_attn.qkv_proj.register_forward_pre_hook(self.count_queries)
                 stack.callback(handle.remove)
@@ -278,8 +282,15 @@ class G2Worker(NPUWorker):
             require(step.split and extra["layout"] in ("C", "Z"), "Invalid PCP layout")
             offset = layout.half // 2 if extra["layout"] == "Z" else layout.half
             step.record["suffix_ids_sha256"] = digest(step.tokens[offset : offset + layout.half])
-        with step.model_step(), step.sampler():
+        probe = None
+        if "g32_label" in extra:
+            from g32_probe import DecodeProbe
+
+            probe = DecodeProbe(extra["g32_label"], step.split, step.n, layout)
+        with step.model_step(probe), step.sampler():
             result = call()
+        if probe is not None:
+            step.record["g32"] = probe.finish(step.last, step.layers)
         if trace:
             step.record.update(mixed_start_ns=step.model_start)
             if step.split:

@@ -27,7 +27,7 @@ def _possible(edges, stream, slot):
     return True
 
 
-def _mixed(turns, worker):
+def _mixed(turns, worker, *, include_slots=False):
     """Match the previous token and sampled top-1 jointly, allowing arbitrary runner permutations."""
     send = turns["append"]["send_ns"]
     before = [sum(n for t, n in row["chunks"] if t < send) for row in turns["bg"]]
@@ -49,6 +49,9 @@ def _mixed(turns, worker):
         positions = sorted(p for p, j in candidates.items() if len(candidates) == 1 or _possible(edges, i, j))
         require(positions, "Cannot reconstruct a mixed output position")
         result.append(dict(before_send=before[i], mixed_positions=positions, ambiguous=len(positions) > 1))
+        if include_slots:
+            # Equal lengths can make positions unique even with multiple interchangeable runner rows.
+            result[-1]["slots"] = [j for j in slots if worker["decode_lengths"][j] - prefix in positions]
     return result
 
 

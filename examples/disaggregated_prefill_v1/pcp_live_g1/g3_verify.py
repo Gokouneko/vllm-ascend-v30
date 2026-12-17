@@ -20,6 +20,7 @@ class Audit:
     """Check each completed trial once during the run. Replay from the files once the link closes."""
 
     version = "G3"
+    arms_per_group = 2
 
     def __init__(self, out: Path):
         self.root = out / "C"
@@ -29,8 +30,9 @@ class Audit:
             self.plan["g3"] is True and MIN_OUTPUT <= self.config["bg_output"] <= MAX_OUTPUT, "Expected the G3 sweep"
         )
         require(self.plan.get("g31", False) is (self.version == "G31"), "Wrong G3/G3.1 experiment")
+        require(self.plan.get("g32", False) is (self.version == "G32"), "Wrong G3/G3.2 experiment")
         self.sequence = suite_trials(self.plan)
-        self.per_cell = 2 * (self.plan["pairs"] + 1)
+        self.per_cell = self.arms_per_group * (self.plan["pairs"] + 1)
         self.arms = []
         self.sessions = set()
         self.cells = []
@@ -75,14 +77,17 @@ class Audit:
                         position=diff["position"],
                     )
                 )
-        if trial["pair"]:
-            summary["timing"] = step_timing(turns["bg"], worker)
+        self._observe(turns, worker, summary)
         self.sessions.add(session)
         self.last = turns
         self.arms.append(arm)
         self.records.append(summary)
         if len(self.records) == self.per_cell:
             self._complete_cell()
+
+    def _observe(self, turns, worker, summary):
+        if summary["pair"]:
+            summary["timing"] = step_timing(turns["bg"], worker)
 
     def _complete_cell(self):
         first = self.records[0]

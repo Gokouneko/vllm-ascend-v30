@@ -47,6 +47,10 @@ def trials(plan):
 
 
 def suite_trials(plan):
+    if plan.get("g32"):
+        import g32_plan
+
+        return g32_plan.trials(plan)
     if plan.get("g31"):
         import g31_plan
 
