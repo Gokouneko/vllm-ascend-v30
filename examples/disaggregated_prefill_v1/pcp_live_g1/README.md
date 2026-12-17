@@ -1,6 +1,8 @@
 # PR #19884 · Decoder 本地续写的真实 PCP 实验
 
-**当前实验为 [G4R 按负载复核 PCP 精度与背景 TPOT](G4R.md)。** 在分支根目录运行 `python3 examples/disaggregated_prefill_v1/pcp_live_g1/pack_g2.py --g4r` 打包。沿用 G4 环境，运行一次 [run_g4r.sh](run_g4r.sh)，只需带回新目录中的 `report.json`。
+**当前先做 [G4R 精度对照](G4R-accuracy.md)。** 沿用 G4 环境，运行 `bash run_g4r.sh --accuracy-only` 检查 28 轮背景 Decode 和续写 Prefill。已有 172 轮原始目录时，可用新版核验脚本先离线复核 Decode。
+
+[G4R 按负载复核 PCP 精度与背景 TPOT](G4R.md) 通过 `pack_g2.py --g4r` 和 [run_g4r.sh](run_g4r.sh) 运行完整的精度、性能校准与路由验证。
 
 [G4 根据校准结果逐请求选择 PCP](G4.md) 通过 `pack_g2.py --g4` 和 [run_g4.sh](run_g4.sh) 对 6 种负载统一测试分段 MLP，再用独立请求验证开关效果。
 

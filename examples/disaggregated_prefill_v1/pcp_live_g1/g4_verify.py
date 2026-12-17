@@ -65,7 +65,14 @@ class Audit(g3_verify.Audit):
         self.profile = None
         self.choices = []
         self.orders = 0
-        self.limit = next(t["index"] for t in self.sequence if t["phase"] == "validation")
+        self.accuracy_only = self.plan.get("accuracy_only", False)
+        self.limit = next((t["index"] for t in self.sequence if t["phase"] == "validation"), None)
+        require(
+            self.accuracy_only is self.config.get("accuracy_only", False)
+            and self.accuracy_only is (self.limit is None)
+            and (not self.accuracy_only or self.version == "G4R" and all(t["phase"] == "trace" for t in self.sequence)),
+            "Inconsistent G4 verification mode",
+        )
 
     def _observe(self, turns, worker, summary):
         folder = trial_dir(self.root, summary)
@@ -159,6 +166,8 @@ class Audit(g3_verify.Audit):
     def report(self):
         result = super().report()
         result.pop("pairs_per_cell")
+        if self.accuracy_only:
+            return dict(result, accuracy_only=True, runner_order_trials=self.orders)
         result.update(
             pairs_per_shape=dict(trace=TRACE_PAIRS, calibration=PAIRS, validation=PAIRS),
             frozen_after_trials=self.limit if self.profile else None,
@@ -171,6 +180,16 @@ class Audit(g3_verify.Audit):
 
     def finish(self):
         result = super().finish()
+        if self.accuracy_only:
+            require(
+                not (self.root / "profile.json").exists()
+                and not self.choices
+                and result["link"]["splits"] * 2 == len(self.sequence),
+                "Expected only paired native and PCP accuracy controls",
+            )
+            if self.orders != len(self.sequence):
+                result["status"] = f"{self.version}_REVIEW"
+            return result
         require(result["link"]["splits"] == self.limit // 2 + self.choices.count("C"), "AUTO split count mismatch")
         if not result["auto_switches"] or self.orders != len(self.sequence):
             result["status"] = f"{self.version}_REVIEW"

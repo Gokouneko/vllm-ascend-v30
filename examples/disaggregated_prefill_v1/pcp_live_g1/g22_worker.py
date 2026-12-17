@@ -95,6 +95,8 @@ class G22Worker(G2Worker):
             extra["layout"] = self._trial["layout"]
         if self._suite.get("g4") or self._suite.get("g4r"):
             extra["g4"] = True
+        if self._suite.get("g4r") and self._suite.get("accuracy_only"):
+            extra["accuracy_only"] = True
         for key in ("g32_label", "g33_label", "g34_label", "phase", "g4_candidate"):
             if key in self._trial:
                 extra[key] = self._trial[key]

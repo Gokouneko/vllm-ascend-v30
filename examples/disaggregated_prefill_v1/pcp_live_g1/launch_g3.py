@@ -27,6 +27,12 @@ def _args(parser, *, experiment):
     if experiment in ("G4", "G4R"):
         import g4_plan
 
+        if experiment == "G4R":
+            parser.add_argument(
+                "--accuracy-only",
+                action="store_true",
+                help="Run only 14 native/PCP pairs, including direct append KV checks. No timing or AUTO.",
+            )
         parser.set_defaults(
             experiment=experiment,
             g31=False,
@@ -88,6 +94,8 @@ def _plan(a):
     )
     if a.experiment != "G3":
         plan[a.experiment.lower().replace(".", "")] = True
+    if a.experiment == "G4R" and a.accuracy_only:
+        plan["accuracy_only"] = True
     return plan
 
 
@@ -104,7 +112,9 @@ def _preview(a):
     if a.g4:
         from g4_plan import SHAPES
 
-        if a.experiment == "G4R":
+        if a.experiment == "G4R" and a.accuracy_only:
+            print("Accuracy only: 14 B1/PCP pairs with append KV checks. No calibration or AUTO.")
+        elif a.experiment == "G4R":
             print("4096x16 has 4 trace, 16 calibration and 16 validation pairs. Other cells use 2, 4 and 4.")
         else:
             print("2 trace and 4 calibration pairs per cell, then 4 fresh B1/AUTO pairs. No preset AUTO routes.")

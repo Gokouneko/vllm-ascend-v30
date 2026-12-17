@@ -73,7 +73,7 @@ def _unsafe(dropped):
     return any(r["reason"] in ("target_changed", "background_changed") for r in dropped)
 
 
-def calibrate(trace, measured, n, *, stages=STAGES):
+def trace_summary(trace, stages):
     aligned = _trace_pairs(trace, stages)
     focus = aligned.pop("focus")
     valid = [p["later"] for p in focus if not p["excluded"]]
@@ -86,11 +86,17 @@ def calibrate(trace, measured, n, *, stages=STAGES):
         )
         for p in focus
     ]
-    excluded = [dict(pair=a["summary"]["pair"], reason=reason) for a, b in trace if (reason := _eligibility(a, b))]
-    aligned["pair_exclusions"] = excluded
+    aligned["pair_exclusions"] = [
+        dict(pair=a["summary"]["pair"], reason=reason) for a, b in trace if (reason := _eligibility(a, b))
+    ]
+    return aligned, valid
+
+
+def calibrate(trace, measured, n, *, stages=STAGES):
+    aligned, valid = trace_summary(trace, stages)
     timing_report, by_order = timing(measured)
     unsafe = (
-        _unsafe(excluded)
+        _unsafe(aligned["pair_exclusions"])
         or _unsafe(timing_report["dropped"])
         or aligned["aligned"] != aligned["same_output_hidden_kv"]
         or aligned["aligned"] != aligned["same_all_stages"]

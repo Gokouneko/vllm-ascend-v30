@@ -49,9 +49,11 @@ def _rounds(recheck, phase):
 
 def trials(plan):
     recheck = plan.get("g4r") is True
+    accuracy_only = plan.get("accuracy_only", False)
     require(
         plan.get("g3") is True
         and (plan.get("g4") is True) != recheck
+        and (accuracy_only is False or (accuracy_only is True and recheck))
         and not any(plan.get(v) for v in ("g31", "g32", "g33", "g34"))
         and plan["lengths"] == list(LENGTHS)
         and plan["backgrounds"] == list(BACKGROUNDS)
@@ -59,7 +61,8 @@ def trials(plan):
         "Unexpected G4 calibration dimensions",
     )
     sequence = []
-    for phase in ("trace", "calibration", "validation"):
+    phases = ("trace",) if accuracy_only else ("trace", "calibration", "validation")
+    for phase in phases:
         other = "AUTO" if phase == "validation" else "C"
         for cell, pair in _rounds(recheck, phase):
             suffix, background = SHAPES[cell]
@@ -75,5 +78,7 @@ def trials(plan):
                 )
                 if recheck:
                     trial["g4_candidate"] = RECHECK[suffix, background]
+                if accuracy_only:
+                    trial["accuracy_only"] = True
                 sequence.append(trial)
     return sequence

@@ -264,6 +264,7 @@ class TestG22Worker(WorkerFixture):
         for t in self.sequence:
             record = self.mod.read(trial_dir(self.folder, t), "worker")
             data, label = record["g4"], record["g4_label"]
+            self.assertNotIn("append_state", data)
             self.assertEqual(data["o_rows"], [10 if label in ("OS", "OM", "B1") else 6] * CFG.layers)
             self.assertEqual(data["mlp_rows"], [[4, 2] if label in ("S", "OS") else [10]] * CFG.layers)
             if t["phase"] == "calibration":
@@ -275,6 +276,47 @@ class TestG22Worker(WorkerFixture):
                         self.assertEqual(data["replay"][k], [layer[v] for layer in data["layers"]])
                 else:
                     self.assertNotIn("replay", data)
+
+    def test_g4r_accuracy_reads_logical_append_halves_from_both_paths(self):
+        plan = dict(**self.plan, g3=True, g4r=True, nonce="tiny", accuracy_only=True)
+        self.mod.save(self.folder / "g22.json", plan)
+        self._instrument(IdentityMLP)
+        trial = dict(cell=0, background=2, pair=1, suffix=8, phase="trace", g4_candidate="M")
+        self.sequence = [dict(trial, index=i, mode=mode) for i, mode in enumerate(("C", "B1"))]
+        native = self._native
+
+        def native_with_changed_value(*args):
+            # Fill the native stub's cache and perturb only layer 1's second-half V.
+            for layer, pool in zip(self.layers, self.pools):
+                layer.kv_cache.copy_(pool)
+            self.layers[1].kv_cache[1, 11, 1, 0, 0] += 1
+            return native(*args)
+
+        with (
+            patch.object(g4_plan, "trials", return_value=self.sequence),
+            patch.object(self, "_native", native_with_changed_value),
+        ):
+            self._run()
+        split, baseline = [
+            self.mod.read(trial_dir(self.folder, t), "worker")["g4"]["append_state"] for t in self.sequence
+        ]
+        # The final two blocks are deliberately reversed in the physical cache.
+        expected = dict(last_hidden=fingerprint(self.expected[-1]))
+        for side, blocks in (("d", [8, 9]), ("h", [11, 10])):
+            for i, field in enumerate(("k", "v")):
+                expected[f"{side}_{field}"] = [fingerprint(pool[i, blocks]) for pool in self.pools]
+        self.assertEqual(split, expected)
+        expected["h_v"][1] = fingerprint(self.layers[1].kv_cache[1, [11, 10]])
+        self.assertNotEqual(split["h_v"][1], expected["h_v"][1])
+        self.assertEqual(baseline, expected)
+
+    def test_g4r_rejects_append_capture_in_timing(self):
+        from g4r_probe import RecheckProbe
+
+        record = dict(phase="calibration", g4_label="B1", accuracy_only=True, request="append", peers=["a", "b"])
+        step = NS(record=record, split=False, n=2, layout=CFG)
+        with self.assertRaisesRegex(ValueError, "requires a trace trial"):
+            RecheckProbe(step, self.worker.model_runner, version="g4")
 
     def test_g4_repeated_dynamic_splits_and_native_skips_share_one_prefix(self):
         from test_g4 import good_row
