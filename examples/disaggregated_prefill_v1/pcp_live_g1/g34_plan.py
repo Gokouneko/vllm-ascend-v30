@@ -11,6 +11,8 @@ STAGES = ("qkv_in", "qkv_out", "mlp_in", "gate_up_out", "mlp_out")
 
 
 def heights(label, n, half):
+    if label in ("OM", "OS"):
+        label = label[1:]
     require(label in ARMS and n > 0 and half > 0 and half % 2 == 0, "Invalid G3.4 rows")
     if label == "D16":
         return [n, half]

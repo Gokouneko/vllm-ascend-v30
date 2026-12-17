@@ -70,7 +70,7 @@ def _check_tail(tail, row, mixed):
     )
 
 
-def _observe(turns, worker, summary, *, version="g34"):
+def _observe(turns, worker, summary, *, version="g34", stages=STAGES, extra_keys=()):
     label, phase = summary[f"{version}_label"], summary["phase"]
     data = worker[version]
     expected = heights(label, summary["background"], summary["suffix"] // 2)
@@ -82,10 +82,10 @@ def _observe(turns, worker, summary, *, version="g34"):
         "Wrong phase, arm or MLP partition",
     )
     mixed = _map_rows(turns, worker, data["order"])
-    keys = {"mlp_rows", "order"}
+    keys = {"mlp_rows", "order", *extra_keys}
     if phase == "trace":
         keys.update(("layers", "hidden"))
-        check_vectors(data, summary["background"], (*STAGES, "history", "written"), [])
+        check_vectors(data, summary["background"], (*stages, "history", "written"), [])
         if summary["background"] > FOCUS:
             keys.add("tail")
             _check_tail(data["tail"], turns["bg"][FOCUS], mixed[FOCUS])
@@ -112,11 +112,11 @@ def _later(left, right, first_output):
     return result
 
 
-def _trace_pairs(pairs):
+def _trace_pairs(pairs, stages=STAGES):
     focus, aligned, excluded = [], [], Counter()
     for left, right in pairs:
         for stream in range(len(left["mixed"])):
-            p = compare_stream(left, right, STAGES, stream, check_repeat=False)
+            p = compare_stream(left, right, stages, stream, check_repeat=False)
             if p["excluded"]:
                 excluded[p["excluded"]] += 1
             else:

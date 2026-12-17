@@ -64,8 +64,11 @@ def run_helper(worker, request, port, worker_state):
             entry = _wait(root, folder / "entry.json", deadline)
             layout = layout_for(G1, trial)
             require(entry.get("layout") == trial.get("layout"), "D and H selected different partitions")
-            for key in ("g32_label", "g33_label", "g34_label", "phase"):
+            for key in ("g32_label", "g33_label", "g34_label", "phase", "g4_candidate"):
                 require(entry.get(key) == trial.get(key), f"D and H selected different {key} values")
+            if "g4_candidate" in trial:
+                expected = trial["g4_candidate"] if entry["mode"] == "C" else "B1"
+                require(entry["g4_label"] == expected, "Unexpected G4R projection or MLP mode")
             if plan.get("g3"):
                 require(
                     entry["suffix"] == 2 * layout.half

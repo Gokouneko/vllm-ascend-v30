@@ -96,7 +96,7 @@ def _capture(t, mode, folder, config):
 def _records(folder, t, turns, decision):
     phase, n = t["phase"], t["background"]
     worker = read(folder / "worker.json")
-    label = "S" if worker["mode"] == "C" else "B1"
+    label = t.get("g4_candidate", "S") if worker["mode"] == "C" else "B1"
     data = dict(order=worker["peers"], mlp_rows=[heights(label, n, t["suffix"] // 2)] * LAYERS)
     if phase == "trace":
         a = "a" * 64
@@ -116,18 +116,31 @@ def _records(folder, t, turns, decision):
             )
     append = turns["append"]
     worker.update(phase=phase, g4_label=label, g4=data, mixed_ms=(append["first_ns"] - append["send_ns"]) / 1e6 - 1)
+    if "g4_candidate" in t:
+        from g4_plan import R_STAGES, REPLAYS
+
+        worker["g4_candidate"] = t["g4_candidate"]
+        rows = n + (t["suffix"] if label in ("B1", "OM", "OS") else t["suffix"] // 2)
+        data["o_rows"] = [rows] * LAYERS
+        if phase == "trace":
+            for layer in data["layers"]:
+                layer.update({f: ["a" * 64] * n for f in R_STAGES if f not in layer})
+            if label == "B1":
+                replay = {k: [["a" * 64] * n for _ in range(LAYERS)] for k in REPLAYS}
+                replay["S"][3][0] = "b" * 64
+                if t["cell"] == 2 and t["pair"] == 2:
+                    replay["repeat_o"][0][0] = "c" * 64
+                data["replay"] = replay
     if decision:
         worker["decision"] = decision
         save(folder / "entry.json", worker)
-        if label == "S":
+        if worker["mode"] == "C":
             save(folder / "accepted.json", ticket(worker))
             worker["admission_wait_ms"] = 0.2
     save(folder / "worker.json", worker)
 
 
-class TestG4(FourArmFixture):
-    expected_status = "G4_REVIEW"
-
+class AutoFixture(FourArmFixture):
     async def _benchmark(self, args, mode, folder, **kw):
         t = read(self.root / "current.json")
         self.assertEqual(mode, t["mode"])
@@ -150,6 +163,10 @@ class TestG4(FourArmFixture):
         )
         _records(folder, t, self.last, decision)
         return self.last
+
+
+class TestG4(AutoFixture):
+    expected_status = "G4_REVIEW"
 
     def test_freeze_before_auto_and_reject_stale_or_unacknowledged_splits(self):
         out, report = self.run_review(launch_g4.main, None)

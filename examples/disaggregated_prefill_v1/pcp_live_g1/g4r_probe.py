@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Check projection heights with the live Qwen3 layer inputs only in G4R trace controls."""
+
+from __future__ import annotations
+
+from g1_split import temporary_method
+from g1_verify import require
+from g2_bootstrap import engine
+from g3_trace import _hash_rows
+from g4_plan import R_STAGES, REPLAYS
+from g12_projection import _tensor
+from g34_plan import heights
+from g34_probe import MixedProbe
+
+local_output_projection = engine("projection").local_output_projection
+
+
+class RecheckProbe(MixedProbe):
+    arms = ("B1", "M", "S", "OM", "OS")
+    stages = R_STAGES
+
+    def __init__(self, step, runner, *, version):
+        super().__init__(step, runner, version=version)
+        self.o_rows = []
+        self.pad_o = self.label in ("OM", "OS")
+        if self.tracing and self.label == "B1":
+            self.replay = {name: [] for name in REPLAYS}
+
+    def _repeat(self, name, original, x):
+        # Call the bound forward directly so the parent module's live hooks do not fire.
+        value = _tensor(original(x), x)
+        self.replay[name].append(value[: self.n].detach().clone())
+
+    def _before_mlp(self, index, original, x):
+        # Gate and down hooks ignore these calls while the live MLP count list is still empty.
+        head = heights("S", self.n, self.cfg.half)[0]
+        self._repeat("repeat_mlp", original, x)
+        self._repeat("S", original, x[:head])
+        self._repeat("local_mlp", original, x[: self.short])
+        self._repeat("decode_mlp", original, x[: self.n])
+
+    def _install_layer(self, stack, i, layer):
+        super()._install_layer(stack, i, layer)
+        proj = layer.self_attn.o_proj
+        original = proj.forward
+
+        def forward(x):
+            require(len(self.o_rows) == i and x.shape == (self.rows, self.cfg.hidden), "Wrong o_proj order or shape")
+            if self.tracing:
+                self._capture(i, "o_in", x)
+                if self.label == "B1":
+                    self._repeat("repeat_o", original, x)
+                    self._repeat("local_o", original, x[: self.short])
+            height = self.full if self.pad_o else self.rows
+            self.o_rows.append(height)
+            y = local_output_projection(original, x, height)
+            if self.tracing:
+                self._capture(i, "o_out", y)
+            return y
+
+        stack.enter_context(temporary_method(proj, "forward", forward))
+        if not self.tracing:
+            return
+
+        def capture(field, value):
+            if len(self.counts[i]) != 1:
+                return
+            if isinstance(value, tuple):
+                value = value[0]
+            require(len(value) == self.parts[0] and field not in self.trace[i], "Unexpected first MLP block")
+            self.trace[i][field] = value[: self.n].detach().clone()
+
+        down = layer.mlp.down_proj
+        stack.callback(down.register_forward_pre_hook(lambda _m, args: capture("down_in", args[0])).remove)
+        stack.callback(down.register_forward_hook(lambda _m, _args, y: capture("down_out", y)).remove)
+
+    def finish(self, last, layers):
+        record = super().finish(last, layers)
+        require(len(self.o_rows) == self.cfg.layers, "Incomplete projection counts")
+        record["o_rows"] = self.o_rows
+        if self.replay:
+            require(all(len(v) == self.cfg.layers for v in self.replay.values()), "Incomplete native replays")
+            record["replay"] = {k: [_hash_rows(y) for y in values] for k, values in self.replay.items()}
+        return record

@@ -119,6 +119,9 @@ class MixedProbe(DecodeTrace):
         if self.tracing:
             super().history(layers, batch)
 
+    def _before_mlp(self, index, original, x):
+        pass
+
     def _install_layer(self, stack, i, layer):
         mlp = layer.mlp
         original = mlp.forward
@@ -127,6 +130,8 @@ class MixedProbe(DecodeTrace):
             require(i == len(self.counts) and x.shape == (self.rows, self.cfg.hidden), "Unexpected local MLP input")
             counts = []
             self.counts.append(counts)
+            if self.tracing and self.label == "B1":
+                self._before_mlp(i, original, x)
             return local_mlp(original, x, self.parts, counts)
 
         stack.enter_context(temporary_method(mlp, "forward", forward))

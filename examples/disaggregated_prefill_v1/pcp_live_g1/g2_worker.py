@@ -283,7 +283,7 @@ class G2Worker(NPUWorker):
 
                 extra["decision"] = select(self, output, req, peers, layout)
                 armed = dict(armed, mode=extra["decision"]["mode"])
-            extra["g4_label"] = "S" if armed["mode"] == "C" else "B1"
+            extra["g4_label"] = extra.get("g4_candidate", "S") if armed["mode"] == "C" else "B1"
         step = MixedAppend(folder, self.model_runner.get_model(), armed, req, self._g2_state, layout=layout)
         channel = self._g2_channel if step.split else None
         if trace and step.split:
@@ -295,7 +295,12 @@ class G2Worker(NPUWorker):
             offset = layout.half // 2 if extra["layout"] == "Z" else layout.half
             step.record["suffix_ids_sha256"] = digest(step.tokens[offset : offset + layout.half])
         probe = None
-        if "g34_label" in extra or "g4_label" in extra:
+        if "g4_candidate" in extra:
+            from g4r_probe import RecheckProbe
+
+            probe = RecheckProbe(step, self.model_runner, version="g4")
+            step.tail = probe.tail
+        elif "g34_label" in extra or "g4_label" in extra:
             from g34_probe import MixedProbe
 
             probe = MixedProbe(step, self.model_runner, version="g4" if "g4_label" in extra else "g34")

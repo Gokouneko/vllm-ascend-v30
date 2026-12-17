@@ -8,6 +8,7 @@ from statistics import mean, median
 
 from g4_runtime import policy
 from g32_plan import FOCUS
+from g34_plan import STAGES
 from g34_verify import _eligibility, _trace_pairs
 
 FIELDS = (
@@ -72,8 +73,8 @@ def _unsafe(dropped):
     return any(r["reason"] in ("target_changed", "background_changed") for r in dropped)
 
 
-def calibrate(trace, measured, n):
-    aligned = _trace_pairs(trace)
+def calibrate(trace, measured, n, *, stages=STAGES):
+    aligned = _trace_pairs(trace, stages)
     focus = aligned.pop("focus")
     valid = [p["later"] for p in focus if not p["excluded"]]
     aligned["focus"] = [

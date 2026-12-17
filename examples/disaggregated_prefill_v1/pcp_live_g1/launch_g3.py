@@ -24,7 +24,7 @@ from launch_g21 import _save
 
 def _args(parser, *, experiment):
     g31 = experiment == "G3.1"
-    if experiment == "G4":
+    if experiment in ("G4", "G4R"):
         import g4_plan
 
         parser.set_defaults(
@@ -104,7 +104,10 @@ def _preview(a):
     if a.g4:
         from g4_plan import SHAPES
 
-        print("2 trace and 4 calibration pairs per cell, then 4 fresh B1/AUTO pairs. No preset AUTO routes.")
+        if a.experiment == "G4R":
+            print("4096x16 has 4 trace, 16 calibration and 16 validation pairs. Other cells use 2, 4 and 4.")
+        else:
+            print("2 trace and 4 calibration pairs per cell, then 4 fresh B1/AUTO pairs. No preset AUTO routes.")
         print("Suffix x decodes:", " ".join(f"{s}x{n}" for s, n in SHAPES))
         return
     groups = "four-arm groups" if a.g33 else "triples" if a.g32 else "pairs"
@@ -134,7 +137,9 @@ def _prepare(a, mode, root):
 
 
 def _verifier(a):
-    if a.g4:
+    if a.experiment == "G4R":
+        import g4r_verify as verifier
+    elif a.g4:
         import g4_verify as verifier
     elif a.g34:
         import g34_verify as verifier
@@ -163,6 +168,8 @@ async def _workload(a, mode, root):
             if a.g34 or a.g4:
                 phase = f"{trial['phase']} {phase}"
             label = f"layout={trial['layout']}" if a.g31 else _label(trial)
+            if "g4_candidate" in trial:
+                label += f"  candidate={trial['g4_candidate']}"
             print(
                 f"{a.experiment} trial {index + 1}/{len(sequence)}  cell={trial['cell']}  "
                 f"suffix={trial['suffix']}  background={trial['background']}  {phase}  {label}",
@@ -177,7 +184,7 @@ async def _workload(a, mode, root):
             audit.add(trial)
             if a.g4 and trial["phase"] == "calibration" and audit.profile is not None:
                 _save(root / "profile.json", audit.profile)
-                print("G4 calibration frozen. Validation will use only the earlier pairs.", flush=True)
+                print(f"{a.experiment} calibration frozen. Validation will use only the earlier pairs.", flush=True)
             if trial["mode"] == "AUTO":
                 worker = audit.arms[-1]["worker"]
                 print(f"AUTO selected {worker['g4_label']}  reason={worker['decision']['reason']}", flush=True)

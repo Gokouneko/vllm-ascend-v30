@@ -13,7 +13,7 @@ import g3_verify
 from g1_verify import require
 from g2_verify import _read
 from g4_metrics import COLUMNS, calibrate, validate
-from g4_plan import PAIRS, SHAPES, TRACE_PAIRS
+from g4_plan import PAIRS, SHAPES, TRACE_PAIRS, pair_counts
 from g4_runtime import policy, ticket
 from g22_plan import trial_dir
 from g34_verify import _observe as observe_mlp
@@ -57,6 +57,7 @@ class Audit(g3_verify.Audit):
 
     def __init__(self, out):
         super().__init__(out)
+        self.sizes = [pair_counts(self.version == "G4R", shape) for shape in SHAPES]
         require(self.config["bg_output"] == 128, "Wrong G4 output length")
         self.per_cell = 2
         self.observed = []
@@ -77,10 +78,16 @@ class Audit(g3_verify.Audit):
             self.choices.append(worker["mode"])
         else:
             require("decision" not in worker and not (folder / "accepted.json").exists(), "Unexpected AUTO evidence")
-        summary["g4_label"] = "S" if worker["mode"] == "C" else "B1"
-        item = observe_mlp(turns, worker, summary, version="g4")
+        summary["g4_label"] = summary.get("g4_candidate", "S") if worker["mode"] == "C" else "B1"
+        item = self._observe_layers(turns, worker, summary)
         self.orders += int(bool(item["trace"]["order"]))
         self.observed.append(item)
+
+    def _observe_layers(self, turns, worker, summary):
+        return observe_mlp(turns, worker, summary, version="g4")
+
+    def _calibrate(self, trace, measured, n):
+        return calibrate(trace, measured, n)
 
     def _complete_cell(self):
         # Interleaved cells are adjacent pairs, with no reusable control across phases.
@@ -100,8 +107,11 @@ class Audit(g3_verify.Audit):
         table = {}
         for cell, (suffix, n) in enumerate(SHAPES):
             trace, measured = (self.by_phase.pop((cell, p)) for p in ("trace", "calibration"))
-            require(len(trace) == TRACE_PAIRS and len(measured) == PAIRS, "Incomplete G4 calibration")
-            accuracy, timing, evidence = calibrate(trace, measured, n)
+            counts = self.sizes[cell]
+            require(
+                len(trace) == counts["trace"] and len(measured) == counts["calibration"], "Incomplete G4 calibration"
+            )
+            accuracy, timing, evidence = self._calibrate(trace, measured, n)
             table[f"8192/{suffix}/{n}"] = evidence
             choice = _route(table, measured[0][0]["summary"])
             self.cells.append(
@@ -125,17 +135,19 @@ class Audit(g3_verify.Audit):
         )
 
     def _validate(self):
-        require(len(self.choices) == len(SHAPES) * PAIRS, "Incomplete AUTO coverage")
+        require(len(self.choices) == sum(v["validation"] for v in self.sizes), "Incomplete AUTO coverage")
         for row in self.cells:
             pairs = self.by_phase[row["cell"], "validation"]
-            require(len(pairs) == PAIRS, "Missing validation pair")
+            counts = self.sizes[row["cell"]]
+            require(len(pairs) == counts["validation"], "Missing validation pair")
             val = row["validation"] = validate(pairs)
             trace = row["trace"]
             complete = (
                 trace["aligned"]
                 == trace["same_all_stages"]
                 == trace["same_output_hidden_kv"]
-                == TRACE_PAIRS * row["background"]
+                == counts["trace"] * row["background"]
+                and not trace.get("unstable_repeat")
                 and not trace["pair_exclusions"]
                 and all(p["first_later_hidden"] is None for p in trace["focus"])
                 and not row["calibration"]["dropped"]
@@ -161,7 +173,7 @@ class Audit(g3_verify.Audit):
         result = super().finish()
         require(result["link"]["splits"] == self.limit // 2 + self.choices.count("C"), "AUTO split count mismatch")
         if not result["auto_switches"] or self.orders != len(self.sequence):
-            result["status"] = "G4_REVIEW"
+            result["status"] = f"{self.version}_REVIEW"
         return result
 
 

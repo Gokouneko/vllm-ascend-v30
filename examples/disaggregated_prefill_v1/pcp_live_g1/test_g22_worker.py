@@ -240,6 +240,42 @@ class TestG22Worker(WorkerFixture):
 
         self.stack.enter_context(patch.object(self, "_native", native))
 
+    def test_g4r_layer_execution_with_and_without_instrumentation(self):
+        plan = dict(**self.plan, g3=True, g4r=True, nonce="tiny")
+        self.mod.save(self.folder / "g22.json", plan)
+        self._instrument(IdentityMLP)
+        self.sequence = []
+        for phase in ("trace", "calibration"):
+            for label in ("OS", "OM", "M", "S", "B1"):
+                self.sequence.append(
+                    dict(
+                        index=len(self.sequence),
+                        cell=0,
+                        background=2,
+                        pair=1,
+                        suffix=8,
+                        phase=phase,
+                        mode="B1" if label == "B1" else "C",
+                        g4_candidate=label if label != "B1" else "S",
+                    )
+                )
+        with patch.object(g4_plan, "trials", return_value=self.sequence):
+            self._run()
+        for t in self.sequence:
+            record = self.mod.read(trial_dir(self.folder, t), "worker")
+            data, label = record["g4"], record["g4_label"]
+            self.assertEqual(data["o_rows"], [10 if label in ("OS", "OM", "B1") else 6] * CFG.layers)
+            self.assertEqual(data["mlp_rows"], [[4, 2] if label in ("S", "OS") else [10]] * CFG.layers)
+            if t["phase"] == "calibration":
+                self.assertEqual(set(data), {"order", "o_rows", "mlp_rows"})
+            else:
+                self.assertEqual(data["layers"][0]["down_in"], data["layers"][0]["gate_up_out"])
+                if label == "B1":
+                    for k, v in g4_plan.REPLAYS.items():
+                        self.assertEqual(data["replay"][k], [layer[v] for layer in data["layers"]])
+                else:
+                    self.assertNotIn("replay", data)
+
     def test_g4_repeated_dynamic_splits_and_native_skips_share_one_prefix(self):
         from test_g4 import good_row
 

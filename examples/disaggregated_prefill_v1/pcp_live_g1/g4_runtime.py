@@ -19,6 +19,11 @@ def read_profile(root, plan, signature):
         record["nonce"] == plan["nonce"] and record["prefix_sha256"] == signature and record["model"] == plan["model"],
         "Stale G4 calibration",
     )
+    if plan.get("g4r"):
+        from g4_plan import RECHECK
+
+        expected = {f"8192/{s}/{n}": label for (s, n), label in RECHECK.items()}
+        require({k: v["candidate"] for k, v in record["table"].items()} == expected, "G4R candidates changed")
     return record["table"]
 
 
@@ -37,7 +42,10 @@ def select(worker, output, request, peers, layout):
 
 
 def ticket(entry):
-    return {k: entry[k] for k in ("trial_index", "request", "prefix_sha256", "decision")}
+    result = {k: entry[k] for k in ("trial_index", "request", "prefix_sha256", "decision")}
+    if "g4_candidate" in entry:
+        result["g4_candidate"] = entry["g4_candidate"]
+    return result
 
 
 def extend(channel, cfg):

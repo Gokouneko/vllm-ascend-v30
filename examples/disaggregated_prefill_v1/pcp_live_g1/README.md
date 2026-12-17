@@ -1,6 +1,8 @@
 # PR #19884 · Decoder 本地续写的真实 PCP 实验
 
-**当前实验为 [G4 根据校准结果逐请求选择 PCP](G4.md)。** 在分支根目录运行 `python3 examples/disaggregated_prefill_v1/pcp_live_g1/pack_g2.py --g4` 打包。沿用 G3.4 环境，运行一次 [run_g4.sh](run_g4.sh)，只需带回新目录中的 `report.json`。
+**当前实验为 [G4R 按负载复核 PCP 精度与背景 TPOT](G4R.md)。** 在分支根目录运行 `python3 examples/disaggregated_prefill_v1/pcp_live_g1/pack_g2.py --g4r` 打包。沿用 G4 环境，运行一次 [run_g4r.sh](run_g4r.sh)，只需带回新目录中的 `report.json`。
+
+[G4 根据校准结果逐请求选择 PCP](G4.md) 通过 `pack_g2.py --g4` 和 [run_g4.sh](run_g4.sh) 对 6 种负载统一测试分段 MLP，再用独立请求验证开关效果。
 
 [G3.4 复核背景解码精度并单独测量 TPOT](G3.4.md) 通过 `pack_g2.py --g34` 和 [run_g34.sh](run_g34.sh) 比较原生、补行、分段和解码独立计算。
 
