@@ -29,8 +29,8 @@ class Audit:
         require(
             self.plan["g3"] is True and MIN_OUTPUT <= self.config["bg_output"] <= MAX_OUTPUT, "Expected the G3 sweep"
         )
-        require(self.plan.get("g31", False) is (self.version == "G31"), "Wrong G3/G3.1 experiment")
-        require(self.plan.get("g32", False) is (self.version == "G32"), "Wrong G3/G3.2 experiment")
+        for version in ("g31", "g32", "g33"):
+            require(self.plan.get(version, False) is (self.version == version.upper()), f"Wrong {version} experiment")
         self.sequence = suite_trials(self.plan)
         self.per_cell = self.arms_per_group * (self.plan["pairs"] + 1)
         self.arms = []

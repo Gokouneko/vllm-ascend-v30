@@ -1,6 +1,8 @@
 # PR #19884 · Decoder 本地续写的真实 PCP 实验
 
-**当前实验为 [G3.2 复核 16 路混步的精度差异](G3.2.md)。** 在分支根目录运行 `python3 examples/disaggregated_prefill_v1/pcp_live_g1/pack_g2.py --g32` 打包。沿用 G3.1 环境，执行 [run_g32.sh](run_g32.sh)，只需带回新目录中的 `report.json`。
+**当前实验为 [G3.3 定位 MLP 差异并验证分段计算](G3.3.md)。** 在分支根目录运行 `python3 examples/disaggregated_prefill_v1/pcp_live_g1/pack_g2.py --g33` 打包。复用 G3.2 环境，运行 [run_g33.sh](run_g33.sh)，只需带回新目录中的 `report.json`。
+
+[G3.2 复核 16 路混步的精度差异](G3.2.md) 通过 `pack_g2.py --g32` 和 [run_g32.sh](run_g32.sh) 检查 D 端输出投影行数与背景解码的关系。
 
 [G3.1 双卡首尾分片对照及 G3 输出复核](G3.1.md) 通过 `pack_g2.py --g31`、[review_g3.py](review_g3.py) 和 [run_g31.sh](run_g31.sh) 复核 16 路数据并比较 1 路和 8 路下的两种真实分片。
 

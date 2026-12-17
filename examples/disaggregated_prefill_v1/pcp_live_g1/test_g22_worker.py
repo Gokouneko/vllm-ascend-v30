@@ -16,6 +16,7 @@ import g3_plan
 import g22_helper
 import g31_plan
 import g32_plan
+import g33_plan
 import torch
 from g1_verify import digest
 from g11_trace import fingerprint
@@ -183,13 +184,34 @@ class TestG22Worker(WorkerFixture):
 
     def test_g32_changes_only_d_output_projection_height(self):
         plan = dict(**self.plan, g3=True, g32=True, lengths=[4096], backgrounds=[16], pairs=6)
-        # Scale one triple down to the fixture's two decodes and eight append tokens.
-        self.sequence = [dict(t, suffix=8, background=2) for t in g32_plan.trials(plan)[:3]]
+        for t, trace in self._accuracy_run(plan, g32_plan, "g32", torch.nn.Identity):
+            self.assertEqual(trace["o_rows"], [6 if t["g32_label"] == "C" else 10] * CFG.layers)
+
+    def test_g33_preserves_attention_layout_and_cache_in_all_four_arms(self):
+        class IdentityMLP(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.gate_up_proj = torch.nn.Identity()
+                self.down_proj = torch.nn.Identity()
+
+            def forward(self, x):
+                return self.down_proj(self.gate_up_proj(x))
+
+        plan = dict(**self.plan, g3=True, g33=True, lengths=[4096], backgrounds=[16], pairs=8)
+        for t, trace in self._accuracy_run(plan, g33_plan, "g33", IdentityMLP):
+            expected = {"B1": [10], "C": [6], "M": [10], "S": [4, 2]}[t["g33_label"]]
+            self.assertEqual(trace["mlp_rows"], [expected] * CFG.layers)
+            self.assertEqual(trace["replay_rows"], dict(repeat=expected[0], short=6, padded=10, head=4, decode=2))
+            self.assertEqual(trace["replay"]["repeat"]["mlp_out"], trace["layers"][0]["mlp_out"])
+
+    def _accuracy_run(self, plan, module, version, make_mlp):
+        # Scale one complete group down to two decodes and eight append tokens.
+        self.sequence = [dict(t, suffix=8, background=2) for t in module.trials(plan)[: len(module.ARMS)]]
         self.mod.save(self.folder / "g22.json", plan)
         for block in self.model.model.layers:
             attn = block.self_attn
             attn.o_proj = torch.nn.Identity()
-            block.mlp = torch.nn.Identity()
+            block.mlp = make_mlp()
             attn.attn.register_forward_hook(lambda _m, _args, x, b=block: b.mlp(b.self_attn.o_proj(x)))
 
         def native(*args):
@@ -200,15 +222,16 @@ class TestG22Worker(WorkerFixture):
 
         cache = self.layers[0].kv_cache
         history = fingerprint(cache[:, [1, 4]].flatten(1, 2)[:, :3])
-        with patch.object(g32_plan, "trials", return_value=self.sequence), patch.object(self, "_native", native):
+        with patch.object(module, "trials", return_value=self.sequence), patch.object(self, "_native", native):
             self._run()
         for t in self.sequence:
             record = self.mod.read(trial_dir(self.folder, t), "worker")
-            trace = record["g32"]
-            self.assertEqual(trace["o_rows"], [6 if t["g32_label"] == "C" else 10] * CFG.layers)
+            trace = record[version]
             self.assertEqual(record["counts"], [10 if t["mode"] == "B1" else 6] * CFG.layers)
             self.assertEqual(trace["layers"][0]["history"][1], history)
             self.assertEqual(trace["layers"][0]["written"][1], fingerprint(cache[:, 4, 1]))
+            yield t, trace
         for block in self.model.model.layers:
             self.assertNotIn("forward", vars(block.self_attn.o_proj))
+            self.assertNotIn("forward", vars(block.mlp))
             self.assertFalse(block.self_attn.qkv_proj._forward_hooks)

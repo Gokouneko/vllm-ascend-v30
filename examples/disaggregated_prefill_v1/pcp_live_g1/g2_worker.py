@@ -283,14 +283,18 @@ class G2Worker(NPUWorker):
             offset = layout.half // 2 if extra["layout"] == "Z" else layout.half
             step.record["suffix_ids_sha256"] = digest(step.tokens[offset : offset + layout.half])
         probe = None
-        if "g32_label" in extra:
+        if "g33_label" in extra:
+            from g33_probe import MLPProbe
+
+            probe = MLPProbe(extra["g33_label"], step.split, step.n, layout)
+        elif "g32_label" in extra:
             from g32_probe import DecodeProbe
 
             probe = DecodeProbe(extra["g32_label"], step.split, step.n, layout)
         with step.model_step(probe), step.sampler():
             result = call()
         if probe is not None:
-            step.record["g32"] = probe.finish(step.last, step.layers)
+            step.record[probe.version] = probe.finish(step.last, step.layers)
         if trace:
             step.record.update(mixed_start_ns=step.model_start)
             if step.split:
