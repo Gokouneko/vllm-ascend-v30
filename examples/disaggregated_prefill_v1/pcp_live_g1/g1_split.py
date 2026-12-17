@@ -11,7 +11,7 @@ import torch
 
 @dataclass(frozen=True)
 class Layout:
-    # Other sizes are used only by the small CPU correctness tests.
+    # G3 varies half according to the selected suffix. CPU fixtures also scale the other dimensions.
     prefix: int = 8192
     half: int = 2048
     block: int = 128

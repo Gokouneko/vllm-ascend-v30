@@ -11,7 +11,8 @@ from g1_verify import require
 from g1_worker import owner_state, save
 from g2_transport import counters, warm_owner
 from g2_worker import G2Worker, layout_checks, read
-from g22_plan import protocol, trial_dir, trials
+from g3_plan import layout_for, suite_trials, suite_wire
+from g22_plan import trial_dir
 
 
 class G22Worker(G2Worker):
@@ -19,14 +20,17 @@ class G22Worker(G2Worker):
 
     def _configure(self, folder):
         self._suite = read(folder, "g22")
-        self._sequence = trials(self._suite["pairs"])
+        self._sequence = suite_trials(self._suite)
         self._select(0)
 
     def _select(self, index):
         self._trial = self._sequence[index]
         self._g2_folder = trial_dir(self._g2_root, self._trial)
-        self._g2_plan = {k: self._suite[k] for k in ("model", "port", "background")}
-        self._g2_plan["mode"] = self._trial["mode"]
+        self._layout = layout_for(G1, self._trial)
+        self._g2_plan = dict(model=self._suite["model"], port=self._suite["port"], mode=self._trial["mode"])
+        self._g2_plan["background"] = self._trial["background"] if self._suite.get("g3") else self._suite["background"]
+        if self._trial.get("suffix", 4096) != 4096:
+            self._g2_plan["suffix"] = self._trial["suffix"]
 
     def _connect(self, state, request):
         ready = read(self._g2_root, "ready")
@@ -36,10 +40,11 @@ class G22Worker(G2Worker):
         )
         self._g2_state = state
         self._first_request = request
-        save(self._g2_root / "open.json", dict(request=request, model=state["model"], g2_warm=True, g22=True))
-        self._g2_channel = self._g2_stack.enter_context(
-            link(0, self._suite["port"], protocol(G1, self._suite["pairs"]))
-        )
+        message = dict(request=request, model=state["model"], g2_warm=True, g22=True)
+        if self._suite.get("g3"):
+            message["g3_trials"] = len(self._sequence)
+        save(self._g2_root / "open.json", message)
+        self._g2_channel = self._g2_stack.enter_context(link(0, self._suite["port"], suite_wire(G1, self._sequence)))
 
     def _warm(self, folder, plan, model, request, metadata):
         require(read(self._g2_root, "current") == self._trial, "Unexpected G2.2 prime order")
@@ -84,7 +89,9 @@ class G22Worker(G2Worker):
         extra = dict(
             trial_index=self._trial["index"], prefix_sha256=self._signature, teardown_phase="resident", teardown_ms=0
         )
-        return self._forward_mixed(call, output, folder, plan, trace=True, extra=extra)
+        if self._suite.get("g3"):
+            extra.update(cell=self._trial["cell"], suffix=self._trial["suffix"])
+        return self._forward_mixed(call, output, folder, plan, trace=True, extra=extra, layout=self._layout)
 
     def _reuse(self, step, req, size):
         require(read(self._g2_root, "current") == self._trial, "Unexpected G2.2 reuse order")

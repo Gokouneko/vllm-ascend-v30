@@ -151,7 +151,7 @@ def main():
             or Path(request["model"]).resolve() != model_path
         ):
             raise ValueError("Missing G1 request metadata or mismatched D/H model")
-        timeout = 3600 if request.get("g22") else 600
+        timeout = max(3600, 45 * request.get("g3_trials", 0)) if request.get("g22") else 600
         (result,) = llm.collective_rpc("g1_forward", args=(request, args.port), timeout=timeout)
         if any(result[k] != v for k, v in ready.items()):
             raise RuntimeError("H worker changed between readiness and execution")

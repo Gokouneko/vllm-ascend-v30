@@ -10,12 +10,24 @@ from pathlib import Path
 import g2_metrics
 from g1_verify import LAYERS, TURNS, digest, require
 from g2_audit import compare_rows, validate_rows
+from g2_client import validate_suffix
 
-WARM = (29, LAYERS * 2 * 8192 * 8 * 128 * 2, 8)
-HALF_BYTES = LAYERS * 2 * 2048 * 8 * 128 * 2
-MIXED = (58, HALF_BYTES + 2048 * 8, HALF_BYTES + 2048 * 2)
+KV_BYTES_PER_TOKEN = LAYERS * 2 * 8 * 128 * 2
+WARM = (LAYERS + 1, 8192 * KV_BYTES_PER_TOKEN, 8)
+HALF_BYTES = 2048 * KV_BYTES_PER_TOKEN
 LOCAL = (0, 0, 0)
 INVALID = (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, OverflowError)
+
+
+def mixed_traffic(suffix):
+    """D sends int64 suffix IDs and low-half KV, then receives high-half KV and one BF16 hidden row."""
+    validate_suffix(suffix)
+    half = suffix // 2
+    kv = half * KV_BYTES_PER_TOKEN
+    return 2 * LAYERS + 2, kv + half * 8, kv + 2048 * 2
+
+
+MIXED = mixed_traffic(4096)
 
 
 def _read(path):
@@ -71,12 +83,21 @@ def _background(worker, turns):
     _match(observed, "token trajectories")
 
 
-def _check_shadow(shadow, turns):
+def _check_shadow(shadow, turns, *, suffix=4096):
     require(len(shadow) == 2, "Expected both append and reuse scheduler observations")
     by_id = {r["request_id"]: r for r in shadow}
+    # The scheduler logs its own 2048-token threshold even when G3 forces a shorter split.
+    candidate = suffix >= 2048
     for name, hit, size, peers, owner, reason in (
-        ("append", 8192, 4096, len(turns["bg"]), 2048, "candidate"),
-        ("reuse", 12288, 128, 0, 128, "short"),
+        (
+            "append",
+            8192,
+            suffix,
+            len(turns["bg"]),
+            suffix // 2 if candidate else suffix,
+            "candidate" if candidate else "short",
+        ),
+        ("reuse", 8192 + suffix, 128, 0, 128, "short"),
     ):
         row = turns[name]
         obs = by_id.get(row["request_id"], {})
@@ -93,7 +114,9 @@ def _check_shadow(shadow, turns):
             reason=reason,
         )
         require(
-            all(obs.get(k) == v for k, v in expected.items()) and type(obs.get("step")) is int,
+            row["prompt_tokens"] == hit + size
+            and all(obs.get(k) == v for k, v in expected.items())
+            and type(obs.get("step")) is int,
             f"Bad {name} scheduler observation",
         )
     require(
@@ -127,18 +150,20 @@ def _counts(worker, rows):
     )
 
 
-def _arm(folder, cfg, rows, turns, *, resident=None):
+def _arm(folder, cfg, rows, turns, *, resident=None, suffix=4096):
+    mixed = mixed_traffic(suffix)
+    half = suffix // 2
     mode = folder.name
     split = mode == "C"
     warm = _read(folder / "warm.json")
     worker = _read(folder / "worker.json")
     shadow = _read(folder / "shadow.json")
-    _check_shadow(shadow, turns)
+    _check_shadow(shadow, turns, suffix=suffix)
     _device(warm, worker, cfg["model"], cfg["d_device"])
     first = resident is None or warm["request"] == resident["request"]
     _traffic(warm, WARM if split and first else LOCAL, "warm_ms")
-    _traffic(worker, MIXED if split else LOCAL, "mixed_ms", "teardown_ms")
-    _counts(worker, len(turns["bg"]) + (2048 if split else 4096))
+    _traffic(worker, mixed if split else LOCAL, "mixed_ms", "teardown_ms")
+    _counts(worker, len(turns["bg"]) + (half if split else suffix))
     prefix = warm["prefix_sha256"]
     require(len(prefix) == 64 and len(bytes.fromhex(prefix)) == 32, "Bad prefix hash")
     append = turns["append"]
@@ -148,12 +173,12 @@ def _arm(folder, cfg, rows, turns, *, resident=None):
         and _identity(worker["request"], append)
         and _identity(worker["reuse_request"], turns["reuse"])
         and worker["prompt_sha256"] == append["prompt_sha256"]
-        and worker["suffix_ids_sha256"] == digest(append["prompt_ids"][-2048:]),
+        and worker["suffix_ids_sha256"] == digest(append["prompt_ids"][-half:]),
         "Mismatched worker request, prompt or suffix",
     )
     require(
-        worker["scheduled"] == 4096 + len(turns["bg"])
-        and worker["reuse_hit"] == 12288
+        worker["scheduled"] == suffix + len(turns["bg"])
+        and worker["reuse_hit"] == 8192 + suffix
         and worker["committed"] is True
         and worker["warm_pages_match"] is True
         and worker["kv_checked"] is split,
@@ -174,8 +199,8 @@ def _arm(folder, cfg, rows, turns, *, resident=None):
         warm_helper = _read(folder / "warm_helper.json") if resident is None else resident
         _device(warm_helper, helper, cfg["model"], cfg["helper_device"])
         _traffic(warm_helper, (WARM[0], WARM[2], WARM[1]), "warm_ms")
-        _traffic(helper, (MIXED[0], MIXED[2], MIXED[1]), "forward_ms")
-        _counts(helper, 2048)
+        _traffic(helper, (mixed[0], mixed[2], mixed[1]), "forward_ms")
+        _counts(helper, half)
         require(
             helper["visible"] != worker["visible"]
             and helper["pid"] != worker["pid"]

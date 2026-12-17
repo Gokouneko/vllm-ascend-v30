@@ -79,11 +79,12 @@ class Qwen3ForCausalLM(torch.nn.Module):
 def cpu_fia(query, key, value, **kw):
     # Interpret the NPU kernel arguments on CPU. A left-aligned mask would fail the oracle.
     n = kw["actual_seq_lengths_kv"][0]
-    if (kw["sparse_mode"], kw["input_layout"], kw["actual_seq_lengths"], kw["block_size"]) != (3, "TND", [4], 2):
+    width = len(query)
+    if (kw["sparse_mode"], kw["input_layout"], kw["actual_seq_lengths"], kw["block_size"]) != (3, "TND", [width], 2):
         raise AssertionError("FIA layout or causal mode")
     q = query.transpose(0, 1).float()
     k, v = [x[kw["block_table"].flatten()].reshape(1, n, 4).float() for x in (key, value)]
-    mask = torch.arange(n)[None, :] <= torch.arange(4)[:, None] + n - 4
+    mask = torch.arange(n)[None, :] <= torch.arange(n - width, n)[:, None]
     result = torch.nn.functional.scaled_dot_product_attention(q, k, v, attn_mask=mask, scale=kw["scale"])
     return result.transpose(0, 1).bfloat16(), None
 

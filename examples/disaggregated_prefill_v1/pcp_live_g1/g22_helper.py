@@ -10,8 +10,9 @@ from pathlib import Path
 from g1_link import link
 from g1_verify import require
 from g2_transport import counters, helper_append, prepare_helper
+from g3_plan import layout_for, suite_trials, suite_wire
 from g21_runtime import HotTransfer
-from g22_plan import protocol, trial_dir, trials
+from g22_plan import trial_dir
 
 
 def _wait(root, path, deadline):
@@ -33,14 +34,17 @@ def run_helper(worker, request, port, worker_state):
     from g1_split import G1
 
     root = Path.cwd()
-    pairs = json.loads((root / "g22.json").read_text())["pairs"]
+    plan = json.loads((root / "g22.json").read_text())
+    sequence = suite_trials(plan)
+    if plan.get("g3"):
+        require(request["g3_trials"] == len(sequence), "G3 worker and helper trial count mismatch")
     state = worker_state(worker)
     model = worker.model_runner.get_model()
-    deadline = time.monotonic() + 3540
+    deadline = time.monotonic() + max(3600, 45 * request.get("g3_trials", 0)) - 60
     seen = set()
     start = time.monotonic_ns()
-    with torch.inference_mode(), link(1, port, protocol(G1, pairs)) as transfer:
-        prefixes, warm = prepare_helper(worker, model, transfer, G1, rehearse=True)
+    with torch.inference_mode(), link(1, port, suite_wire(G1, sequence)) as transfer:
+        prefixes, warm = prepare_helper(worker, model, transfer, layout_for(G1, sequence[0]), rehearse=True)
         signature = warm["prefix_sha256"]
         save(
             root / "warm_helper.json",
@@ -52,11 +56,19 @@ def run_helper(worker, request, port, worker_state):
                 warm_ms=(time.monotonic_ns() - start) / 1e6,
             ),
         )
-        for trial in trials(pairs):
+        for trial in sequence:
             if trial["mode"] != "C":
                 continue
             folder = trial_dir(root, trial)
             entry = _wait(root, folder / "entry.json", deadline)
+            layout = layout_for(G1, trial)
+            if plan.get("g3"):
+                require(
+                    entry["suffix"] == 2 * layout.half
+                    and entry["cell"] == trial["cell"]
+                    and len(entry["peers"]) == trial["background"],
+                    "D and H selected different G3 shapes",
+                )
             require(
                 entry["mode"] == "C"
                 and entry["trial_index"] == trial["index"]
@@ -70,9 +82,9 @@ def run_helper(worker, request, port, worker_state):
             seen.add(entry["request"])
             initial = counters(transfer)
             hot = HotTransfer(transfer)
-            ids = hot(0, (G1.half,))
+            ids = hot(0, (layout.half,))
             begin = time.monotonic_ns()
-            token_hash, counts = helper_append(worker, model, hot, prefixes, G1, entry, ids)
+            token_hash, counts = helper_append(worker, model, hot, prefixes, layout, entry, ids)
             forward_ms = (time.monotonic_ns() - begin) / 1e6
             require(state == worker_state(worker), "Helper model or default group changed")
             save(

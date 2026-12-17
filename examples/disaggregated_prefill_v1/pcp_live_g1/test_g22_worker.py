@@ -12,9 +12,11 @@ from queue import Queue
 from types import SimpleNamespace as NS
 from unittest.mock import patch
 
+import g3_plan
 import g22_helper
 import torch
-from g22_plan import protocol, trial_dir, trials
+from g1_verify import digest
+from g22_plan import trial_dir, trials
 from test_g1_split import Wire
 from test_g2_execution import cpu_mixed
 from test_g2_layout import CFG
@@ -50,11 +52,11 @@ class TestG22Worker(WorkerFixture):
             slot_mapping=torch.tensor([15]),
         )
         self.expected = self.oracle([layer.kv_cache.clone() for layer in self.layers])
-        for t in trials(2):
-            trial_dir(self.folder, t).mkdir(parents=True)
+        self.sequence = trials(2)
+        self.full = self.ids, self.positions, self.md.slot_mapping
 
     def _prime(self, index):
-        self.mod.save(self.folder / "current.json", trials(2)[index])
+        self.mod.save(self.folder / "current.json", self.sequence[index])
         prime = NS(num_scheduled_tokens={f"prime-{index}": 1}, inputs=(torch.tensor([7]), torch.tensor([7])))
         with (
             patch.dict(self.metadata, dict.fromkeys(self.metadata, self.md_prime)),
@@ -67,10 +69,27 @@ class TestG22Worker(WorkerFixture):
             layer.self_attn.qkv_proj(self.expected)
         return self.expected
 
+    def _resize(self, suffix):
+        n = suffix + 2
+        self.ids, self.positions, self.md.slot_mapping = (x[:n] for x in self.full)
+        self.md.num_actual_tokens = n
+        self.md.actual_seq_lengths_q[-1] = n
+        self.md.seq_lens_list[-1] = CFG.prefix + suffix
+        self.prompt = [7] * CFG.prefix + self.ids[2:].tolist()
+        self.output.scheduled_new_reqs[0].prompt_token_ids = self.prompt
+        self.output.num_scheduled_tokens["append"] = suffix
+        self.output.total_num_scheduled_tokens = n
+        self.output.inputs = self.ids, self.positions
+        self.armed.update(suffix=suffix, prompt_sha256=digest(self.prompt))
+        self.pools = [layer.kv_cache.clone() for layer in self.layers]
+        self.expected = self.oracle(self.pools)
+
     def _trial(self, trial):
         folder = trial_dir(self.folder, trial)
         mode, index = trial["mode"], trial["index"]
         self._prime(index)
+        if "suffix" in trial:
+            self._resize(trial["suffix"])
         warm = self.mod.read(folder, "warm")
         self.assertEqual(warm["calls"], CFG.layers + 1 if not index else 0)
         self.mod.save(folder / "armed.json", {**self.armed, "mode": mode})
@@ -83,22 +102,29 @@ class TestG22Worker(WorkerFixture):
             self.worker.execute_model(output)
         logits = self.worker.sample_tokens()
         self.assertTrue(torch.equal(logits, 2 * self.expected[[0, 1, -1]].float()))
-        reuse = NS(req_id=f"reuse-{index}", prompt_token_ids=self.prompt + [1, 2], num_computed_tokens=CFG.end)
+        reuse = NS(req_id=f"reuse-{index}", prompt_token_ids=self.prompt + [1, 2], num_computed_tokens=len(self.prompt))
         self.worker.execute_model(NS(num_scheduled_tokens={reuse.req_id: CFG.block}, scheduled_new_reqs=[reuse]))
         record = self.mod.read(folder, "worker")
         self.assertEqual(record["trial_index"], index)
         self.assertEqual(record["calls"], 0 if mode == "B1" else 2 * CFG.layers + 2)
         self.assertEqual(record["kv_checked"], mode == "C")
-        self.assertEqual((self.folder / "release.json").exists(), index == len(trials(2)) - 1)
+        if "suffix" in trial and mode == "C":
+            self.assertEqual(record["suffix"], trial["suffix"])
+            for layer, pool in zip(self.layers, self.pools):
+                self.assertTrue(torch.equal(layer.kv_cache, pool))
+        self.assertEqual((self.folder / "release.json").exists(), index == len(self.sequence) - 1)
         self.assertFalse(hasattr(self.worker, "_g2_prefix"))
 
     def _run(self, corrupt=False):
+        for t in self.sequence:
+            trial_dir(self.folder, t).mkdir(parents=True)
+        request = {"request": "prime-0"}
+        if "suffix" in self.sequence[0]:
+            request["g3_trials"] = len(self.sequence)
         with ThreadPoolExecutor(max_workers=1) as pool:
-            helper = pool.submit(
-                g22_helper.run_helper, self.helper, {"request": "prime-0"}, self.plan["port"], lambda _: self.ready
-            )
+            helper = pool.submit(g22_helper.run_helper, self.helper, request, self.plan["port"], lambda _: self.ready)
             try:
-                for t in trials(2):
+                for t in self.sequence:
                     if corrupt and t["index"] == 3:
                         self.layers[0].kv_cache[0, 1, 0, 0, 0] += 1
                         with self.assertRaisesRegex(ValueError, "retained H prefix"):
@@ -113,8 +139,8 @@ class TestG22Worker(WorkerFixture):
                 if not helper.done():
                     (self.folder / "skipped.json").touch()
         self.assertTrue(self.worker._g2_done)
-        self.assertEqual(result["release_request"], "reuse-5")
-        self.assertEqual(result["calls"], len(protocol(CFG, 2)))
+        self.assertEqual(result["release_request"], f"reuse-{len(self.sequence) - 1}")
+        self.assertEqual(result["calls"], len(g3_plan.suite_wire(CFG, self.sequence)))
         self.assertEqual(result["rx_bytes"], self.d.tx_bytes)
         self.assertEqual(result["tx_bytes"], self.d.rx_bytes)
         self.dlink.assert_called_once()
@@ -122,6 +148,13 @@ class TestG22Worker(WorkerFixture):
 
     def test_persistent_pair_sequence(self):
         self._run()
+
+    def test_g3_resizes_with_one_prefix(self):
+        plan = dict(**self.plan, g3=True, lengths=[4, 8], backgrounds=[2], pairs=2)
+        with patch.object(g3_plan, "SUFFIXES", (4, 8)):
+            self.mod.save(self.folder / "g22.json", plan)
+            self.sequence = g3_plan.trials(plan)
+            self._run()
 
     def test_changed_prefix_aborts_before_collective(self):
         self._run(corrupt=True)

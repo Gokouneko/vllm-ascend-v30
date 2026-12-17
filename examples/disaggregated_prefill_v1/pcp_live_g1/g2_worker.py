@@ -30,9 +30,10 @@ def read(folder, name):
     return json.loads((folder / f"{name}.json").read_text())
 
 
-def admit(output, armed):
+def admit(output, armed, layout=None):
+    layout = G1 if layout is None else layout
     n = armed["background"]
-    suffix = 2 * G1.half
+    suffix = 2 * layout.half
     sizes = output.num_scheduled_tokens
     cached = output.scheduled_cached_reqs
     require(
@@ -49,12 +50,12 @@ def admit(output, armed):
     prompt = prefill_tokens(req)
     require(
         sizes.get(req.req_id) == suffix
-        and req.num_computed_tokens == G1.prefix
+        and req.num_computed_tokens == layout.prefix
         and prompt is not None
-        and len(prompt) == G1.end
+        and len(prompt) == layout.end
         and digest(list(prompt)) == armed["prompt_sha256"]
         and getattr(getattr(req, "sampling_params", None), "prompt_logprobs", None) is None,
-        "New request is not the armed 8192 + 4096 append",
+        f"New request is not the armed {layout.prefix} + {suffix} append",
     )
     peers = [k for k in sizes if k != req.req_id]
     require(
@@ -259,12 +260,13 @@ class G2Worker(NPUWorker):
         self._g2_channel = None
         require(owner_state(self, self._g2_plan["model"]) == self._g2_state, "Default decoder group changed")
 
-    def _forward_mixed(self, call, output, folder, plan, *, trace, extra):
+    def _forward_mixed(self, call, output, folder, plan, *, trace, extra, layout=None):
+        layout = G1 if layout is None else layout
         armed = read(folder, "armed")
         require(all(armed.get(k) == v for k, v in plan.items()), "Armed config changed")
-        req, peers = admit(output, armed)
+        req, peers = admit(output, armed, layout)
         require(self._g2_state == owner_state(self, plan["model"]), "Owner state changed since prime")
-        step = MixedAppend(folder, self.model_runner.get_model(), armed, req, self._g2_state, layout=G1)
+        step = MixedAppend(folder, self.model_runner.get_model(), armed, req, self._g2_state, layout=layout)
         channel = self._g2_channel if step.split else None
         if trace and step.split:
             channel = HotTransfer(channel)

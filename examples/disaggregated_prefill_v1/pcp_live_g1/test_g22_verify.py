@@ -19,17 +19,18 @@ def read(path):
     return json.loads(path.read_text())
 
 
-def make_trial(root, config, plan, trial):
+def make_trial(root, config, plan, trial, *, capture=capture_arm):
     index = trial["index"]
     folder = trial_dir(root, trial)
-    turns = capture_arm(folder, config)
+    turns = capture(folder, config)
     rows = [turns["prime"], *turns["bg"], turns["append"], turns["reuse"]]
     salt = cache_salt(plan["nonce"], index)
     (folder / "requests.jsonl").write_text("".join(json.dumps(dict(row, cache_salt=salt)) + "\n" for row in rows))
     warm = read(folder / "warm.json")
     if index == 0:
         record = read(folder / "warm_helper.json")
-        save(root / "warm_helper.json", dict(**record, rehearsal_counts=[2048] * 28, rehearsal_ms=1))
+        half = trial.get("suffix", 4096) // 2
+        save(root / "warm_helper.json", dict(**record, rehearsal_counts=[half] * 28, rehearsal_ms=1))
     else:
         warm.update(calls=0, exchange_ms=0, tx_bytes=0, rx_bytes=0)
     if trial["mode"] == "C":
@@ -47,6 +48,8 @@ def make_trial(root, config, plan, trial):
         info.update(trial_index=index, prefix_sha256=warm["prefix_sha256"])
         if key == "worker":
             info.update(teardown_phase="resident", mixed_start_ns=turns["append"]["send_ns"], mixed_ms=0.000001)
+            if "cell" in trial:
+                info.update(cell=trial["cell"], suffix=trial["suffix"])
         if trial["mode"] == "C":
             info["broadcasts"] = dict(wall_ms=[0.1] * 58, exchange_ms=[info["exchange_ms"] / 58] * 58)
         save(path, info)

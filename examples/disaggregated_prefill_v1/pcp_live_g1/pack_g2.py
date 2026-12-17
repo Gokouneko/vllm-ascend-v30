@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Bundle a G2 series launcher and worker from the same committed revision for an offline host."""
+"""Bundle the G2 or G3 launcher and worker from the same committed revision for an offline host."""
 
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ def main():
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--g21", action="store_const", const="g21", dest="version", help="Bundle G2.1")
     variants.add_argument("--g22", action="store_const", const="g22", dest="version", help="Bundle G2.2")
+    variants.add_argument("--g3", action="store_const", const="g3", dest="version", help="Bundle G3")
     parser.add_argument("--out", type=Path, help="New zip path")
     args = parser.parse_args()
     version = args.version or "g2"

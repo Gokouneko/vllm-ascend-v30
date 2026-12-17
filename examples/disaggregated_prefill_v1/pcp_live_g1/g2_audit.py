@@ -7,7 +7,7 @@ import random
 from itertools import zip_longest
 
 from g1_verify import TURNS, digest, require
-from g2_client import READY
+from g2_client import READY, validate_suffix
 from g2_metrics import _stream
 from launch_g1 import OUTPUT
 
@@ -49,8 +49,10 @@ def _check_ids(row, expected_prompt, n):
     )
 
 
-def validate_rows(rows, config, mode):
+def validate_rows(rows, config, mode, *, suffix=4096):
     """Rebuild the pinned history and both seeded input streams irrespective of log order."""
+    validate_suffix(suffix)
+    append_length = 8192 + suffix
     seed, count, n = config["seed"], config["background"], config["bg_output"]
     require(mode in ("B1", "C") and 1 <= count <= 16 and READY < n <= 24576 - 256, "Invalid G2 configuration")
     require(len(rows) == count + len(TURNS), "Unexpected G2 request count")
@@ -69,7 +71,12 @@ def validate_rows(rows, config, mode):
     rng = random.Random(seed)
     bg_rng = random.Random(f"g2-bg-{seed}")
     history = []
-    for turn, number, size in (("prime", 1, 8161), ("append", 2, 12288), ("reuse", 3, 12416), ("bg", 2, 256)):
+    for turn, number, size in (
+        ("prime", 1, 8161),
+        ("append", 2, append_length),
+        ("reuse", 3, append_length + 128),
+        ("bg", 2, 256),
+    ):
         is_bg = turn == "bg"
         role = "bg" if is_bg else "warm" if turn == "prime" else "append"
         for i, row in enumerate(bg if is_bg else [target[turn]]):

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from g1_verify import LAYERS, require
 from g2_audit import compare_rows, validate_rows
-from g2_verify import INVALID, MIXED, WARM, _arm, _device, _read, _traffic
+from g2_verify import INVALID, WARM, _arm, _device, _read, _traffic, mixed_traffic
 from g21_verify import _trace
 from g22_metrics import aggregate, summarize
 from g22_plan import cache_salt, trial_dir, trials
@@ -18,11 +18,12 @@ from g22_plan import cache_salt, trial_dir, trials
 def _read_trial(root, trial, config, plan, resident):
     folder = trial_dir(root, trial)
     rows = [json.loads(v) for v in (folder / "requests.jsonl").read_text().splitlines() if v.strip()]
-    turns = validate_rows(rows, config, trial["mode"])
+    suffix = trial.get("suffix", 4096)
+    turns = validate_rows(rows, config, trial["mode"], suffix=suffix)
     index = trial["index"]
     salt = cache_salt(plan["nonce"], index)
     require(all(r["cache_salt"] == salt for r in rows), "Missing or incorrect trial cache salt")
-    arm = _arm(folder, config, rows, turns, resident=resident)
+    arm = _arm(folder, config, rows, turns, resident=resident, suffix=suffix)
     warm, worker, helper = arm["warm"], arm["worker"], arm["helper"]
     require(
         warm["trial_index"] == worker["trial_index"] == index
@@ -77,7 +78,9 @@ def _finish(root, config, arms, last, resident):
     reuse = arms[-1]["worker"]["reuse_request"]
     require(release == dict(request=first["request"], reuse_request=reuse), "Wrong terminal release")
     split = [a for a in arms if a["helper"] is not None]
-    expected = tuple(w + len(split) * m for w, m in zip(WARM, MIXED))
+    # The audited reuse hit is the end of this trial's full logical append.
+    traffic = [mixed_traffic(a["worker"]["reuse_hit"] - 8192) for a in split]
+    expected = tuple(map(sum, zip(WARM, *traffic)))
     info = dict(
         calls=expected[0],
         d_tx_bytes=expected[1],
@@ -113,15 +116,16 @@ def _finish(root, config, arms, last, resident):
     return info
 
 
-def _check_plan(config, plan, resident):
+def _check_plan(config, plan, resident, *, rehearsal_half=2048):
+    dimensions = ("lengths", "backgrounds") if plan.get("g3") else ("background",)
     require(
         plan["model"] == config["model"]
         and plan["port"] == config["link_port"]
         and plan["pairs"] == config["pairs"]
-        and plan["background"] == config["background"]
+        and all(plan[k] == config[k] for k in dimensions)
         and isinstance(plan["nonce"], str)
         and len(plan["nonce"]) == 32
-        and resident["rehearsal_counts"] == [2048] * LAYERS
+        and resident["rehearsal_counts"] == [rehearsal_half] * LAYERS
         and 0 < resident["rehearsal_ms"] <= resident["warm_ms"],
         "Invalid resident configuration or helper rehearsal",
     )

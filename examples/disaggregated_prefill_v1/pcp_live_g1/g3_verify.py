@@ -1,0 +1,140 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Audit the resident length/concurrency sweep and compare only matching requests within each load."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from statistics import median
+
+from g1_verify import require
+from g2_audit import compare_rows
+from g2_verify import INVALID, _device, _read
+from g3_metrics import summarize_cell
+from g3_plan import MAX_OUTPUT, MIN_OUTPUT, trials
+from g22_verify import _check_plan, _finish, _read_trial
+
+
+class Audit:
+    """Check each completed trial once during the run. Replay from the files once the link closes."""
+
+    def __init__(self, out: Path):
+        self.root = out / "C"
+        self.config = _read(out / "config.json")
+        self.plan = _read(self.root / "g22.json")
+        require(
+            self.plan["g3"] is True and MIN_OUTPUT <= self.config["bg_output"] <= MAX_OUTPUT, "Expected the G3 sweep"
+        )
+        self.sequence = trials(self.plan)
+        self.per_cell = 2 * (self.plan["pairs"] + 1)
+        self.arms = []
+        self.sessions = set()
+        self.cells = []
+        self.records = []
+        self.changes = []
+        self.resident = self.last = None
+
+    def add(self, trial):
+        index = len(self.arms)
+        require(index < len(self.sequence) and self.sequence[index] == trial, "Wrong trial order or shape")
+        if not index:
+            self.resident = _read(self.root / "warm_helper.json")
+            _check_plan(self.config, self.plan, self.resident, rehearsal_half=trial["suffix"] // 2)
+        config = dict(self.config, background=trial["background"])
+        turns, arm, summary = _read_trial(self.root, trial, config, self.plan, self.resident)
+        worker = arm["worker"]
+        require(
+            worker["cell"] == trial["cell"] and worker["suffix"] == trial["suffix"],
+            "Worker executed a different G3 cell",
+        )
+        session = turns["prime"]["session"]
+        require(session not in self.sessions, "Repeated session")
+        if index:
+            require(
+                turns["prime"]["send_ns"] >= self.last["reuse"]["done_ns"]
+                and summary["step"] > self.arms[-1]["shadow"][1]["step"],
+                "Overlapping clients or non-increasing scheduler step",
+            )
+            first = self.arms[0]["worker"]
+            _device(first, worker, config["model"], config["d_device"])
+            require(first["vocab_size"] == worker["vocab_size"], "Vocabulary changed")
+        if not self.records:
+            self.reference = turns
+        else:
+            for diff in compare_rows(self.reference, turns)["mismatches"]:
+                self.changes.append(
+                    dict(
+                        trial=index,
+                        turn=diff["turn"],
+                        stream=diff["index"],
+                        field=diff["field"],
+                        position=diff["position"],
+                    )
+                )
+        self.sessions.add(session)
+        self.last = turns
+        self.arms.append(arm)
+        self.records.append(summary)
+        if len(self.records) == self.per_cell:
+            self._complete_cell()
+
+    def _complete_cell(self):
+        first = self.records[0]
+        cell = {k: first[k] for k in ("cell", "suffix", "background")}
+        cell.update(first_trial=first["index"], last_trial=self.records[-1]["index"])
+        # Keep the actual injection spread and the checked physical batch sizes in the compact report.
+        before = [n for t in self.records[2:] for n in t["tokens_before_send"]]
+        cell["tokens_before_send_range"] = [min(before), max(before)]
+        cell["reuse_hit"] = first["reuse_hit"]
+        cell["rows_per_layer"] = {t["mode"]: dict(d=t["d_rows"], h=t["h_rows"]) for t in self.records[2:4]}
+        if self.changes:
+            # Avoid comparing performance after an input or greedy trajectory diverges.
+            cell.update(status="REVIEW", mismatches=self.changes)
+        else:
+            cell.update(summarize_cell(self.records))
+            split = [t for t in self.records[2:] if t["mode"] == "C"]
+            cell["split_medians"] = {
+                key: median(t["metrics"][key] for t in split)
+                for key in ("d_exchange_ms", "h_forward_ms", "h_exchange_ms")
+            }
+            cell["status"] = (
+                "OK"
+                if all(row["valid_pairs"] == cell["pair_count"] for row in cell["summary"].values())
+                else "INCOMPLETE"
+            )
+        self.cells.append(cell)
+        self.records, self.changes = [], []
+
+    def report(self):
+        return dict(
+            status="G3_PARTIAL",
+            errors={},
+            trials_completed=len(self.arms),
+            lengths=self.plan["lengths"],
+            backgrounds=self.plan["backgrounds"],
+            pairs_per_cell=self.plan["pairs"],
+            bg_output=self.config["bg_output"],
+            cells=list(self.cells),
+        )
+
+    def finish(self):
+        require(len(self.arms) == len(self.sequence) and not self.records, "Incomplete experiment")
+        result = self.report()
+        result["link"] = _finish(self.root, self.config, self.arms, self.last, self.resident)
+        result["status"] = "G3_PASS" if all(c["status"] == "OK" for c in self.cells) else "G3_REVIEW"
+        return result
+
+
+def verify(out: Path):
+    audit = None
+    stage = "config"
+    try:
+        audit = Audit(out)
+        for trial in audit.sequence:
+            stage = f"trial-{trial['index']}"
+            audit.add(trial)
+        stage = "lifetime"
+        return audit.finish()
+    except INVALID as exc:
+        result = audit.report() if audit else {}
+        result.update(status="G3_FAIL", errors={stage: str(exc)})
+        return result

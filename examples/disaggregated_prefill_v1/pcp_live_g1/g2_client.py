@@ -11,6 +11,12 @@ import uuid
 from launch_g1 import OUTPUT
 
 READY = 32
+SUFFIXES = (1024, 2048, 4096, 6144)
+
+
+def validate_suffix(suffix):
+    if type(suffix) is not int or suffix not in SUFFIXES:
+        raise ValueError(f"Expected append suffix in {SUFFIXES}, got {suffix!r}")
 
 
 def _check_overlap(bg, append):
@@ -20,10 +26,12 @@ def _check_overlap(bg, append):
             raise RuntimeError(f"{row['request_id']} did not cover append TTFT. Increase --bg-output.")
 
 
-async def turns(a, mode, folder, client, *, cache_salt=None):
+async def turns(a, mode, folder, client, *, cache_salt=None, suffix=4096):
     """Keep the target random stream identical to G1, independent of background concurrency."""
     from bench import digest, read_stream
 
+    validate_suffix(suffix)
+    append_length = 8192 + suffix
     if not 1 <= a.background <= 16 or not READY < a.bg_output <= 24576 - 256:
         raise ValueError("G2 requires 1..16 background streams and 33..24320 output tokens per stream")
     if cache_salt is not None and (not isinstance(cache_salt, str) or not cache_salt.strip()):
@@ -130,7 +138,7 @@ async def turns(a, mode, folder, client, *, cache_salt=None):
                 if min(counts) >= READY:
                     break
 
-            append = target("append", 2, 12288, prime["prompt_ids"] + prime["output_ids"])
+            append = target("append", 2, append_length, prime["prompt_ids"] + prime["output_ids"])
             record = dict(
                 mode=mode,
                 port=a.link_port,
@@ -139,10 +147,12 @@ async def turns(a, mode, folder, client, *, cache_salt=None):
                 background=a.background,
                 background_requests=[dict(request_id=r["request_id"], response_id=r["response_id"]) for r in bg],
             )
+            if suffix != 4096:
+                record["suffix"] = suffix
             temp = folder / "armed.tmp"
             temp.write_text(json.dumps(record))
             temp.replace(folder / "armed.json")
-            print(f"{mode}: sending 4096-token append at background token counts {counts}", flush=True)
+            print(f"{mode}: sending {suffix}-token append at background token counts {counts}", flush=True)
             jobs.append(asyncio.create_task(send(append)))
             await asyncio.gather(*jobs)
             _check_overlap(bg, append)
@@ -152,13 +162,13 @@ async def turns(a, mode, folder, client, *, cache_salt=None):
                     job.cancel()
             await asyncio.gather(*jobs, return_exceptions=True)
 
-        reuse = target("reuse", 3, 12416, append["prompt_ids"] + append["output_ids"])
+        reuse = target("reuse", 3, append_length + 128, append["prompt_ids"] + append["output_ids"])
         await send(reuse)
     return rows
 
 
-async def benchmark(a, mode, folder, *, cache_salt=None):
+async def benchmark(a, mode, folder, *, cache_salt=None, suffix=4096):
     import httpx
 
     async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{a.port}", trust_env=False, timeout=a.timeout) as client:
-        return await turns(a, mode, folder, client, cache_salt=cache_salt)
+        return await turns(a, mode, folder, client, cache_salt=cache_salt, suffix=suffix)
