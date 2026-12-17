@@ -150,7 +150,7 @@ def _counts(worker, rows):
     )
 
 
-def _arm(folder, cfg, rows, turns, *, resident=None, suffix=4096):
+def _arm(folder, cfg, rows, turns, *, resident=None, suffix=4096, layout=None):
     mixed = mixed_traffic(suffix)
     half = suffix // 2
     mode = folder.name
@@ -167,13 +167,15 @@ def _arm(folder, cfg, rows, turns, *, resident=None, suffix=4096):
     prefix = warm["prefix_sha256"]
     require(len(prefix) == 64 and len(bytes.fromhex(prefix)) == 32, "Bad prefix hash")
     append = turns["append"]
+    require(worker.get("layout") == layout, "Wrong worker partition")
+    offset = 8192 + (half // 2 if layout == "Z" else half)
     require(
         warm["mode"] == worker["mode"] == mode
         and _identity(warm["request"], turns["prime"])
         and _identity(worker["request"], append)
         and _identity(worker["reuse_request"], turns["reuse"])
         and worker["prompt_sha256"] == append["prompt_sha256"]
-        and worker["suffix_ids_sha256"] == digest(append["prompt_ids"][-half:]),
+        and worker["suffix_ids_sha256"] == digest(append["prompt_ids"][offset : offset + half]),
         "Mismatched worker request, prompt or suffix",
     )
     require(
@@ -196,6 +198,7 @@ def _arm(folder, cfg, rows, turns, *, resident=None, suffix=4096):
         require((folder / f"{name}.json").is_file() == expected, f"Missing or unexpected {name}")
     if split:
         helper = _read(folder / "helper.json")
+        require(helper.get("layout") == layout, "Wrong helper partition")
         warm_helper = _read(folder / "warm_helper.json") if resident is None else resident
         _device(warm_helper, helper, cfg["model"], cfg["helper_device"])
         _traffic(warm_helper, (WARM[0], WARM[2], WARM[1]), "warm_ms")

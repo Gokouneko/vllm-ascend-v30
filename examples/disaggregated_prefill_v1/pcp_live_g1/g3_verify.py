@@ -12,12 +12,14 @@ from g1_verify import require
 from g2_audit import compare_rows
 from g2_verify import INVALID, _device, _read
 from g3_metrics import step_timing, summarize_cell, timing_pairs
-from g3_plan import MAX_OUTPUT, MIN_OUTPUT, trials
+from g3_plan import MAX_OUTPUT, MIN_OUTPUT, suite_trials
 from g22_verify import _check_plan, _finish, _read_trial
 
 
 class Audit:
     """Check each completed trial once during the run. Replay from the files once the link closes."""
+
+    version = "G3"
 
     def __init__(self, out: Path):
         self.root = out / "C"
@@ -26,7 +28,8 @@ class Audit:
         require(
             self.plan["g3"] is True and MIN_OUTPUT <= self.config["bg_output"] <= MAX_OUTPUT, "Expected the G3 sweep"
         )
-        self.sequence = trials(self.plan)
+        require(self.plan.get("g31", False) is (self.version == "G31"), "Wrong G3/G3.1 experiment")
+        self.sequence = suite_trials(self.plan)
         self.per_cell = 2 * (self.plan["pairs"] + 1)
         self.arms = []
         self.sessions = set()
@@ -89,18 +92,14 @@ class Audit:
         before = [n for t in self.records[2:] for n in t["tokens_before_send"]]
         cell["tokens_before_send_range"] = [min(before), max(before)]
         cell["reuse_hit"] = first["reuse_hit"]
-        cell["rows_per_layer"] = {t["mode"]: dict(d=t["d_rows"], h=t["h_rows"]) for t in self.records[2:4]}
+        cell["rows_per_layer"] = {
+            t.get("layout", t["mode"]): dict(d=t["d_rows"], h=t["h_rows"]) for t in self.records[2:4]
+        }
         if self.changes:
             # Avoid comparing performance after an input or greedy trajectory diverges.
             cell.update(status="REVIEW", mismatches=self.changes)
         else:
-            cell.update(summarize_cell(self.records))
-            cell["step_timing"] = timing_pairs(self.records)
-            split = [t for t in self.records[2:] if t["mode"] == "C"]
-            cell["split_medians"] = {
-                key: median(t["metrics"][key] for t in split)
-                for key in ("d_exchange_ms", "h_forward_ms", "h_exchange_ms")
-            }
+            self._summarize(cell)
             cell["status"] = (
                 "OK"
                 if all(row["valid_pairs"] == cell["pair_count"] for row in cell["summary"].values())
@@ -109,9 +108,17 @@ class Audit:
         self.cells.append(cell)
         self.records, self.changes = [], []
 
+    def _summarize(self, cell):
+        cell.update(summarize_cell(self.records))
+        cell["step_timing"] = timing_pairs(self.records)
+        split = [t for t in self.records[2:] if t["mode"] == "C"]
+        cell["split_medians"] = {
+            key: median(t["metrics"][key] for t in split) for key in ("d_exchange_ms", "h_forward_ms", "h_exchange_ms")
+        }
+
     def report(self):
         return dict(
-            status="G3_PARTIAL",
+            status=f"{self.version}_PARTIAL",
             errors={},
             trials_completed=len(self.arms),
             lengths=self.plan["lengths"],
@@ -125,15 +132,16 @@ class Audit:
         require(len(self.arms) == len(self.sequence) and not self.records, "Incomplete experiment")
         result = self.report()
         result["link"] = _finish(self.root, self.config, self.arms, self.last, self.resident)
-        result["status"] = "G3_PASS" if all(c["status"] == "OK" for c in self.cells) else "G3_REVIEW"
+        status = "PASS" if all(c["status"] == "OK" for c in self.cells) else "REVIEW"
+        result["status"] = f"{self.version}_{status}"
         return result
 
 
-def verify(out: Path):
+def verify(out: Path, *, audit_type=Audit):
     audit = None
     stage = "config"
     try:
-        audit = Audit(out)
+        audit = audit_type(out)
         for trial in audit.sequence:
             stage = f"trial-{trial['index']}"
             audit.add(trial)
@@ -141,7 +149,7 @@ def verify(out: Path):
         return audit.finish()
     except INVALID as exc:
         result = audit.report() if audit else {}
-        result.update(status="G3_FAIL", errors={stage: str(exc)})
+        result.update(status=f"{audit_type.version}_FAIL", errors={stage: str(exc)})
         return result
 
 

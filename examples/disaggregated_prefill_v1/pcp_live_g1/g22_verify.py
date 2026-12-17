@@ -23,7 +23,7 @@ def _read_trial(root, trial, config, plan, resident):
     index = trial["index"]
     salt = cache_salt(plan["nonce"], index)
     require(all(r["cache_salt"] == salt for r in rows), "Missing or incorrect trial cache salt")
-    arm = _arm(folder, config, rows, turns, resident=resident, suffix=suffix)
+    arm = _arm(folder, config, rows, turns, resident=resident, suffix=suffix, layout=trial.get("layout"))
     warm, worker, helper = arm["warm"], arm["worker"], arm["helper"]
     require(
         warm["trial_index"] == worker["trial_index"] == index

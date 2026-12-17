@@ -147,10 +147,13 @@ def paged_attention(query, kv, scale, layout=G1):
 class SplitLayers:
     """Each layer computes QKV locally using native Qwen3 projection, norm and absolute RoPE."""
 
-    def __init__(self, transfer, pages=None, layout=G1, attention=paged_attention, observer=None):
+    def __init__(
+        self, transfer, pages=None, layout=G1, attention=paged_attention, observer=None, *, history_length=None
+    ):
         self.observer = observer
         self.transfer = transfer
         self.pages = pages  # D has the real prefix pages, H has no scheduler-owned cache.
+        self.history_length = layout.middle if history_length is None else history_length
         self.layout = layout
         self.attention = attention
         self.counts = []
@@ -174,7 +177,7 @@ class SplitLayers:
             tail = self.transfer(1, cfg.shape(cfg.half))
             self.staged.append(torch.cat((current, tail), dim=1))
         else:
-            history = self.transfer(0, cfg.shape(cfg.middle))
+            history = self.transfer(0, cfg.shape(self.history_length))
             self.transfer(1, cfg.shape(cfg.half), current)
             history = torch.cat((history, current), dim=1)
         # D and H can now execute their attention independently at different KV lengths.
@@ -197,8 +200,8 @@ class SplitLayers:
                 raise RuntimeError(f"Not all split layers executed: {self.counts}")
 
 
-def helper_forward(model, ids, positions, transfer, layout=G1, observer=None):
-    split = SplitLayers(transfer, layout=layout, observer=observer)
+def helper_forward(model, ids, positions, transfer, layout=G1, observer=None, *, history_length=None):
+    split = SplitLayers(transfer, layout=layout, observer=observer, history_length=history_length)
     with split.installed(attention_layers(model, layout)):
         hidden = model(input_ids=ids, positions=positions)
     if hidden.shape != (layout.half, layout.hidden) or hidden.dtype != torch.bfloat16:

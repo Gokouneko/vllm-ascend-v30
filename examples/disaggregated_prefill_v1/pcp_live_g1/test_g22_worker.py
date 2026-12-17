@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 import g3_plan
 import g22_helper
+import g31_plan
 import torch
 from g1_verify import digest
 from g22_plan import trial_dir, trials
@@ -110,6 +111,10 @@ class TestG22Worker(WorkerFixture):
         self.assertEqual(record["kv_checked"], mode == "C")
         if "suffix" in trial and mode == "C":
             self.assertEqual(record["suffix"], trial["suffix"])
+            if "layout" in trial:
+                self.assertEqual(record["layout"], trial["layout"])
+                begin = CFG.prefix + (CFG.half if trial["layout"] == "C" else CFG.half // 2)
+                self.assertEqual(record["suffix_ids_sha256"], digest(self.prompt[begin : begin + CFG.half]))
             for layer, pool in zip(self.layers, self.pools):
                 self.assertTrue(torch.equal(layer.kv_cache, pool))
         self.assertEqual((self.folder / "release.json").exists(), index == len(self.sequence) - 1)
@@ -158,3 +163,18 @@ class TestG22Worker(WorkerFixture):
 
     def test_changed_prefix_aborts_before_collective(self):
         self._run(corrupt=True)
+
+    def test_g31_switches_partitions_on_the_same_link(self):
+        plan = dict(**self.plan, g3=True, g31=True, lengths=[8], backgrounds=[2], pairs=2)
+        with (
+            patch.object(g3_plan, "SUFFIXES", (8,)),
+            patch.object(g31_plan, "LENGTHS", (8,)),
+            patch.object(g31_plan, "BACKGROUNDS", (2,)),
+        ):
+            self.mod.save(self.folder / "g22.json", plan)
+            self.sequence = g3_plan.suite_trials(plan)
+            self.assertEqual([t["layout"] for t in self.sequence], list("ZCCZZC"))
+            self._run()
+        for t in self.sequence:
+            helper = self.mod.read(trial_dir(self.folder, t), "helper")
+            self.assertEqual(helper["layout"], t["layout"])

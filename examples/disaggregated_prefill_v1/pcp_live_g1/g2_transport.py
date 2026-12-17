@@ -31,10 +31,14 @@ def counters(channel, initial=None):
 class WarmHistory:
     """Adapt the G1 helper to the warm protocol, retaining only H's own prefix between requests."""
 
-    def __init__(self, transfer, prefixes, cfg):
+    def __init__(self, transfer, prefixes, cfg, *, paired=False):
         self.transfer = transfer
         self.prefixes = prefixes
         self.cfg = cfg
+        if paired:
+            require(cfg.half % (2 * cfg.block) == 0, "Z quarters must be block-aligned")
+        self.owner_before = cfg.half // 2 if paired else cfg.half
+        self.start = cfg.prefix + self.owner_before
         self.index = 0
 
     def __call__(self, src, shape, payload=None):
@@ -42,11 +46,13 @@ class WarmHistory:
 
         if src == 1:
             return self.transfer(src, shape, payload)
-        if self.index >= len(self.prefixes) or tuple(shape) != self.cfg.shape(self.cfg.middle) or payload is not None:
+        if self.index >= len(self.prefixes) or tuple(shape) != self.cfg.shape(self.start) or payload is not None:
             raise RuntimeError("Out-of-order warm history request")
         prefix = self.prefixes[self.index]
         self.index += 1
-        return torch.cat((prefix, self.transfer(0, self.cfg.shape(self.cfg.half))), dim=1)
+        # For Z, D also sends its last quarter. Those positions are in H's future.
+        owner = self.transfer(0, self.cfg.shape(self.cfg.half))
+        return torch.cat((prefix, owner[:, : self.owner_before]), dim=1)
 
 
 def warm_owner(channel, layers, pages, cfg):
@@ -94,14 +100,14 @@ def helper_append(worker, model, transfer, prefixes, cfg, entry, ids):
 
     token_hash = digest(ids.cpu().tolist())
     require(entry["suffix_ids_sha256"] == token_hash and entry["mode"] == "C", "H append IDs disagree")
-    positions = torch.arange(cfg.middle, cfg.end, dtype=torch.int64, device=ids.device)
-    history = WarmHistory(transfer, prefixes, cfg)
+    history = WarmHistory(transfer, prefixes, cfg, paired=entry.get("layout") == "Z")
+    positions = torch.arange(history.start, history.start + cfg.half, dtype=torch.int64, device=ids.device)
     with (
         set_current_vllm_config(worker.vllm_config),
         set_forward_context(None, worker.vllm_config, num_tokens=cfg.half),
     ):
         update_cos_sin(positions)
-        last, counts = helper_forward(model, ids, positions, history, layout=cfg)
+        last, counts = helper_forward(model, ids, positions, history, layout=cfg, history_length=history.start)
     require(history.index == cfg.layers, "Incomplete helper history")
     transfer(1, (1, cfg.hidden), last)
     return token_hash, counts

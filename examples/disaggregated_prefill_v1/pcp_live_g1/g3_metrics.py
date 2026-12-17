@@ -53,12 +53,12 @@ def step_timing(background, worker):
     return result
 
 
-def timing_pairs(records):
+def timing_pairs(records, *, baseline="B1"):
     """Keep observed forward timing separate from peak ITL over the wider append TTFT window."""
     measured = [dict(index=r["index"], pair=r["pair"], mode=r["mode"], **r["timing"]) for r in records[2:]]
     deltas = []
     for left, right in zip(measured[::2], measured[1::2]):
-        b, c = (left, right) if left["mode"] == "B1" else (right, left)
+        b, c = (left, right) if left["mode"] == baseline else (right, left)
         gaps = [row["longest_covering_gap"] for row in (b, c)]
         deltas.append(None if None in gaps else gaps[1]["itl_ms"] - gaps[0]["itl_ms"])
     return dict(

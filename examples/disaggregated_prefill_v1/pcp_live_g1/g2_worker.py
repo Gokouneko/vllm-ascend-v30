@@ -103,7 +103,7 @@ class MixedAppend(Append):
             save(self.folder / "entry.json", self.record)
             self.model_start = time.monotonic_ns()
             if self.split:
-                mixed = execution.MixedForward(batch, self.channel, cfg)
+                mixed = execution.MixedForward(batch, self.channel, cfg, paired=self.record.get("layout") == "Z")
                 hidden = mixed.run(self.layers, original, input_ids, positions, args, kwargs, update_cos_sin)
                 self.written = mixed.written
             else:
@@ -113,7 +113,9 @@ class MixedAppend(Append):
                 "Wrong logical hidden states",
             )
             self.last = torch.cat((hidden[: self.n], hidden[-1:]))
-            require(torch.isfinite(self.last).all().item(), "Nonfinite decode or append hidden state")
+            # Compare C and Z using identical completion payloads and just one host synchronization.
+            checked = torch.cat((self.last, mixed.completion)) if "layout" in self.record else self.last
+            require(torch.isfinite(checked).all().item(), "Nonfinite decode, append or helper hidden state")
             self.record.update(
                 mixed_ms=(time.monotonic_ns() - self.model_start) / 1e6,
                 committed=True,
@@ -272,6 +274,10 @@ class G2Worker(NPUWorker):
             channel = HotTransfer(channel)
         step.prepare(peers, self._g2_prefix, channel)
         step.record.update(extra)
+        if "layout" in extra:
+            require(step.split and extra["layout"] in ("C", "Z"), "Invalid PCP layout")
+            offset = layout.half // 2 if extra["layout"] == "Z" else layout.half
+            step.record["suffix_ids_sha256"] = digest(step.tokens[offset : offset + layout.half])
         with step.model_step(), step.sampler():
             result = call()
         if trace:

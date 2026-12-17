@@ -35,18 +35,40 @@ def _attention(q, kv, table, lengths, q_ends, scale, cfg):
 class MixedForward:
     """Keep all one-token decodes on D and transfer only new append K/V for each layer."""
 
-    def __init__(self, layout, transfer, cfg, attention=_attention):
+    def __init__(self, layout, transfer, cfg, attention=_attention, *, paired=False):
         self.layout = layout
         self.transfer = transfer
         self.cfg = cfg
         self.attention = attention
+        self.paired = paired
         self.peers = len(layout.lengths) - 1
         self.rows = self.peers + cfg.half
-        self.q_ends = list(range(1, self.peers + 1)) + [self.rows]
-        self.lengths = layout.lengths[:-1] + [cfg.middle]
-        self.table = layout.table.to(torch.int32).contiguous()
+        self.q_ends = list(range(1, self.peers + 1))
+        self.lengths = layout.lengths[:-1]
+        table = layout.table.to(torch.int32)
+        if paired:
+            if cfg.half <= 0 or cfg.half % (2 * cfg.block):
+                raise ValueError("Paired append requires four complete block-aligned quarters")
+            quarter = cfg.half // 2
+            start = self.peers + quarter
+            # Each local span needs a separate right-aligned causal mask over the same paged KV.
+            self.q_ends.extend((start, self.rows))
+            self.lengths.extend((cfg.prefix + quarter, cfg.end))
+            table = torch.cat((table, table[-1:]))
+        else:
+            start = self.rows
+            self.q_ends.append(self.rows)
+            self.lengths.append(cfg.middle)
+        self.helper = slice(start, start + cfg.half)
+        self.table = table.contiguous()
+        self.completion = None
         self.written = []
         self.counts = []
+
+    def _owner_rows(self, x):
+        if self.paired:
+            return torch.cat((x[: self.helper.start], x[self.helper.stop :]))
+        return x[: self.rows]
 
     def _layer(self, index, layer, query, key, value):
         cfg = self.cfg
@@ -59,10 +81,13 @@ class MixedForward:
         local = [x.reshape(self.rows, cfg.kv_heads, cfg.dim) for x in (key, value)]
         # Decode rows never cross the link. The helper already holds the request's immutable prefix.
         self.transfer(0, cfg.shape(cfg.half), torch.stack([x[self.peers :] for x in local]))
-        tail = self.transfer(1, cfg.shape(cfg.half))
-        k, v = [torch.cat((x, y)) for x, y in zip(local, tail)]
-        # The real slot order is [decode tokens, local append, helper append]. Never reuse the
-        # full logical query lengths for attention: D's last query must see only prefix + half.
+        remote = self.transfer(1, cfg.shape(cfg.half))
+        # Recover the scheduler's token order before writing through the original slot mapping.
+        if self.paired:
+            start = self.helper.start
+            k, v = [torch.cat((x[:start], y, x[start:])) for x, y in zip(local, remote)]
+        else:
+            k, v = [torch.cat((x, y)) for x, y in zip(local, remote)]
         cache = tuple(layer.kv_cache)
         layer.impl.do_kv_cache_update(layer, k, v, cache, self.layout.slots)
         self.written.append((k[self.peers :], v[self.peers :]))
@@ -87,11 +112,12 @@ class MixedForward:
 
     def run(self, layers, original, ids, positions, args, kwargs, update_cos_sin):
         cfg = self.cfg
-        self.transfer(0, (cfg.half,), ids[self.rows :].to(torch.int64))
+        self.transfer(0, (cfg.half,), ids[self.helper].to(torch.int64))
+        local_positions = self._owner_rows(positions)
         try:
-            update_cos_sin(positions[: self.rows])
+            update_cos_sin(local_positions)
             with self.installed(layers):
-                local = original(ids[: self.rows], positions[: self.rows], *args, **kwargs)
+                local = original(self._owner_rows(ids), local_positions, *args, **kwargs)
         finally:
             update_cos_sin(positions)
         last = self.transfer(1, (1, cfg.hidden))
@@ -102,10 +128,15 @@ class MixedForward:
             or last.dtype != local.dtype
         ):
             raise RuntimeError("Invalid decoder or helper hidden states")
-        # The sampler below is required to consume exactly the decodes and final append row.
+        # Both layouts keep the same completion message. The caller checks it alongside sampled rows.
+        self.completion = last
         logical = local.new_zeros((len(ids), cfg.hidden))
-        logical[: self.rows].copy_(local)
-        logical[-1:].copy_(last)
+        logical[: self.helper.start].copy_(local[: self.helper.start])
+        if self.paired:
+            # D owns the final quarter, including the row used for the append's first token.
+            logical[self.helper.stop :].copy_(local[self.helper.start :])
+        else:
+            logical[-1:].copy_(last)
         return logical
 
 

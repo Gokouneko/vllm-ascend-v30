@@ -62,6 +62,7 @@ def run_helper(worker, request, port, worker_state):
             folder = trial_dir(root, trial)
             entry = _wait(root, folder / "entry.json", deadline)
             layout = layout_for(G1, trial)
+            require(entry.get("layout") == trial.get("layout"), "D and H selected different partitions")
             if plan.get("g3"):
                 require(
                     entry["suffix"] == 2 * layout.half
@@ -100,6 +101,7 @@ def run_helper(worker, request, port, worker_state):
                     trial_index=trial["index"],
                     prefix_sha256=signature,
                     broadcasts=hot.trace,
+                    **({"layout": trial["layout"]} if "layout" in trial else {}),
                 ),
             )
         release = _wait(root, root / "release.json", deadline)

@@ -1,6 +1,8 @@
 # PR #19884 · Decoder 本地续写的真实 PCP 实验
 
-**当前实验为 [G3 续写长度与解码并发实验](G3.md)。** 在分支根目录运行 `python3 examples/disaggregated_prefill_v1/pcp_live_g1/pack_g2.py --g3` 打包，沿用 G2.2 三张卡执行一次 [run_g3.sh](run_g3.sh)。下方单目录打包命令适用于 G1 系列。
+**当前实验为 [G3.1 双卡首尾分片对照及 G3 输出复核](G3.1.md)。** 在分支根目录运行 `python3 examples/disaggregated_prefill_v1/pcp_live_g1/pack_g2.py --g31` 打包。用 [review_g3.py](review_g3.py) 离线复核现有 16 路数据，再用 [run_g31.sh](run_g31.sh) 比较 1 路和 8 路下的两种真实分片。
+
+[G3 续写长度与解码并发实验](G3.md) 通过 `pack_g2.py --g3` 和 [run_g3.sh](run_g3.sh) 比较原生续写与双卡连续分片。下方单目录打包命令适用于 G1 系列。
 
 [G2.2 常驻服务配对实验](G2.2.md) 通过 `pack_g2.py --g22` 和 [run_g22.sh](run_g22.sh) 复测 4096 个续写 token、8 路背景请求下的四对数据。
 
