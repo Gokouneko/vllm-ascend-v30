@@ -15,6 +15,7 @@ from g4_metrics import calibrate, trace_summary
 from g4_plan import R_STAGES, RECHECK, REPLAYS, SHAPES
 from g4r_append import append_summary, check_append
 from g4r_diagnosis import diagnose
+from g4r_positions import position_review
 from g34_verify import _observe as observe_mlp
 
 
@@ -59,6 +60,7 @@ def _diagnose(accuracy, trace, n):
     changes = accuracy["replay"]["changed"]
     accuracy["unstable_repeat"] = bool(changes["repeat_o"] or changes["repeat_mlp"])
     accuracy["diagnosis"] = diagnose(trace, n)
+    accuracy["position_review"] = position_review(trace)
 
 
 def _review_reasons(accuracy, append, total):
@@ -92,6 +94,7 @@ class Audit(g4_verify.Audit):
         accuracy, timing, evidence = calibrate(trace, measured, n, stages=R_STAGES)
         # New diagnostic fields never retroactively change an existing run's profile or routing.
         _diagnose(accuracy, trace, n)
+        timing["position_review"] = position_review(measured)
         evidence.update(
             unsafe=evidence["unsafe"] or accuracy["unstable_repeat"], candidate=trace[0][0]["summary"]["g4_candidate"]
         )
@@ -99,7 +102,10 @@ class Audit(g4_verify.Audit):
 
     def _validate(self):
         if not self.accuracy_only:
-            return super()._validate()
+            super()._validate()
+            for row in self.cells:
+                row["validation"]["position_review"] = position_review(self.by_phase[row["cell"], "validation"])
+            return
         for cell, (suffix, n) in enumerate(SHAPES):
             trace = self.by_phase[cell, "trace"]
             require(len(trace) == self.sizes[cell]["trace"], "Missing precision pair")

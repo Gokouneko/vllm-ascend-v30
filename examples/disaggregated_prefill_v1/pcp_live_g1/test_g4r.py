@@ -103,6 +103,7 @@ class TestG4R(AutoFixture):
         cell = r["cells"][0]
         self.assertEqual(cell["review_reasons"], ["append_state"])
         self.assertEqual(cell["trace"]["diagnosis"]["paired"]["changed"], 0)
+        self.assertEqual(cell["trace"]["position_review"]["routes"], {"B1-S": 4})
         self.assertEqual(cell["append"]["paired"]["matched"], 3)
         first = cell["append"]["paired"]["differences"][0]
         self.assertIsNone(first["first_output"])
@@ -133,6 +134,7 @@ class TestG4R(AutoFixture):
         self.assertEqual(report["auto_switches"], 0)
         self.assertEqual(report["link"]["calls"], 29 + 50 * 58)
         self.assertTrue(all(c["validation"]["outcome"] == "native_control" for c in report["cells"]))
+        self.assertEqual(report["cells"][0]["validation"]["position_review"]["routes"], {"B1-B1": 16})
         self.assertEqual(verify(out)["status"], self.expected_status)
 
     def test_automatic_admission_matches_the_probed_path(self):
@@ -149,6 +151,10 @@ class TestG4R(AutoFixture):
         self.assertTrue(r["cells"][2]["trace"]["unstable_repeat"])
         self.assertEqual(r["cells"][3]["candidate"], "OS")
         self.assertEqual(r["cells"][3]["validation"]["modes"], dict(C=4))
+        for phase, count in (("trace", 2), ("calibration", 4), ("validation", 4)):
+            info = r["cells"][3][phase]["position_review"]
+            self.assertEqual(info["routes"], {"B1-OS": count})
+            self.assertEqual(info["positions"], {"same": 8 * count})
         self.assertEqual(r["cells"][5]["candidate"], "M")
         self.assertEqual(r["cells"][5]["validation"]["modes"], dict(C=4))
         # Reject leakage of diagnostic work into timing, incorrect O height, or a swapped recipe.

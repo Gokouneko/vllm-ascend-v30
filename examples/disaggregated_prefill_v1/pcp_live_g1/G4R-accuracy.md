@@ -1,6 +1,6 @@
 # G4R 先核对 Decode 和续写 Prefill 精度
 
-**当前先跑 28 轮精度对照，带回 `$OUT/report.json`。** 如果已经跑完或正在跑 172 轮 G4R，可以先用新版脚本离线复核原始目录，无需停掉任务或重复压测。
+**已有 172 轮 G4R 的原始目录时，先离线复算一次，带回 `g4r-recheck.json`。** 不启动模型，无需重复压测。28 轮专用实验用于补测旧目录没有保存的续写 KV 和末层隐藏状态。
 
 ## 1. 获取实验包
 
@@ -9,26 +9,42 @@
 ```bash
 git switch pcp/pr19884-g1
 git pull --ff-only origin pcp/pr19884-g1
-python3 examples/disaggregated_prefill_v1/pcp_live_g1/pack_g2.py --g4r --out pcp-g4r-accuracy.zip
+python3 examples/disaggregated_prefill_v1/pcp_live_g1/pack_g2.py --g4r --out pcp-g4r-review.zip
 ```
 
 在 PR #19884 测试容器的空目录中解压，避免覆盖旧脚本。
 
 ```bash
-unzip pcp-g4r-accuracy.zip
+unzip pcp-g4r-review.zip
 cd pcp-g4r
 cat REVISION
 ```
 
 ### 已经有 172 轮的原始结果
 
-把 `OUT` 指向原结果目录，确认里面有 `config.json` 和 `C/`。从上面解压出的新目录运行，旧目录保持原样。
+把 `OUT` 指向原结果目录，确认里面有 `config.json` 和 `C/`。从上面解压出的新目录运行，只需要 Python 标准库。也可以直接在最新分支的 `examples/disaggregated_prefill_v1/pcp_live_g1` 目录中执行。
 
 ```bash
-python3 g4r_verify.py "$OUT" > g4r-recheck.json
+python3 -S g4r_verify.py "$OUT" > g4r-recheck.json
 ```
 
-带回 `g4r-recheck.json` 即可。脚本用原始逐层记录重建 Decode 对照，沿用当时的准入规则和实际路由。旧版没有保存两段续写 KV 的逐层指纹，报告中缺少 `append` 表示未测。仅凭旧版 `report.json` 无法补出这些证据。
+带回 `g4r-recheck.json` 即可。复算保留原来的路由和计时统计，原报告为 `G4R_REVIEW` 时仍会返回 1。旧版未保存两段续写 KV 的逐层指纹，报告中缺少 `append` 表示未测。仅凭旧版 `report.json` 无法补出这些证据。
+
+#### 首轮要查的 6 对背景输出差异
+
+首次 172 轮报告的 176 条背景流观测中，可比的 136 条在所有采集点和生成序列上都一致。另 36 条因混步位置不同、2 条因先前 token 不同、2 条因历史 KV 不同被排除。4096 × 16 的原生 B1 与分段 S 精度对照只对齐 32/64 条。该组出现了下面 6 对 `background_changed`，其中包括一次原生对原生。这个标记优先于位置检查，无法单独说明分叉发生在哪一步。
+
+| 阶段 | 对号 | 真实路径 | 核对重点 |
+| --- | --- | --- | --- |
+| `trace` | 1、3 | B1 与 S | 第 11 号流混步位置不同，首个不同 token 的下标分别为 49、44 |
+| `calibration` | 12、13、15 | B1 与 S | 查看发生分叉的流、两侧混步位置及首差下标 |
+| `validation` | 7 | B1 与 B1 | 检查相同现象能否在原生对照中出现 |
+
+读取各阶段的 `position_review.details`。每行的 `pair` 从 1 开始。两侧顺序固定为原生对照、另一侧实际执行路径，`trials` 保留原运行下标。`background` 中各流的 `first_output`、`mixed_positions` 和 `slots` 都从 0 开始。按 `vs_mixed` 的 `before`、`at`、`after` 分别判断首差在两侧混步前、当步或之后。`received_before_send` 只反映客户端收到了哪些 token。两侧混步位置相同仍需核对历史和输入。
+
+16 路时，`focus.trajectories` 用局部编号表示第 11 号流相同的背景输入、续写输入和完整背景输出。编号仅在同一负载、同一阶段有效。`focus.common_tail` 只在追踪阶段提供。按共同的输出下标，从较晚混步的下一步开始，比到首个不同 token 产生的那一步为止。`first_hidden` 给出该区间内第一次末层隐藏状态不同的位置，`at_下标` 记录双方的活跃请求数、物理行号、总计算行数。`no_overlap` 表示没有可比区间，`unavailable` 表示缺少证据。若 `same_mixed_position=false`，共同区间只能用于定位，不能把差异直接归因给 PCP。
+
+另看 `trace.diagnosis.other_pair_controls`。它用其他对的 B1 和候选交叉复核，仍然要求同一逻辑流的混步位置、历史 KV、混步前输入一致。这些组合复用了已有样本，独立列示，不计入准入或 TPOT 统计。计时阶段缺少逐层证据，无法回推内部张量是否相同。
 
 ### 还没有运行 G4R
 

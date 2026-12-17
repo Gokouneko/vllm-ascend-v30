@@ -115,6 +115,9 @@ def diagnose(trace, n):
     repeats = list(combinations(range(len(trace)), 2))
     native, left = _contrast({(i, j): (trace[i][0], trace[j][0]) for i, j in repeats}, n)
     candidate, right = _contrast({(i, j): (trace[i][1], trace[j][1]) for i, j in repeats}, n)
+    # Non-paired runs can have the same injection position even when the assigned pair did not.
+    # Reuse the full stream alignment checks. Never add these comparisons to admission counts.
+    cross, _ = _contrast({(i, j): (a[0], b[1]) for i, a in enumerate(trace) for j, b in enumerate(trace) if i != j}, n)
     # Only the unpadded projection and the first block of a segmented MLP have matching replay heights.
     label = trace[0][1]["summary"]["g4_candidate"]
     replay = dict(
@@ -129,6 +132,7 @@ def diagnose(trace, n):
         paired=paired,
         native_repeat=native,
         candidate_repeat=candidate,
+        other_pair_controls=cross,
         repeat_pairs_independent=False,
         aligned_by_stream=[len(r) for r in rows],
         changed_by_stream=[sum(d["changed"] for d in r.values()) for r in rows],
