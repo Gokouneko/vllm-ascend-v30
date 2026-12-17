@@ -17,6 +17,7 @@ import g22_helper
 import g31_plan
 import g32_plan
 import g33_plan
+import g34_plan
 import torch
 from g1_verify import digest
 from g11_trace import fingerprint
@@ -25,6 +26,16 @@ from test_g1_split import Wire
 from test_g2_execution import cpu_mixed
 from test_g2_layout import CFG
 from test_g2_worker import WorkerFixture
+
+
+class IdentityMLP(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.gate_up_proj = torch.nn.Identity()
+        self.down_proj = torch.nn.Identity()
+
+    def forward(self, x):
+        return self.down_proj(self.gate_up_proj(x))
 
 
 class TestG22Worker(WorkerFixture):
@@ -188,15 +199,6 @@ class TestG22Worker(WorkerFixture):
             self.assertEqual(trace["o_rows"], [6 if t["g32_label"] == "C" else 10] * CFG.layers)
 
     def test_g33_preserves_attention_layout_and_cache_in_all_four_arms(self):
-        class IdentityMLP(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-                self.gate_up_proj = torch.nn.Identity()
-                self.down_proj = torch.nn.Identity()
-
-            def forward(self, x):
-                return self.down_proj(self.gate_up_proj(x))
-
         plan = dict(**self.plan, g3=True, g33=True, lengths=[4096], backgrounds=[16], pairs=8)
         for t, trace in self._accuracy_run(plan, g33_plan, "g33", IdentityMLP):
             expected = {"B1": [10], "C": [6], "M": [10], "S": [4, 2]}[t["g33_label"]]
@@ -204,9 +206,20 @@ class TestG22Worker(WorkerFixture):
             self.assertEqual(trace["replay_rows"], dict(repeat=expected[0], short=6, padded=10, head=4, decode=2))
             self.assertEqual(trace["replay"]["repeat"]["mlp_out"], trace["layers"][0]["mlp_out"])
 
+    def test_g34_uses_identical_mlp_rows_with_and_without_trace(self):
+        plan = dict(**self.plan, g3=True, g34=True, lengths=[4096], backgrounds=[16], pairs=8)
+        for t, trace in self._accuracy_run(plan, g34_plan, "g34", IdentityMLP):
+            expected = {"B1": [10], "M": [10], "S": [4, 2], "D16": [2, 4]}[t["g34_label"]]
+            self.assertEqual(trace["mlp_rows"], [expected] * CFG.layers)
+            if t["phase"] == "timing":
+                self.assertEqual(set(trace), {"order", "mlp_rows"})
+            else:
+                self.assertEqual(trace["layers"][0]["gate_up_out"], trace["layers"][0]["mlp_in"])
+
     def _accuracy_run(self, plan, module, version, make_mlp):
         # Scale one complete group down to two decodes and eight append tokens.
-        self.sequence = [dict(t, suffix=8, background=2) for t in module.trials(plan)[: len(module.ARMS)]]
+        calibrations = [t for t in module.trials(plan) if not t["pair"]]
+        self.sequence = [dict(t, suffix=8, background=2, index=i) for i, t in enumerate(calibrations)]
         self.mod.save(self.folder / "g22.json", plan)
         for block in self.model.model.layers:
             attn = block.self_attn
@@ -228,8 +241,9 @@ class TestG22Worker(WorkerFixture):
             record = self.mod.read(trial_dir(self.folder, t), "worker")
             trace = record[version]
             self.assertEqual(record["counts"], [10 if t["mode"] == "B1" else 6] * CFG.layers)
-            self.assertEqual(trace["layers"][0]["history"][1], history)
-            self.assertEqual(trace["layers"][0]["written"][1], fingerprint(cache[:, 4, 1]))
+            if t.get("phase") != "timing":
+                self.assertEqual(trace["layers"][0]["history"][1], history)
+                self.assertEqual(trace["layers"][0]["written"][1], fingerprint(cache[:, 4, 1]))
             yield t, trace
         for block in self.model.model.layers:
             self.assertNotIn("forward", vars(block.self_attn.o_proj))

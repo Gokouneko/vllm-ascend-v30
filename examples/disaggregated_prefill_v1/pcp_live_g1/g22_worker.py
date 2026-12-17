@@ -93,13 +93,15 @@ class G22Worker(G2Worker):
             extra.update(cell=self._trial["cell"], suffix=self._trial["suffix"])
         if self._suite.get("g31"):
             extra["layout"] = self._trial["layout"]
-        for key in ("g32_label", "g33_label"):
+        for key in ("g32_label", "g33_label", "g34_label", "phase"):
             if key in self._trial:
                 extra[key] = self._trial[key]
         return self._forward_mixed(call, output, folder, plan, trace=True, extra=extra, layout=self._layout)
 
     def _reuse(self, step, req, size):
         require(read(self._g2_root, "current") == self._trial, "Unexpected G2.2 reuse order")
+        if step.tail is not None:
+            step.record["g34"]["tail"] = step.tail.finish()
         step.verify_reuse(req, size)
         # The next session must supply its own physical pages, even when every prefix byte matches.
         del self._g2_prefix

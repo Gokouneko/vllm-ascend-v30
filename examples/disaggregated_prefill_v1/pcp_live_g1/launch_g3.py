@@ -24,8 +24,10 @@ from launch_g21 import _save
 
 def _args(parser, *, experiment):
     g31 = experiment == "G3.1"
-    parser.set_defaults(experiment=experiment, g31=g31, g32=experiment == "G3.2", g33=experiment == "G3.3")
-    if experiment in ("G3.2", "G3.3"):
+    parser.set_defaults(
+        experiment=experiment, g31=g31, g32=experiment == "G3.2", g33=experiment == "G3.3", g34=experiment == "G3.4"
+    )
+    if experiment in ("G3.2", "G3.3", "G3.4"):
         parser.set_defaults(lengths=[4096], backgrounds=[16], pairs=6 if experiment == "G3.2" else 8, bg_output=128)
         return
 
@@ -69,17 +71,20 @@ def _plan(a):
 
 
 def _label(t):
-    return t.get("g33_label", t.get("g32_label", t.get("layout", t["mode"])))
+    return next(t[key] for key in ("g34_label", "g33_label", "g32_label", "layout", "mode") if key in t)
 
 
 def _preview(a):
     sequence = suite_trials(_plan(a))
-    count = len(a.lengths) * len(a.backgrounds)
+    count = len({t["cell"] for t in sequence})
     print(f"{a.experiment} engine: {g2_bootstrap.runtime_path()}")
     cells = "1 cell" if count == 1 else f"{count} cells"
     print(f"{cells}, {len(sequence)} trials on one resident P/D/H deployment.")
     groups = "four-arm groups" if a.g33 else "triples" if a.g32 else "pairs"
-    print(f"{a.pairs} measured {groups} per cell, {a.bg_output} tokens per background stream.")
+    if a.g34:
+        print("4 diagnostic groups then 8 timing groups, each phase with its own warmup. B1, M, S, D16.")
+    else:
+        print(f"{a.pairs} measured {groups} per cell, {a.bg_output} tokens per background stream.")
     if a.g32:
         print("Accuracy only. B1 is native, C uses PCP, O adds D o_proj padding to C.")
     if a.g33:
@@ -90,7 +95,8 @@ def _preview(a):
         entries = list(group)
         first = entries[0]
         order = " ".join(_label(t) for t in entries)
-        print(f"Cell {cell}  suffix={first['suffix']}  background={first['background']}  {order}", flush=True)
+        name = first.get("phase", f"Cell {cell}")
+        print(f"{name}  suffix={first['suffix']}  background={first['background']}  {order}", flush=True)
 
 
 def _prepare(a, mode, root):
@@ -101,7 +107,9 @@ def _prepare(a, mode, root):
 
 
 def _verifier(a):
-    if a.g33:
+    if a.g34:
+        import g34_verify as verifier
+    elif a.g33:
         import g33_verify as verifier
     elif a.g32:
         import g32_verify as verifier
@@ -121,8 +129,10 @@ async def _workload(a, mode, root):
             index = trial["index"]
             folder = trial_dir(root, trial)
             _save(root / "current.json", trial)
-            unit = "group" if a.g33 else "triple" if a.g32 else "pair"
+            unit = "group" if a.g33 or a.g34 else "triple" if a.g32 else "pair"
             phase = f"{unit} {trial['pair']}" if trial["pair"] else "warmup"
+            if a.g34:
+                phase = f"{trial['phase']} {phase}"
             label = f"layout={trial['layout']}" if a.g31 else _label(trial)
             print(
                 f"{a.experiment} trial {index + 1}/{len(sequence)}  cell={trial['cell']}  "
@@ -136,14 +146,14 @@ async def _workload(a, mode, root):
             )
             await launch_g22._collect(root, folder, rows)
             audit.add(trial)
-            if (a.g32 or a.g33) and (index + 1) % audit.arms_per_group == 0 and index + 1 < len(sequence):
+            if (a.g32 or a.g33 or a.g34) and (index + 1) % audit.arms_per_group == 0 and index + 1 < len(sequence):
                 _save(a.out / "partial.json", audit.report())
         # The regular sweeps checkpoint at cell boundaries.
         _save(a.out / "partial.json", audit.report())
 
 
-def main(argv=None, *, g31=False, g32=False, g33=False, description=__doc__):
-    experiment = "G3.3" if g33 else "G3.2" if g32 else "G3.1" if g31 else "G3"
+def main(argv=None, *, g31=False, g32=False, g33=False, experiment="G3", description=__doc__):
+    experiment = "G3.3" if g33 else "G3.2" if g32 else "G3.1" if g31 else experiment
     a = launch_g1.parse(argv, description=description, extend=partial(_args, experiment=experiment))
     version = a.experiment.replace(".", "")
     if not a.dry_run:

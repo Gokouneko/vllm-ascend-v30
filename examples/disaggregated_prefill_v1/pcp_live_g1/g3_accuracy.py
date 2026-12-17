@@ -41,7 +41,7 @@ def focus_info(record, classes):
     )
 
 
-def compare_stream(left, right, stages, stream=FOCUS):
+def compare_stream(left, right, stages, stream=FOCUS, *, check_repeat=True):
     """Never identify a stream by its index in the scheduler's request list."""
     a, b = (r["turns"]["bg"][stream] for r in (left, right))
     first = next((i for i, (x, y) in enumerate(zip(a["output_ids"], b["output_ids"])) if x != y), None)
@@ -75,7 +75,7 @@ def compare_stream(left, right, stages, stream=FOCUS):
     excluded = None
     if result["first_history"] is not None:
         excluded = "different_kv"
-    elif any(t["layer0"]["live_repeat"]["changed_rows"] for t in (lhs, rhs)):
+    elif check_repeat and any(t["layer0"]["live_repeat"]["changed_rows"] for t in (lhs, rhs)):
         excluded = "unstable_repeat"
     return dict(**result, excluded=excluded)
 

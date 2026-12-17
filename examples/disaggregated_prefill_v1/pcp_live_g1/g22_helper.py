@@ -63,7 +63,7 @@ def run_helper(worker, request, port, worker_state):
             entry = _wait(root, folder / "entry.json", deadline)
             layout = layout_for(G1, trial)
             require(entry.get("layout") == trial.get("layout"), "D and H selected different partitions")
-            for key in ("g32_label", "g33_label"):
+            for key in ("g32_label", "g33_label", "g34_label", "phase"):
                 require(entry.get(key) == trial.get(key), f"D and H selected different {key} values")
             if plan.get("g3"):
                 require(

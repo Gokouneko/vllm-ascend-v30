@@ -75,6 +75,7 @@ def admit(output, armed, layout=None):
 class MixedAppend(Append):
     def prepare(self, peers, pages, channel):
         self.n = len(peers)
+        self.tail = None
         self.prefix = pages
         self.channel = channel
         self.started = counters(channel)
@@ -283,7 +284,12 @@ class G2Worker(NPUWorker):
             offset = layout.half // 2 if extra["layout"] == "Z" else layout.half
             step.record["suffix_ids_sha256"] = digest(step.tokens[offset : offset + layout.half])
         probe = None
-        if "g33_label" in extra:
+        if "g34_label" in extra:
+            from g34_probe import MixedProbe
+
+            probe = MixedProbe(step, self.model_runner)
+            step.tail = probe.tail
+        elif "g33_label" in extra:
             from g33_probe import MLPProbe
 
             probe = MLPProbe(extra["g33_label"], step.split, step.n, layout)
@@ -337,6 +343,8 @@ class G2Worker(NPUWorker):
             step = getattr(self, "_g2_step", None)
             if step is not None:
                 require(step.sampled, "Another step arrived before synchronous mixed sampling")
+                if step.tail is not None and step.tail.request in sizes:
+                    return step.tail.follow(call, sizes)
                 if len(sizes) == 1 and G1.block in sizes.values() and len(scheduler_output.scheduled_new_reqs) == 1:
                     req = scheduler_output.scheduled_new_reqs[0]
                     self._reuse(step, req, sizes[req.req_id])

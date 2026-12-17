@@ -21,9 +21,10 @@ import launch_g3
 import launch_g33
 import torch
 from g1_verify import LAYERS, digest
+from g3_plan import suite_trials
 from g22_plan import cache_salt, trial_dir
 from g32_plan import FOCUS
-from g33_plan import STAGES, rows, trials
+from g33_plan import STAGES, rows
 from g33_probe import MLPProbe
 from g33_verify import MLP, verify
 from test_g2_layout import CFG
@@ -111,7 +112,7 @@ def _receipts(folder, trial):
     save(folder / "worker.json", worker)
 
 
-class TestG33(unittest.TestCase):
+class FourArmFixture(unittest.TestCase):
     def _resident(self, args, mode, *, worker_cls, prepare, workload, shadow):
         import run
 
@@ -121,7 +122,7 @@ class TestG33(unittest.TestCase):
         run.save(args.out / "config.json", vars(args))
         prepare(args, mode, self.root)
         self.plan = read(self.root / "g22.json")
-        self.sequence = trials(self.plan)
+        self.sequence = suite_trials(self.plan)
         asyncio.run(workload(args, mode, self.root))
         _close_link(self.root, self.sequence, self.last)
 
@@ -138,56 +139,64 @@ class TestG33(unittest.TestCase):
             t,
             capture=partial(capture_arm, suffix=kw["suffix"]),
         )
-        _receipts(folder, t)
+        self.receipts(folder, t)
         return self.last
 
     @patch("test_g3_sizes._http_client", _streaming_client)
+    def run_review(self, launch, receipts):
+        self.receipts = receipts
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        model = Path(tmp.name).resolve()
+        (model / "config.json").write_text("{}")
+        out = model / "run"
+        with (
+            patch.object(launch_g1.shutil, "which", return_value="vllm"),
+            patch.object(launch_g1, "preflight"),
+            patch.object(launch_g1, "run_mode", side_effect=self._resident),
+            patch.object(launch_g3, "g2_client", NS(benchmark=self._benchmark)),
+            patch.object(launch_g3.launch_g22, "_collect"),
+            redirect_stdout(io.StringIO()),
+            self.assertRaises(SystemExit) as status,
+        ):
+            launch(["--exp-dir", str(SHADOW), "--model", str(model), "--helper-device", "10", "--out", str(out)])
+        self.assertEqual(status.exception.code, 1)
+        report = read(out / "report.json")
+        self.assertEqual(report["status"], self.expected_status, report.get("error") or report.get("errors"))
+        self.assertEqual(report["cells"], read(out / "partial.json")["cells"])
+        self.assertFalse((out / "SUCCESS").exists())
+        return out, report
+
+
+class TestG33(FourArmFixture):
+    expected_status = "G33_REVIEW"
+
     def test_launcher_replay_correct_denominators_and_bad_split(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            model = Path(tmp).resolve()
-            (model / "config.json").write_text("{}")
-            out = model / "run"
-            with (
-                patch.object(launch_g1.shutil, "which", return_value="vllm"),
-                patch.object(launch_g1, "preflight"),
-                patch.object(launch_g1, "run_mode", side_effect=self._resident),
-                patch.object(launch_g3, "g2_client", NS(benchmark=self._benchmark)),
-                patch.object(launch_g3.launch_g22, "_collect"),
-                redirect_stdout(io.StringIO()),
-                self.assertRaises(SystemExit) as status,
-            ):
-                launch_g33.main(
-                    ["--exp-dir", str(SHADOW), "--model", str(model), "--helper-device", "10", "--out", str(out)]
-                )
-            self.assertEqual(status.exception.code, 1)
-            report = read(out / "report.json")
-            self.assertEqual(report["status"], "G33_REVIEW", report.get("error") or report.get("errors"))
-            self.assertEqual(report["cells"], read(out / "partial.json")["cells"])
-            self.assertFalse((out / "SUCCESS").exists())
-            self.assertEqual(report["link"]["calls"], 29 + 27 * 58)
-            self.assertEqual(
-                Counter((t["arm"], t["trial"] % 4) for t in report["trials"][4:]),
-                Counter({(k, i): 2 for k in ("B1", "C", "M", "S") for i in range(4)}),
-            )
-            cell = report["cells"][0]
-            summary = cell["focus_summary"]
-            self.assertEqual(summary["layer0_first"], {"down_out": 8})
-            self.assertEqual(summary["layer0_replay_reproduced"], 8)
-            self.assertEqual(summary["head_matches_b1"], 7)
-            self.assertEqual(summary["M"]["matches_b1_all_stages"], 7)
-            self.assertEqual(summary["S"]["matched"], 8)
-            self.assertEqual(summary["S"]["matches_b1_output"], 7)
-            self.assertEqual(summary["S"]["matches_b1_output_hidden_kv"], 6)
-            self.assertEqual(summary["S"]["matches_c_output"], 1)
-            self.assertEqual(cell["aligned_streams"]["matched"], 7)
-            self.assertEqual(cell["aligned_streams"]["excluded"], {"ambiguous_slot": 120, "different_kv": 1})
-            self.assertEqual(cell["aligned_streams"]["S"]["matches_b1_output_hidden_kv"], 5)
-            for marker in ("31001", "output_ids", "b" * 64, "tpot", "ttft"):
-                self.assertNotIn(marker, json.dumps(report))
-            self.assertEqual(g32_verify.verify(out)["status"], "G32_FAIL")
-            trial = next(t for t in self.sequence if t["g33_label"] == "S")
-            path = trial_dir(self.root, trial) / "worker.json"
-            worker = read(path)
-            worker["g33"]["mlp_rows"][7] = [1024, 1040]
-            save(path, worker)
-            self.assertEqual(verify(out)["status"], "G33_FAIL")
+        out, report = self.run_review(launch_g33.main, _receipts)
+        self.assertEqual(report["link"]["calls"], 29 + 27 * 58)
+        self.assertEqual(
+            Counter((t["arm"], t["trial"] % 4) for t in report["trials"][4:]),
+            Counter({(k, i): 2 for k in ("B1", "C", "M", "S") for i in range(4)}),
+        )
+        cell = report["cells"][0]
+        summary = cell["focus_summary"]
+        self.assertEqual(summary["layer0_first"], {"down_out": 8})
+        self.assertEqual(summary["layer0_replay_reproduced"], 8)
+        self.assertEqual(summary["head_matches_b1"], 7)
+        self.assertEqual(summary["M"]["matches_b1_all_stages"], 7)
+        self.assertEqual(summary["S"]["matched"], 8)
+        self.assertEqual(summary["S"]["matches_b1_output"], 7)
+        self.assertEqual(summary["S"]["matches_b1_output_hidden_kv"], 6)
+        self.assertEqual(summary["S"]["matches_c_output"], 1)
+        self.assertEqual(cell["aligned_streams"]["matched"], 7)
+        self.assertEqual(cell["aligned_streams"]["excluded"], {"ambiguous_slot": 120, "different_kv": 1})
+        self.assertEqual(cell["aligned_streams"]["S"]["matches_b1_output_hidden_kv"], 5)
+        for marker in ("31001", "output_ids", "b" * 64, "tpot", "ttft"):
+            self.assertNotIn(marker, json.dumps(report))
+        self.assertEqual(g32_verify.verify(out)["status"], "G32_FAIL")
+        trial = next(t for t in self.sequence if t["g33_label"] == "S")
+        path = trial_dir(self.root, trial) / "worker.json"
+        worker = read(path)
+        worker["g33"]["mlp_rows"][7] = [1024, 1040]
+        save(path, worker)
+        self.assertEqual(verify(out)["status"], "G33_FAIL")
