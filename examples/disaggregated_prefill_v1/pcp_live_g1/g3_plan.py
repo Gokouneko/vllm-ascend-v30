@@ -47,6 +47,10 @@ def trials(plan):
 
 
 def suite_trials(plan):
+    if plan.get("g4"):
+        import g4_plan
+
+        return g4_plan.trials(plan)
     if plan.get("g34"):
         import g34_plan
 
@@ -75,12 +79,16 @@ def layout_for(cfg, trial):
 
 
 def suite_wire(cfg, sequence):
-    """Agree on the exact shapes of all broadcasts before D and H open their one link."""
+    """Reserve fixed exchanges. G4 can append one accepted AUTO exchange at a time afterwards."""
     from g2_transport import wire
 
     prefix = cfg.layers + 1
     messages = wire(cfg)[:prefix]
+    dynamic = False
     for trial in sequence:
+        if trial["mode"] == "AUTO":
+            dynamic = True
         if trial["mode"] == "C":
+            require(not dynamic, "Cannot reserve a fixed PCP exchange after AUTO")
             messages.extend(wire(layout_for(cfg, trial))[prefix:])
     return messages

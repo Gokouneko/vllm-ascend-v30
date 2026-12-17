@@ -11,7 +11,7 @@ import uuid
 from launch_g1 import OUTPUT
 
 READY = 32
-SUFFIXES = (1024, 2048, 4096, 6144)
+SUFFIXES = (1024, 2048, 3072, 4096, 6144)
 
 
 def validate_suffix(suffix):

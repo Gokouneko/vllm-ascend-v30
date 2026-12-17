@@ -153,10 +153,11 @@ def _counts(worker, rows):
 def _arm(folder, cfg, rows, turns, *, resident=None, suffix=4096, layout=None):
     mixed = mixed_traffic(suffix)
     half = suffix // 2
-    mode = folder.name
-    split = mode == "C"
     warm = _read(folder / "warm.json")
     worker = _read(folder / "worker.json")
+    mode = worker["mode"] if folder.name == "AUTO" else folder.name
+    require(mode in ("B1", "C") and (folder.name != "AUTO" or resident is not None), "Invalid worker mode")
+    split = mode == "C"
     shadow = _read(folder / "shadow.json")
     _check_shadow(shadow, turns, suffix=suffix)
     _device(warm, worker, cfg["model"], cfg["d_device"])
@@ -170,7 +171,8 @@ def _arm(folder, cfg, rows, turns, *, resident=None, suffix=4096, layout=None):
     require(worker.get("layout") == layout, "Wrong worker partition")
     offset = 8192 + (half // 2 if layout == "Z" else half)
     require(
-        warm["mode"] == worker["mode"] == mode
+        warm["mode"] == folder.name
+        and worker["mode"] == mode
         and _identity(warm["request"], turns["prime"])
         and _identity(worker["request"], append)
         and _identity(worker["reuse_request"], turns["reuse"])

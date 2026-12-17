@@ -99,8 +99,9 @@ class MixedProbe(DecodeTrace):
     arms = ARMS
     stages = STAGES
 
-    def __init__(self, step, runner):
-        super().__init__(step.record["g34_label"], step.split, step.n, step.layout)
+    def __init__(self, step, runner, *, version="g34"):
+        self.version = version
+        super().__init__(step.record[f"{version}_label"], step.split, step.n, step.layout)
         self.tracing = step.record["phase"] == "trace"
         self.parts = tuple(heights(self.label, self.n, self.cfg.half))
         self.runner = runner

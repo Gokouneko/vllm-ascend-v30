@@ -22,7 +22,7 @@ from test_g2_verify import engine_id, save
 from test_launch_g1 import SHADOW
 
 # Expected KV payload per direction in MiB. D also sends one int64 ID per H row.
-KV_MIB = {1024: 56, 2048: 112, 4096: 224, 6144: 336}
+KV_MIB = {1024: 56, 2048: 112, 3072: 168, 4096: 224, 6144: 336}
 
 
 def _http_client(suffix):
@@ -60,11 +60,11 @@ def _http_client(suffix):
     return client
 
 
-def capture_arm(folder, config, suffix):
+def capture_arm(folder, config, suffix, *, physical=None):
     """Generate a real SSE recording with independent synthetic PR shadow, D and H evidence."""
     folder.mkdir(exist_ok=True, parents=True)
     mode = folder.name
-    split = mode == "C"
+    split = (physical or mode) == "C"
     args = NS(**{**config, "port": 19000, "timeout": 2, "served_name": "qwen", "link_port": 29587})
 
     async def capture():
@@ -115,6 +115,7 @@ def capture_arm(folder, config, suffix):
         scheduled=n + suffix,
         counts=[n + (half if split else suffix)] * 28,
     )
+    worker["mode"] = physical or mode
     save(folder / "worker.json", worker)
     shadow = []
     for name, step, hit, size, peers in (("append", 11, 8192, suffix, n), ("reuse", 44, len(ids), 128, 0)):

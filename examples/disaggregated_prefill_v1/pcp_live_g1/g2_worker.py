@@ -104,6 +104,10 @@ class MixedAppend(Append):
                 probe.history(self.layers, batch)
             # H must not enter a receive until D has checked the actual layout and retained pages.
             save(self.folder / "entry.json", self.record)
+            if self.split and "decision" in self.record:
+                from g4_runtime import confirm
+
+                confirm(self.folder, self.record, self.channel, cfg)
             self.model_start = time.monotonic_ns()
             if self.split:
                 mixed = execution.MixedForward(batch, self.channel, cfg, paired=self.record.get("layout") == "Z")
@@ -273,6 +277,13 @@ class G2Worker(NPUWorker):
         require(all(armed.get(k) == v for k, v in plan.items()), "Armed config changed")
         req, peers = admit(output, armed, layout)
         require(self._g2_state == owner_state(self, plan["model"]), "Owner state changed since prime")
+        if extra.pop("g4", False):
+            if armed["mode"] == "AUTO":
+                from g4_runtime import select
+
+                extra["decision"] = select(self, output, req, peers, layout)
+                armed = dict(armed, mode=extra["decision"]["mode"])
+            extra["g4_label"] = "S" if armed["mode"] == "C" else "B1"
         step = MixedAppend(folder, self.model_runner.get_model(), armed, req, self._g2_state, layout=layout)
         channel = self._g2_channel if step.split else None
         if trace and step.split:
@@ -284,10 +295,10 @@ class G2Worker(NPUWorker):
             offset = layout.half // 2 if extra["layout"] == "Z" else layout.half
             step.record["suffix_ids_sha256"] = digest(step.tokens[offset : offset + layout.half])
         probe = None
-        if "g34_label" in extra:
+        if "g34_label" in extra or "g4_label" in extra:
             from g34_probe import MixedProbe
 
-            probe = MixedProbe(step, self.model_runner)
+            probe = MixedProbe(step, self.model_runner, version="g4" if "g4_label" in extra else "g34")
             step.tail = probe.tail
         elif "g33_label" in extra:
             from g33_probe import MLPProbe

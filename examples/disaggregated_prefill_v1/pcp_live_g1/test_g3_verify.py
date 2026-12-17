@@ -54,7 +54,7 @@ def _streaming_client(suffix):
 
 
 def _close_link(root, sequence, last):
-    split = [trial_dir(root, t) for t in sequence if t["mode"] == "C"]
+    split = [trial_dir(root, t) for t in sequence if read(trial_dir(root, t) / "worker.json")["mode"] == "C"]
     request = read(split[0] / "warm.json")["request"]
     reuse = read(trial_dir(root, sequence[-1]) / "worker.json")["reuse_request"]
     save(root / "release.json", dict(request=request, reuse_request=reuse))

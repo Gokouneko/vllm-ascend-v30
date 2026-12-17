@@ -70,23 +70,25 @@ def _check_tail(tail, row, mixed):
     )
 
 
-def _observe(turns, worker, summary):
-    label, phase = summary["g34_label"], summary["phase"]
-    data = worker["g34"]
+def _observe(turns, worker, summary, *, version="g34"):
+    label, phase = summary[f"{version}_label"], summary["phase"]
+    data = worker[version]
     expected = heights(label, summary["background"], summary["suffix"] // 2)
     require(
-        worker["g34_label"] == label
+        worker[f"{version}_label"] == label
         and worker["phase"] == phase
         and data["mlp_rows"] == [expected] * LAYERS
         and all(type(v) is int for shape in data["mlp_rows"] for v in shape),
-        "Wrong G3.4 phase, arm or MLP partition",
+        "Wrong phase, arm or MLP partition",
     )
     mixed = _map_rows(turns, worker, data["order"])
     keys = {"mlp_rows", "order"}
     if phase == "trace":
-        keys.update(("layers", "hidden", "tail"))
+        keys.update(("layers", "hidden"))
         check_vectors(data, summary["background"], (*STAGES, "history", "written"), [])
-        _check_tail(data["tail"], turns["bg"][FOCUS], mixed[FOCUS])
+        if summary["background"] > FOCUS:
+            keys.add("tail")
+            _check_tail(data["tail"], turns["bg"][FOCUS], mixed[FOCUS])
     require(set(data) == keys, "Missing trace evidence or instrumented timing run")
     return dict(info=dict(trial=summary["index"]), turns=turns, trace=data, mixed=mixed, summary=summary)
 

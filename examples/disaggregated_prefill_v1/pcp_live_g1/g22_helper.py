@@ -56,8 +56,9 @@ def run_helper(worker, request, port, worker_state):
                 warm_ms=(time.monotonic_ns() - start) / 1e6,
             ),
         )
+        table = None
         for trial in sequence:
-            if trial["mode"] != "C":
+            if trial["mode"] == "B1":
                 continue
             folder = trial_dir(root, trial)
             entry = _wait(root, folder / "entry.json", deadline)
@@ -73,8 +74,7 @@ def run_helper(worker, request, port, worker_state):
                     "D and H selected different G3 shapes",
                 )
             require(
-                entry["mode"] == "C"
-                and entry["trial_index"] == trial["index"]
+                entry["trial_index"] == trial["index"]
                 and entry["prefix_sha256"] == signature
                 and entry["request"]
                 and entry["request"] not in seen
@@ -83,6 +83,16 @@ def run_helper(worker, request, port, worker_state):
                 "Wrong G2.2 trial, repeated request or different prefix",
             )
             seen.add(entry["request"])
+            if trial["mode"] == "AUTO":
+                from g4_runtime import check_entry, extend, read_profile, ticket
+
+                if table is None:
+                    table = read_profile(root, plan, signature)
+                if not check_entry(entry, trial, table, layout):
+                    continue
+                extend(transfer, layout)
+                save(folder / "accepted.json", ticket(entry))
+            require(entry["mode"] == "C", "Expected PCP before entering HCCL")
             initial = counters(transfer)
             hot = HotTransfer(transfer)
             ids = hot(0, (layout.half,))

@@ -51,6 +51,11 @@ async def _collect(root, folder, rows, *, timeout=10):
         if (root / "skipped.json").is_file():
             raise RuntimeError("Decoder aborted the active trial")
         if not missing:
+            if folder.name == "AUTO" and len(expected) == 1:
+                worker = json.loads((folder / "worker.json").read_text())
+                if worker["mode"] == "C":
+                    expected.append("helper.json")
+                    continue
             shadow = read_shadow(root / "decoder.log", rows)
             if len(shadow) == 2:
                 _save(folder / "shadow.json", shadow)

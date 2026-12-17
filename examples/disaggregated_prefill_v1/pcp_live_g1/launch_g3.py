@@ -24,8 +24,29 @@ from launch_g21 import _save
 
 def _args(parser, *, experiment):
     g31 = experiment == "G3.1"
+    if experiment == "G4":
+        import g4_plan
+
+        parser.set_defaults(
+            experiment=experiment,
+            g31=False,
+            g32=False,
+            g33=False,
+            g34=False,
+            g4=True,
+            lengths=list(g4_plan.LENGTHS),
+            backgrounds=list(g4_plan.BACKGROUNDS),
+            pairs=g4_plan.PAIRS,
+            bg_output=128,
+        )
+        return
     parser.set_defaults(
-        experiment=experiment, g31=g31, g32=experiment == "G3.2", g33=experiment == "G3.3", g34=experiment == "G3.4"
+        experiment=experiment,
+        g31=g31,
+        g32=experiment == "G3.2",
+        g33=experiment == "G3.3",
+        g34=experiment == "G3.4",
+        g4=False,
     )
     if experiment in ("G3.2", "G3.3", "G3.4"):
         parser.set_defaults(lengths=[4096], backgrounds=[16], pairs=6 if experiment == "G3.2" else 8, bg_output=128)
@@ -80,6 +101,12 @@ def _preview(a):
     print(f"{a.experiment} engine: {g2_bootstrap.runtime_path()}")
     cells = "1 cell" if count == 1 else f"{count} cells"
     print(f"{cells}, {len(sequence)} trials on one resident P/D/H deployment.")
+    if a.g4:
+        from g4_plan import SHAPES
+
+        print("2 trace and 4 calibration pairs per cell, then 4 fresh B1/AUTO pairs. No preset AUTO routes.")
+        print("Suffix x decodes:", " ".join(f"{s}x{n}" for s, n in SHAPES))
+        return
     groups = "four-arm groups" if a.g33 else "triples" if a.g32 else "pairs"
     if a.g34:
         print("4 diagnostic groups then 8 timing groups, each phase with its own warmup. B1, M, S, D16.")
@@ -107,7 +134,9 @@ def _prepare(a, mode, root):
 
 
 def _verifier(a):
-    if a.g34:
+    if a.g4:
+        import g4_verify as verifier
+    elif a.g34:
         import g34_verify as verifier
     elif a.g33:
         import g33_verify as verifier
@@ -131,7 +160,7 @@ async def _workload(a, mode, root):
             _save(root / "current.json", trial)
             unit = "group" if a.g33 or a.g34 else "triple" if a.g32 else "pair"
             phase = f"{unit} {trial['pair']}" if trial["pair"] else "warmup"
-            if a.g34:
+            if a.g34 or a.g4:
                 phase = f"{trial['phase']} {phase}"
             label = f"layout={trial['layout']}" if a.g31 else _label(trial)
             print(
@@ -146,6 +175,12 @@ async def _workload(a, mode, root):
             )
             await launch_g22._collect(root, folder, rows)
             audit.add(trial)
+            if a.g4 and trial["phase"] == "calibration" and audit.profile is not None:
+                _save(root / "profile.json", audit.profile)
+                print("G4 calibration frozen. Validation will use only the earlier pairs.", flush=True)
+            if trial["mode"] == "AUTO":
+                worker = audit.arms[-1]["worker"]
+                print(f"AUTO selected {worker['g4_label']}  reason={worker['decision']['reason']}", flush=True)
             if (a.g32 or a.g33 or a.g34) and (index + 1) % audit.arms_per_group == 0 and index + 1 < len(sequence):
                 _save(a.out / "partial.json", audit.report())
         # The regular sweeps checkpoint at cell boundaries.

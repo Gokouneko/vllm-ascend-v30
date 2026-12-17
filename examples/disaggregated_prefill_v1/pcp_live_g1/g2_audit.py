@@ -54,7 +54,7 @@ def validate_rows(rows, config, mode, *, suffix=4096):
     validate_suffix(suffix)
     append_length = 8192 + suffix
     seed, count, n = config["seed"], config["background"], config["bg_output"]
-    require(mode in ("B1", "C") and 1 <= count <= 16 and READY < n <= 24576 - 256, "Invalid G2 configuration")
+    require(mode in ("B1", "C", "AUTO") and 1 <= count <= 16 and READY < n <= 24576 - 256, "Invalid G2 configuration")
     require(len(rows) == count + len(TURNS), "Unexpected G2 request count")
     for key in ("request_id", "response_id"):
         ids = [r[key] for r in rows]

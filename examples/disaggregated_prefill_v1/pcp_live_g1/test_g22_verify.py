@@ -33,7 +33,8 @@ def make_trial(root, config, plan, trial, *, capture=capture_arm):
         save(root / "warm_helper.json", dict(**record, rehearsal_counts=[half] * 28, rehearsal_ms=1))
     else:
         warm.update(calls=0, exchange_ms=0, tx_bytes=0, rx_bytes=0)
-    if trial["mode"] == "C":
+    split = read(folder / "worker.json")["mode"] == "C"
+    if split:
         # The per-trial H evidence references the one shared prefix receipt.
         (folder / "warm_helper.json").rename(folder / "fixture.json")
     warm.update(trial_index=index, source_request=read(root / "warm_helper.json")["request"])
@@ -42,7 +43,7 @@ def make_trial(root, config, plan, trial, *, capture=capture_arm):
     for row in shadow:
         row["step"] += 100 * index
     save(folder / "shadow.json", shadow)
-    for key in ("worker", "helper") if trial["mode"] == "C" else ("worker",):
+    for key in ("worker", "helper") if split else ("worker",):
         path = folder / f"{key}.json"
         info = read(path)
         info.update(trial_index=index, prefix_sha256=warm["prefix_sha256"])
@@ -50,7 +51,7 @@ def make_trial(root, config, plan, trial, *, capture=capture_arm):
             info.update(teardown_phase="resident", mixed_start_ns=turns["append"]["send_ns"], mixed_ms=0.000001)
             if "cell" in trial:
                 info.update(cell=trial["cell"], suffix=trial["suffix"])
-        if trial["mode"] == "C":
+        if split:
             info["broadcasts"] = dict(wall_ms=[0.1] * 58, exchange_ms=[info["exchange_ms"] / 58] * 58)
         save(path, info)
     return turns

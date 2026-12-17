@@ -13,6 +13,7 @@ from types import SimpleNamespace as NS
 from unittest.mock import patch
 
 import g3_plan
+import g4_plan
 import g22_helper
 import g31_plan
 import g32_plan
@@ -108,6 +109,8 @@ class TestG22Worker(WorkerFixture):
         warm = self.mod.read(folder, "warm")
         self.assertEqual(warm["calls"], CFG.layers + 1 if not index else 0)
         self.mod.save(folder / "armed.json", {**self.armed, "mode": mode})
+        if mode == "AUTO":
+            mode = self.auto_routes[index]
         output = deepcopy(self.output)
         rid = f"append-{index}"
         output.scheduled_new_reqs[0].req_id = rid
@@ -120,6 +123,7 @@ class TestG22Worker(WorkerFixture):
         reuse = NS(req_id=f"reuse-{index}", prompt_token_ids=self.prompt + [1, 2], num_computed_tokens=len(self.prompt))
         self.worker.execute_model(NS(num_scheduled_tokens={reuse.req_id: CFG.block}, scheduled_new_reqs=[reuse]))
         record = self.mod.read(folder, "worker")
+        self.assertEqual(record["mode"], mode)
         self.assertEqual(record["trial_index"], index)
         self.assertEqual(record["calls"], 0 if mode == "B1" else 2 * CFG.layers + 2)
         self.assertEqual(record["kv_checked"], mode == "C")
@@ -159,7 +163,12 @@ class TestG22Worker(WorkerFixture):
                     (self.folder / "skipped.json").touch()
         self.assertTrue(self.worker._g2_done)
         self.assertEqual(result["release_request"], f"reuse-{len(self.sequence) - 1}")
-        self.assertEqual(result["calls"], len(g3_plan.suite_wire(CFG, self.sequence)))
+        expected = len(g3_plan.suite_wire(CFG, self.sequence))
+        if hasattr(self, "auto_routes"):
+            expected += list(self.auto_routes.values()).count("C") * (2 * CFG.layers + 2)
+            self.assertEqual(self.d.wire, self.h.wire)
+            self.assertEqual(len(self.d.wire), expected)
+        self.assertEqual(result["calls"], expected)
         self.assertEqual(result["rx_bytes"], self.d.tx_bytes)
         self.assertEqual(result["tx_bytes"], self.d.rx_bytes)
         self.dlink.assert_called_once()
@@ -216,11 +225,7 @@ class TestG22Worker(WorkerFixture):
             else:
                 self.assertEqual(trace["layers"][0]["gate_up_out"], trace["layers"][0]["mlp_in"])
 
-    def _accuracy_run(self, plan, module, version, make_mlp):
-        # Scale one complete group down to two decodes and eight append tokens.
-        calibrations = [t for t in module.trials(plan) if not t["pair"]]
-        self.sequence = [dict(t, suffix=8, background=2, index=i) for i, t in enumerate(calibrations)]
-        self.mod.save(self.folder / "g22.json", plan)
+    def _instrument(self, make_mlp):
         for block in self.model.model.layers:
             attn = block.self_attn
             attn.o_proj = torch.nn.Identity()
@@ -233,9 +238,63 @@ class TestG22Worker(WorkerFixture):
                 block.mlp(attn.o_proj(attn.qkv_proj(self.expected)))
             return self.expected
 
+        self.stack.enter_context(patch.object(self, "_native", native))
+
+    def test_g4_repeated_dynamic_splits_and_native_skips_share_one_prefix(self):
+        from test_g4 import good_row
+
+        plan = dict(**self.plan, g3=True, g4=True, nonce="tiny")
+        self.mod.save(self.folder / "g22.json", plan)
+        self.sequence = [
+            dict(
+                index=i,
+                cell=0,
+                mode="AUTO" if i else "C",
+                background=2,
+                pair=1,
+                suffix=size,
+                phase="validation" if i else "calibration",
+            )
+            for i, size in enumerate((8, 4, 8, 4, 8, 4))
+        ]
+        self.auto_routes = {1: "B1", 2: "C", 3: "B1", 4: "C", 5: "B1"}
+        self.d.wire = g3_plan.suite_wire(CFG, self.sequence)
+        self.h.wire = self.d.wire.copy()
+        self._instrument(IdentityMLP)
+        prime = self._prime
+
+        def setup(index):
+            prime(index)
+            if index == 0:
+                self.mod.save(
+                    self.folder / "profile.json",
+                    dict(
+                        nonce="tiny",
+                        model="tiny",
+                        prefix_sha256=self.worker._signature,
+                        table={"8/8/2": good_row()},
+                    ),
+                )
+
+        with patch.object(g4_plan, "trials", return_value=self.sequence), patch.object(self, "_prime", setup):
+            self._run()
+        for t in self.sequence[1:]:
+            folder = trial_dir(self.folder, t)
+            split = t["suffix"] == 8
+            self.assertEqual((folder / "accepted.json").exists(), split)
+            self.assertEqual((folder / "helper.json").exists(), split)
+            record = self.mod.read(folder, "worker")
+            self.assertEqual(record["g4"]["mlp_rows"], ([[4, 2]] if split else [[6]]) * CFG.layers)
+
+    def _accuracy_run(self, plan, module, version, make_mlp):
+        # Scale one complete group down to two decodes and eight append tokens.
+        calibrations = [t for t in module.trials(plan) if not t["pair"]]
+        self.sequence = [dict(t, suffix=8, background=2, index=i) for i, t in enumerate(calibrations)]
+        self.mod.save(self.folder / "g22.json", plan)
+        self._instrument(make_mlp)
         cache = self.layers[0].kv_cache
         history = fingerprint(cache[:, [1, 4]].flatten(1, 2)[:, :3])
-        with patch.object(module, "trials", return_value=self.sequence), patch.object(self, "_native", native):
+        with patch.object(module, "trials", return_value=self.sequence):
             self._run()
         for t in self.sequence:
             record = self.mod.read(trial_dir(self.folder, t), "worker")
