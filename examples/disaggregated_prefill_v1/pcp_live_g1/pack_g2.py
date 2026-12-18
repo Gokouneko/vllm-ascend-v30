@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Bundle the G2 or G3 launcher and worker from the same committed revision for an offline host."""
+"""Bundle an experiment launcher and worker from the same committed revision for an offline host."""
 
 from __future__ import annotations
 
@@ -29,6 +29,9 @@ def main():
     variants.add_argument("--g4a", action="store_const", const="g4a", dest="version", help="Bundle G4A")
     variants.add_argument("--g4b", action="store_const", const="g4b", dest="version", help="Bundle G4B")
     variants.add_argument("--g4c", action="store_const", const="g4c", dest="version", help="Bundle G4C")
+    variants.add_argument(
+        "--native", action="store_const", const="native", dest="version", help="Bundle native PCP accuracy control"
+    )
     parser.add_argument("--out", type=Path, help="New zip path")
     args = parser.parse_args()
     version = args.version or "g2"

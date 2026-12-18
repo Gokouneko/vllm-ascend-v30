@@ -1,6 +1,8 @@
 # PR #19884 · Decoder 本地续写的真实 PCP 实验
 
-**当前实验为 [G4C 固定补行方案并测量 TPOT](G4C.md)。** 用 `pack_g2.py --g4c` 打包，沿用 G4B 环境，运行 [run_g4c.sh](run_g4c.sh)。只需带回 `summary.json`。
+**[原生 Prefiller PCP 精度对照](Native-PCP.md)** 通过 `pack_g2.py --native` 打包，运行 [run_native.sh](run_native.sh) 比较 PCP=1 和 PCP=2。独立使用两张卡，带回 `summary.json`。
+
+**混步实验为 [G4C 固定补行方案并测量 TPOT](G4C.md)。** 用 `pack_g2.py --g4c` 打包，沿用 G4B 环境，运行 [run_g4c.sh](run_g4c.sh)。只需带回 `summary.json`。
 
 [G4B 减少两端补行并复核精度](G4B.md) 用 `pack_g2.py --g4b` 打包，运行 [run_g4b.sh](run_g4b.sh) 在两端独立筛选行数。
 

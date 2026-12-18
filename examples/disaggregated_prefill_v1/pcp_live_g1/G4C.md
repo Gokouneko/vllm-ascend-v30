@@ -76,4 +76,4 @@ python3 -S g4c_verify.py "$OUT" --compact > g4c-recheck-summary.json
 
 本轮测试的是 Decoder 上的续写与 Decode 混步。仓库中的原生 PCP 会将长 Prefill 按首尾片段分配到各卡，详见源码仓库 `docs/source/developer_guide/Design_Documents/context_parallel.md` 的首尾分片说明。以 4096 个位置、两卡为例，每卡有效位置为 2048。即使没有背景 Decode，矩阵执行形状也可能变化。通信缓冲区补齐并不承诺每层线性算子使用单卡的矩阵高度。
 
-要量化常规 Prefiller 的偏差，需另做原生 PCP=1 与 PCP=2 的对照。固定模型、权重、精度、TP、输入、调度与采样设置，分别重复两次。先检查相同配置的重复波动，再按全局 token 位置对齐跨配置的投影结果、K/V 和首步 logits，检查 top-1 与输出差异。若要判断质量影响，还需要覆盖代表性任务的评测。G4C 的数据不能直接给出常规 Prefiller 的误差。
+要量化常规 Prefiller 的偏差，请运行独立的[原生 PCP=1 与 PCP=2 对照](Native-PCP.md)。固定模型、权重、精度、TP、输入、调度与采样设置，分别重复两次。先检查相同配置的重复波动，再按全局 token 位置对齐跨配置的投影结果、K/V 和首步 logits，检查 top-1 与输出差异。若要判断质量影响，还需要覆盖代表性任务的评测。G4C 的数据不能直接给出常规 Prefiller 的误差。
