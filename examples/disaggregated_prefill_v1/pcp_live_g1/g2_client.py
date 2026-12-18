@@ -19,6 +19,21 @@ def validate_suffix(suffix):
         raise ValueError(f"Expected append suffix in {SUFFIXES}, got {suffix!r}")
 
 
+def input_rngs(seed, stream, experiment=None):
+    """Keep the resident prime identical while varying G4C append/reuse and background inputs."""
+    prime = random.Random(seed)
+    if stream is None and experiment != "G4C":
+        # Earlier experiments draw prime, append and reuse from one continuous generator.
+        target = prime
+        background = random.Random(f"g2-bg-{seed}")
+    else:
+        if type(stream) is not int or stream not in (1, 2) or experiment not in (None, "G4C"):
+            raise ValueError("Expected G4C input stream 1 or 2")
+        target = random.Random(f"g4c-append-{seed}-{stream}")
+        background = random.Random(f"g4c-bg-{seed}-{stream}")
+    return dict(prime=prime, append=target, reuse=target, bg=background)
+
+
 def _check_overlap(bg, append):
     for row in bg:
         before = sum(n for timestamp, n in row["chunks"] if timestamp < append["send_ns"])
@@ -27,7 +42,7 @@ def _check_overlap(bg, append):
 
 
 async def turns(a, mode, folder, client, *, cache_salt=None, suffix=4096):
-    """Keep the target random stream identical to G1, independent of background concurrency."""
+    """Keep the target input independent of background concurrency and request order."""
     from bench import digest, read_stream
 
     validate_suffix(suffix)
@@ -36,8 +51,9 @@ async def turns(a, mode, folder, client, *, cache_salt=None, suffix=4096):
         raise ValueError("G2 requires 1..16 background streams and 33..24320 output tokens per stream")
     if cache_salt is not None and (not isinstance(cache_salt, str) or not cache_salt.strip()):
         raise ValueError("Expected a nonempty cache salt")
-    rng = random.Random(a.seed)
-    bg_rng = random.Random(f"g2-bg-{a.seed}")
+    stream = getattr(a, "g4c_stream", None)
+    rngs = input_rngs(a.seed, stream, getattr(a, "experiment", None))
+    bg_rng = rngs["bg"]
     session = f"g2-{mode}-{uuid.uuid4().hex}"
     rows = []
     owners = {}
@@ -70,6 +86,8 @@ async def turns(a, mode, folder, client, *, cache_salt=None, suffix=4096):
             last_ns=None,
             done_ns=None,
         )
+        if stream is not None:
+            row["g4c_stream"] = stream
         rows.append(row)
         return row
 
@@ -116,6 +134,7 @@ async def turns(a, mode, folder, client, *, cache_salt=None, suffix=4096):
             log.flush()
 
     def target(turn, number, size, history):
+        rng = rngs[turn]
         prompt = history + [rng.randrange(1000, 30000) for _ in range(size - len(history))]
         return make_row(turn, number, prompt)
 
@@ -149,6 +168,8 @@ async def turns(a, mode, folder, client, *, cache_salt=None, suffix=4096):
             )
             if suffix != 4096:
                 record["suffix"] = suffix
+            if stream is not None:
+                record["g4c_stream"] = stream
             temp = folder / "armed.tmp"
             temp.write_text(json.dumps(record))
             temp.replace(folder / "armed.json")

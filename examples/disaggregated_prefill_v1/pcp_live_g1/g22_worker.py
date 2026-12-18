@@ -31,6 +31,8 @@ class G22Worker(G2Worker):
         self._g2_plan["background"] = self._trial["background"] if self._suite.get("g3") else self._suite["background"]
         if self._trial.get("suffix", 4096) != 4096:
             self._g2_plan["suffix"] = self._trial["suffix"]
+        if self._suite.get("g4c"):
+            self._g2_plan["g4c_stream"] = self._trial["g4c_stream"]
 
     def _connect(self, state, request):
         ready = read(self._g2_root, "ready")
@@ -93,11 +95,25 @@ class G22Worker(G2Worker):
             extra.update(cell=self._trial["cell"], suffix=self._trial["suffix"])
         if self._suite.get("g31"):
             extra["layout"] = self._trial["layout"]
-        if any(self._suite.get(v) for v in ("g4", "g4r", "g4a", "g4b")):
+        if any(self._suite.get(v) for v in ("g4", "g4r", "g4a", "g4b", "g4c")):
             extra["g4"] = True
         if extra.get("g4") and self._suite.get("accuracy_only"):
             extra["accuracy_only"] = True
-        if self._suite.get("g4b"):
+        if self._suite.get("g4c"):
+            import g4c_plan
+
+            trial = self._trial
+            require(
+                trial["phase"] in ("trace", "warmup", "timing")
+                and trial["accuracy_only"] is (trial["phase"] == "trace")
+                and trial["append_arm"] == ("L" if trial["mode"] == "C" else "B1")
+                and "search_index" not in trial,
+                "Invalid G4C phase or arm",
+            )
+            extra["accuracy_only"] = trial["accuracy_only"]
+            if trial["mode"] == "C":
+                extra["row_plan"] = g4c_plan.geometry("D", trial["background"], trial["suffix"])
+        elif self._suite.get("g4b"):
             from g4b_plan import geometry
 
             extra["search_index"] = self._trial["search_index"]

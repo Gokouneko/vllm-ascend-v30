@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Drive both fresh streams through real G4C client logging, online checks and offline reconstruction."""
+
+from __future__ import annotations
+
+import json
+import unittest
+from collections import Counter
+from unittest.mock import patch
+
+import launch_g4c
+from g1_verify import LAYERS
+from g4_plan import BACKGROUNDS, LENGTHS, SHAPES
+from g4b_plan import OPS
+from g4c_plan import PAIRS, STREAMS, geometry, layouts, trials
+from g4c_verify import compact, verify
+from g22_plan import trial_dir
+from test_g2_verify import save
+from test_g4 import AutoFixture, _records
+from test_g4a import _receipts as trace_receipts
+from test_g22_verify import read
+
+
+def _receipts(folder, t, turns, decision):
+    (trace_receipts if t["accuracy_only"] else _records)(folder, t, turns, decision)
+    worker = read(folder / "worker.json")
+    worker.update(append_arm=t["append_arm"], accuracy_only=t["accuracy_only"])
+    if t["mode"] == "C":
+        n, suffix = t["background"], t["suffix"]
+        helper = read(folder / "helper.json")
+        for side, record in (("D", worker), ("H", helper)):
+            rows = geometry(side, n, suffix)
+            local = suffix // 2 + (n if side == "D" else 0)
+            probe = record.setdefault("projection_probe", dict(side=side, arm="L"))
+            probe["padded"] = {op: [*rows[op], local, LAYERS] for op in (OPS if side == "H" else ("qkv",))}
+            if side == "D":
+                worker["row_plan"] = rows
+                worker["g4"].update(mlp_rows=[[rows["mlp"][0]]] * LAYERS, o_rows=[rows["o"][0]] * LAYERS)
+        # Introduce a difference only on the second input after the timing phase.
+        if t["phase"] == "trace" and t["pair"] == 4 and t["cell"] == 0:
+            worker["g4"]["append_state"]["h_v"][-1] = "b" * 64
+        save(folder / "helper.json", helper)
+    save(folder / "worker.json", worker)
+
+
+class TestPlan(unittest.TestCase):
+    def test_balanced_no_auto_and_no_mutable_profile(self):
+        plan = dict(
+            g3=True, g4c=True, lengths=list(LENGTHS), backgrounds=list(BACKGROUNDS), pairs=PAIRS, frozen_rows=layouts()
+        )
+        seq = trials(plan)
+        self.assertEqual(len(seq), 156)
+        self.assertEqual(seq[0]["mode"], "C")
+        counts = Counter()
+        for a, b in zip(seq[::2], seq[1::2]):
+            self.assertEqual({a["mode"], b["mode"]}, {"B1", "C"})
+            for k in ("cell", "phase", "pair", "g4c_stream"):
+                self.assertEqual(a[k], b[k])
+            counts[a["cell"], a["g4c_stream"], a["phase"], a["mode"]] += 1
+        for i, _ in enumerate(SHAPES):
+            for stream in STREAMS:
+                for mode in ("B1", "C"):
+                    self.assertEqual(counts[i, stream, "timing", mode], 2)
+                    self.assertEqual(counts[i, stream, "trace", mode], 1)
+        plan["frozen_rows"]["2048/8"]["D"]["qkv"][0] += 1
+        with self.assertRaises(ValueError):
+            trials(plan)
+
+
+class TestG4C(AutoFixture):
+    expected_status = "G4C_REVIEW"
+
+    def test_review_reconstruction_and_contamination_checks(self):
+        with patch("test_g4._records", _receipts):
+            out, report = self.run_review(launch_g4c.main, None)
+        self.assertEqual(report["pairs"], dict(trace=24, warmup=6, timing=48))
+        self.assertEqual((report["link"]["calls"], report["link"]["splits"]), (4553, 78))
+        self.assertEqual(report["totals"]["append_matched"], 23)
+        self.assertEqual(report["totals"]["timed_valid"], 48)
+        self.assertEqual(report["totals"]["decode_matched"], 288)
+        self.assertEqual(report["totals"]["timing_outcomes"], {"lower_in_both_orders": 4, "tpot_regression": 2})
+        self.assertNotIn([4096, 16], report["totals"]["fully_checked_wins"])
+        self.assertEqual(len(report["totals"]["fully_checked_wins"]), 3)
+        digest = read(out / "summary.json")
+        self.assertEqual(digest, compact(report))
+        self.assertLess((out / "summary.json").stat().st_size, 46000)
+        first = digest["cells"][0]["inputs"]
+        self.assertTrue(first["1"]["append"]["complete_match"])
+        self.assertEqual(first["2"]["append"]["paired"]["differences"][0]["first_kv_layer"], {"h_v": 27})
+        self.assertEqual(report, json.loads(json.dumps(verify(out))))
+        t = next(t for t in self.sequence if t["mode"] == "C" and t["phase"] == "timing")
+        for rank, field in (("worker", "hidden"), ("helper", "stages"), ("helper", "offset")):
+            path = trial_dir(self.root, t) / f"{rank}.json"
+            original, modified = read(path), read(path)
+            if field == "hidden":
+                modified["g4"]["hidden"] = []
+            elif field == "stages":
+                modified["projection_probe"]["stages"] = {}
+            else:
+                modified["projection_probe"]["padded"]["mlp"][1] += 1
+            save(path, modified)
+            self.assertEqual(verify(out)["status"], "G4C_FAIL")
+            save(path, original)

@@ -274,6 +274,9 @@ class G2Worker(NPUWorker):
     def _forward_mixed(self, call, output, folder, plan, *, trace, extra, layout=None):
         layout = G1 if layout is None else layout
         armed = read(folder, "armed")
+        frozen = "g4c_stream" in plan
+        if frozen:
+            require(type(armed.get("g4c_stream")) is int, "Invalid armed G4C input stream")
         require(all(armed.get(k) == v for k, v in plan.items()), "Armed config changed")
         req, peers = admit(output, armed, layout)
         require(self._g2_state == owner_state(self, plan["model"]), "Owner state changed since prime")
@@ -317,10 +320,15 @@ class G2Worker(NPUWorker):
         if "row_plan" in extra:
             from g4b_probe import RowProbe
 
-            require(step.split and extra.get("accuracy_only") and extra["phase"] == "trace", "Expected G4B split")
-            append_probe = RowProbe(step.model, layout, step.n, "D", extra, extra["row_plan"], decode=probe)
+            require(
+                step.split and (frozen or (extra.get("accuracy_only") and extra["phase"] == "trace")),
+                "Expected split with projection heights",
+            )
+            append_probe = RowProbe(
+                step.model, layout, step.n, "D", extra, extra["row_plan"], decode=probe, frozen=frozen
+            )
         with step.model_step(probe), step.sampler(), ExitStack() as stack:
-            if append_probe is None and "append_arm" in extra:
+            if append_probe is None and "append_arm" in extra and (not frozen or extra["accuracy_only"]):
                 from g4a_probe import AppendProbe
 
                 require(extra.get("accuracy_only") and extra["phase"] == "trace", "Unexpected G4A timing trial")

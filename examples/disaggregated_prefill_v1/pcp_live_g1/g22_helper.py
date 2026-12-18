@@ -68,7 +68,19 @@ def run_helper(worker, request, port, worker_state):
             for key in ("g32_label", "g33_label", "g34_label", "phase", "g4_candidate", "append_arm", "search_index"):
                 require(entry.get(key) == trial.get(key), f"D and H selected different {key} values")
             probe = None
-            if "append_arm" in trial:
+            if plan.get("g4c"):
+                import g4c_plan
+                from g4b_probe import RowProbe
+
+                n, suffix = trial["background"], trial["suffix"]
+                require(
+                    entry.get("accuracy_only") is trial["accuracy_only"]
+                    and entry.get("row_plan") == g4c_plan.geometry("D", n, suffix),
+                    "D and H disagree on G4C accuracy capture or D projection heights",
+                )
+                rows = g4c_plan.geometry("H", n, suffix)
+                probe = RowProbe(model, layout, n, "H", entry, rows, frozen=True)
+            elif "append_arm" in trial:
                 from g4a_probe import AppendProbe
 
                 require(entry.get("accuracy_only") and entry["phase"] == "trace", "Unexpected G4A timing trial")

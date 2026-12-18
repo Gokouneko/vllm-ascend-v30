@@ -3,11 +3,10 @@
 
 from __future__ import annotations
 
-import random
 from itertools import zip_longest
 
 from g1_verify import TURNS, digest, require
-from g2_client import READY, validate_suffix
+from g2_client import READY, input_rngs, validate_suffix
 from g2_metrics import _stream
 from launch_g1 import OUTPUT
 
@@ -68,8 +67,15 @@ def validate_rows(rows, config, mode, *, suffix=4096):
     session = target["prime"]["session"]
     require(isinstance(session, str) and session.startswith(f"g2-{mode}-"), "Invalid pinned G2 session")
     owners = {}
-    rng = random.Random(seed)
-    bg_rng = random.Random(f"g2-bg-{seed}")
+    stream = config.get("g4c_stream")
+    rngs = input_rngs(seed, stream, config.get("experiment"))
+    if stream is None:
+        require(all("g4c_stream" not in row for row in rows), "Unexpected G4C input stream")
+    else:
+        require(
+            all(type(row.get("g4c_stream")) is int and row["g4c_stream"] == stream for row in rows),
+            "Missing or mismatched G4C input stream",
+        )
     history = []
     for turn, number, size in (
         ("prime", 1, 8161),
@@ -93,7 +99,7 @@ def validate_rows(rows, config, mode, *, suffix=4096):
             _check_route(row, "decoder_local" if role == "append" else "pd", owners)
             _stream(row)
             prefix = [] if is_bg else history
-            source = bg_rng if is_bg else rng
+            source = rngs[turn]
             prompt = prefix + [source.randrange(1000, 30000) for _ in range(size - len(prefix))]
             _check_ids(row, prompt, n if is_bg else OUTPUT)
             if not is_bg:

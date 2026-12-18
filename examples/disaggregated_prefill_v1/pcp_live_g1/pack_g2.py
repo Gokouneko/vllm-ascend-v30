@@ -28,6 +28,7 @@ def main():
     variants.add_argument("--g4r", action="store_const", const="g4r", dest="version", help="Bundle G4R")
     variants.add_argument("--g4a", action="store_const", const="g4a", dest="version", help="Bundle G4A")
     variants.add_argument("--g4b", action="store_const", const="g4b", dest="version", help="Bundle G4B")
+    variants.add_argument("--g4c", action="store_const", const="g4c", dest="version", help="Bundle G4C")
     parser.add_argument("--out", type=Path, help="New zip path")
     args = parser.parse_args()
     version = args.version or "g2"

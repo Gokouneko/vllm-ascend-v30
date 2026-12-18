@@ -24,10 +24,14 @@ from launch_g21 import _save
 
 def _args(parser, *, experiment):
     g31 = experiment == "G3.1"
-    if experiment in ("G4", "G4R", "G4A", "G4B"):
+    if experiment in ("G4", "G4R", "G4A", "G4B", "G4C"):
         import g4_plan
 
         pairs = g4_plan.PAIRS
+        if experiment == "G4C":
+            import g4c_plan
+
+            pairs = g4c_plan.PAIRS
         if experiment in ("G4A", "G4B"):
             from g4a_plan import GROUPS
 
@@ -102,6 +106,10 @@ def _plan(a):
         plan[a.experiment.lower().replace(".", "")] = True
     if a.experiment in ("G4R", "G4A", "G4B") and a.accuracy_only:
         plan["accuracy_only"] = True
+    if a.experiment == "G4C":
+        from g4c_plan import layouts
+
+        plan["frozen_rows"] = layouts()
     return plan
 
 
@@ -118,7 +126,9 @@ def _preview(a):
     if a.g4:
         from g4_plan import SHAPES
 
-        if a.experiment == "G4B":
+        if a.experiment == "G4C":
+            print("Frozen B1/L controls on two fresh inputs. Each shape has 4 trace, 1 warmup and 8 timed pairs.")
+        elif a.experiment == "G4B":
             print("Accuracy only: F/B1/L then L/B1/F. Search once per shape on the first F split. No AUTO.")
         elif a.experiment == "G4A":
             print("Accuracy only: two groups per shape, B1/R/F and an extra Q for suffix 2048. No calibration or AUTO.")
@@ -157,7 +167,9 @@ def _prepare(a, mode, root):
 
 
 def _verifier(a):
-    if a.experiment == "G4B":
+    if a.experiment == "G4C":
+        import g4c_verify as verifier
+    elif a.experiment == "G4B":
         import g4b_verify as verifier
     elif a.experiment == "G4A":
         import g4a_verify as verifier
@@ -192,7 +204,9 @@ async def _workload(a, mode, root):
             if a.g34 or a.g4:
                 phase = f"{trial['phase']} {phase}"
             label = f"layout={trial['layout']}" if a.g31 else _label(trial)
-            if "g4_candidate" in trial:
+            if "g4c_stream" in trial:
+                label += f"  input={trial['g4c_stream']}"
+            elif "g4_candidate" in trial:
                 label += f"  candidate={trial['g4_candidate']}"
             if "append_arm" in trial:
                 label += f"  arm={trial['append_arm']}"
@@ -203,6 +217,8 @@ async def _workload(a, mode, root):
             )
             args = copy.copy(a)
             args.background = trial["background"]
+            if "g4c_stream" in trial:
+                args.g4c_stream = trial["g4c_stream"]
             rows = await g2_client.benchmark(
                 args, trial["mode"], folder, cache_salt=cache_salt(plan["nonce"], index), suffix=trial["suffix"]
             )
@@ -265,13 +281,16 @@ def main(argv=None, *, g31=False, g32=False, g33=False, experiment="G3", descrip
         report["diagnostics"] = diagnostics
     _save(a.out / "report.json", report)
     print(f"{report['status']}  {a.out}/report.json")
-    if a.experiment == "G4B":
-        from g4b_summary import compact
+    if a.experiment in ("G4B", "G4C"):
+        if a.experiment == "G4C":
+            from g4c_verify import compact
+        else:
+            from g4b_summary import compact
 
         tmp = a.out / "summary.tmp"
         tmp.write_text(json.dumps(compact(report), ensure_ascii=False, allow_nan=False, separators=(",", ":")) + "\n")
         tmp.replace(a.out / "summary.json")
-        print(f"G4B compact results: {a.out}/summary.json")
+        print(f"{version} compact results: {a.out}/summary.json")
     if report["status"] != f"{version}_PASS":
         raise SystemExit(1)
     (a.out / "SUCCESS").touch()

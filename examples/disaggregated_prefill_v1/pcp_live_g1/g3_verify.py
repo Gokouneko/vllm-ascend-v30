@@ -29,7 +29,7 @@ class Audit:
         require(
             self.plan["g3"] is True and MIN_OUTPUT <= self.config["bg_output"] <= MAX_OUTPUT, "Expected the G3 sweep"
         )
-        for version in ("g31", "g32", "g33", "g34", "g4", "g4r", "g4a", "g4b"):
+        for version in ("g31", "g32", "g33", "g34", "g4", "g4r", "g4a", "g4b", "g4c"):
             require(self.plan.get(version, False) is (self.version == version.upper()), f"Wrong {version} experiment")
         self.sequence = suite_trials(self.plan)
         self.per_cell = self.arms_per_group * (self.plan["pairs"] + 1)
@@ -47,6 +47,8 @@ class Audit:
             self.resident = _read(self.root / "warm_helper.json")
             _check_plan(self.config, self.plan, self.resident, rehearsal_half=trial["suffix"] // 2)
         config = dict(self.config, background=trial["background"])
+        if "g4c_stream" in trial:
+            config["g4c_stream"] = trial["g4c_stream"]
         turns, arm, summary = _read_trial(self.root, trial, config, self.plan, self.resident)
         worker = arm["worker"]
         require(

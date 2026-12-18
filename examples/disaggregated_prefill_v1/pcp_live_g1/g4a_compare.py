@@ -27,15 +27,20 @@ def check_probe(record, side, arm, n, suffix):
     check_receipt(record, side, arm, dict.fromkeys(names, expected))
 
 
-def check_receipt(record, side, arm, expected):
+def check_receipt(record, side, arm, expected, *, capture=True):
+    keys = {"side", "arm", "padded"}
+    if capture:
+        keys.add("stages")
     require(
-        set(record) == {"side", "arm", "padded", "stages"} and record["side"] == side and record["arm"] == arm,
+        set(record) == keys and record["side"] == side and record["arm"] == arm,
         "Wrong projection receipt",
     )
     require(
         record["padded"] == expected and all(type(value) is int for row in record["padded"].values() for value in row),
         "Incorrect projection padding or layer count",
     )
+    if not capture:
+        return
     stages = record["stages"]
     require(set(stages) == ({"D", "H"} if side == "B1" else {side}), "Unexpected projection shard")
     for data in stages.values():

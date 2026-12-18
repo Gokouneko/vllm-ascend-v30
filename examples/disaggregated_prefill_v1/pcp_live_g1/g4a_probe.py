@@ -16,8 +16,9 @@ padded_projection = engine("projection").padded_projection
 
 
 class AppendProbe:
-    def __init__(self, model, cfg, n, side, arm):
+    def __init__(self, model, cfg, n, side, arm, *, capture=True):
         self.layers = model.model.layers
+        self.capture = capture
         require(len(self.layers) == cfg.layers >= 2 and cfg.half > 0 and n > 0, "Invalid append probe layout")
         require(
             (side == "B1" and arm == "B1") or (side in ("D", "H") and arm in ("R", "Q", "F")),
@@ -81,6 +82,8 @@ class AppendProbe:
                 modules = dict(qkv=layer.self_attn.qkv_proj, o=layer.self_attn.o_proj, mlp=layer.mlp)
                 for name in self.padded:
                     self._wrap(stack, modules[name], name, i)
+                if not self.capture:
+                    continue
                 if i == 0:
                     for name, module in modules.items():
                         self._watch(stack, module, name)
@@ -91,6 +94,8 @@ class AppendProbe:
     def finish(self):
         # Only hash device snapshots once the D/H exchange has finished.
         require(all(row[3] == len(self.layers) for row in self.padded.values()), "Missing padded projections")
+        if not self.capture:
+            return dict(side=self.side, arm=self.arm, padded=self.padded)
         stages = {}
         for side, data in self.samples.items():
             require(set(data) == set(STAGES), "Incomplete append observations")

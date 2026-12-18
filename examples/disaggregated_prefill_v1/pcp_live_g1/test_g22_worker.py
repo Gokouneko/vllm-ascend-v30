@@ -16,6 +16,7 @@ import g3_plan
 import g4_plan
 import g4a_plan
 import g4b_plan
+import g4c_plan
 import g22_helper
 import g31_plan
 import g32_plan
@@ -110,6 +111,9 @@ class TestG22Worker(WorkerFixture):
             self._resize(trial["suffix"])
         warm = self.mod.read(folder, "warm")
         self.assertEqual(warm["calls"], CFG.layers + 1 if not index else 0)
+        if "g4c_stream" in trial:
+            self.assertEqual(self.worker._g2_plan["g4c_stream"], trial["g4c_stream"])
+            self.armed["g4c_stream"] = trial["g4c_stream"]
         self.mod.save(folder / "armed.json", {**self.armed, "mode": mode})
         if mode == "AUTO":
             mode = self.auto_routes[index]
@@ -468,6 +472,80 @@ class TestG22Worker(WorkerFixture):
             worker = self.mod.read(folder, "worker")
             self.assertEqual(worker["projection_probe"]["padded"]["qkv"], [6, 0, 6, CFG.layers])
             self.assertEqual(worker["g4"]["append_state"], native["g4"]["append_state"])
+
+    def test_g4c_stream_must_match_before_admission(self):
+        plan = dict(**self.plan, g4c_stream=1)
+        for stream in (2, True, 1.0, None):
+            self.mod.save(self.folder / "armed.json", dict(plan, g4c_stream=stream))
+            with self.subTest(stream=stream), self.assertRaisesRegex(ValueError, "[Aa]rmed"):
+                self.worker._forward_mixed(None, None, self.folder, plan, trace=True, extra={})
+
+    def test_g4c_frozen_heights_without_capture_in_warmup_or_timing(self):
+        from g4a_probe import AppendProbe
+        from g4r_probe import RecheckProbe
+
+        trial = self._trial
+
+        def checked_trial(t):
+            if t["phase"] == "trace":
+                return trial(t)
+            with (
+                patch.object(AppendProbe, "_watch", side_effect=AssertionError("Unexpected append capture")),
+                patch.object(RecheckProbe, "_repeat", side_effect=AssertionError("Unexpected native replay")),
+                patch.object(RecheckProbe, "_capture", side_effect=AssertionError("Unexpected decode capture")),
+            ):
+                trial(t)
+
+        plan = dict(
+            **self.plan,
+            g3=True,
+            g4c=True,
+            nonce="tiny",
+            lengths=list(g4c_plan.LENGTHS),
+            backgrounds=list(g4c_plan.BACKGROUNDS),
+            pairs=g4c_plan.PAIRS,
+        )
+        with (
+            patch.object(g4c_plan, "SHAPES", ((8, 2),)),
+            patch.object(g4c_plan, "ROWS", {(8, 2): ((8, 6, 8), (6, 8, 10))}),
+            patch.object(g4c_plan, "ROUNDS", (("trace", 1), ("warmup", 0), ("timing", 1), ("timing", 2), ("trace", 2))),
+            patch("g4b_probe.Search", side_effect=AssertionError("Unexpected geometry search")),
+            patch.object(self, "_trial", checked_trial),
+        ):
+            plan["frozen_rows"] = g4c_plan.layouts()
+            self.sequence = g4c_plan.trials(plan)
+            native = self._run_projection_trials(g4c_plan, plan)
+        spans = native["projection_probe"]["stages"]
+        for t in self.sequence:
+            folder = trial_dir(self.folder, t)
+            w = self.mod.read(folder, "worker")
+            trace = t["phase"] == "trace"
+            split = t["append_arm"] == "L"
+            self.assertIs(w["accuracy_only"], trace)
+            self.assertNotIn("search_index", w)
+            self.assertEqual(w["g4"]["o_rows"], [6 if split else 10] * CFG.layers)
+            self.assertEqual(w["g4"]["mlp_rows"], [[8 if split else 10]] * CFG.layers)
+            if trace:
+                self.assertEqual(w["g4"]["append_state"], native["g4"]["append_state"])
+            else:
+                self.assertEqual(set(w["g4"]), {"order", "o_rows", "mlp_rows"})
+            if not split:
+                self.assertNotIn("row_plan", w)
+                self.assertFalse((folder / "helper.json").exists())
+                if trace:
+                    self.assertEqual(w["projection_probe"], native["projection_probe"])
+                else:
+                    self.assertNotIn("projection_probe", w)
+                continue
+            self.assertEqual(w["row_plan"], dict(qkv=[8, 0], o=[6, 0], mlp=[8, 0]))
+            helper = self.mod.read(folder, "helper")
+            d_rows = dict(qkv=[8, 0, 6, CFG.layers])
+            h_rows = dict(qkv=[6, 0, 4, CFG.layers], o=[8, 0, 4, CFG.layers], mlp=[10, 6, 4, CFG.layers])
+            for side, record, padded in (("D", w, d_rows), ("H", helper, h_rows)):
+                expected = dict(side=side, arm="L", padded=padded)
+                if trace:
+                    expected["stages"] = {side: spans[side]}
+                self.assertEqual(record["projection_probe"], expected)
 
     def test_g4_repeated_dynamic_splits_and_native_skips_share_one_prefix(self):
         from test_g4 import good_row
