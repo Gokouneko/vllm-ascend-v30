@@ -49,7 +49,7 @@ class AppendProbe:
                 record[3] == layer and x.shape == (self.rows, self.hidden),
                 f"Wrong layer order or local input shape for {name}",
             )
-            result = padded_projection(original, x, self.full, self.offset, preserve_width=name != "qkv")
+            result = padded_projection(original, x, record[0], record[1], preserve_width=name != "qkv")
             record[3] += 1
             return result
 

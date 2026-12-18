@@ -65,14 +65,21 @@ def run_helper(worker, request, port, worker_state):
             entry = _wait(root, folder / "entry.json", deadline)
             layout = layout_for(G1, trial)
             require(entry.get("layout") == trial.get("layout"), "D and H selected different partitions")
-            for key in ("g32_label", "g33_label", "g34_label", "phase", "g4_candidate", "append_arm"):
+            for key in ("g32_label", "g33_label", "g34_label", "phase", "g4_candidate", "append_arm", "search_index"):
                 require(entry.get(key) == trial.get(key), f"D and H selected different {key} values")
             probe = None
             if "append_arm" in trial:
                 from g4a_probe import AppendProbe
 
                 require(entry.get("accuracy_only") and entry["phase"] == "trace", "Unexpected G4A timing trial")
-                probe = AppendProbe(model, layout, trial["background"], "H", trial["append_arm"])
+                if "search_index" in trial:
+                    from g4b_plan import geometry
+                    from g4b_probe import RowProbe
+
+                    rows = geometry(root, trial, "H", signature, layout.layers)
+                    probe = RowProbe(model, layout, trial["background"], "H", entry, rows)
+                else:
+                    probe = AppendProbe(model, layout, trial["background"], "H", trial["append_arm"])
             if "g4_candidate" in trial:
                 expected = trial["g4_candidate"] if entry["mode"] == "C" else "B1"
                 require(entry["g4_label"] == expected, "Unexpected G4R projection or MLP mode")

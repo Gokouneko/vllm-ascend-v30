@@ -23,7 +23,7 @@ class RecheckProbe(MixedProbe):
     def __init__(self, step, runner, *, version):
         super().__init__(step, runner, version=version)
         self.o_rows = []
-        self.pad_o = self.label in ("OM", "OS")
+        self.o_height = self.full if self.label in ("OM", "OS") else self.rows
         self.accuracy_only = step.record.get("accuracy_only") is True
         require(not self.accuracy_only or self.tracing, "Append-state capture requires a trace trial")
         if self.tracing and self.label == "B1":
@@ -73,7 +73,7 @@ class RecheckProbe(MixedProbe):
                 if self.label == "B1":
                     self._repeat("repeat_o", original, x)
                     self._repeat("local_o", original, x[: self.short])
-            height = self.full if self.pad_o else self.rows
+            height = self.o_height
             self.o_rows.append(height)
             y = local_output_projection(original, x, height)
             if self.tracing:
@@ -85,7 +85,7 @@ class RecheckProbe(MixedProbe):
             return
 
         def capture(field, value):
-            if len(self.counts[i]) != 1:
+            if self.replaying or len(self.counts[i]) != 1:
                 return
             if isinstance(value, tuple):
                 value = value[0]

@@ -70,10 +70,10 @@ def _check_tail(tail, row, mixed):
     )
 
 
-def _observe(turns, worker, summary, *, version="g34", stages=STAGES, extra_keys=()):
+def _observe(turns, worker, summary, *, version="g34", stages=STAGES, extra_keys=(), mlp_rows=None):
     label, phase = summary[f"{version}_label"], summary["phase"]
     data = worker[version]
-    expected = heights(label, summary["background"], summary["suffix"] // 2)
+    expected = [mlp_rows] if mlp_rows is not None else heights(label, summary["background"], summary["suffix"] // 2)
     require(
         worker[f"{version}_label"] == label
         and worker["phase"] == phase

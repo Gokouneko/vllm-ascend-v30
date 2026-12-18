@@ -18,19 +18,22 @@ def check_probe(record, side, arm, n, suffix):
         (side == "B1" and arm == "B1") or (side in ("D", "H") and arm in ("R", "Q", "F")),
         "Invalid G4A rank or arm",
     )
-    require(
-        set(record) == {"side", "arm", "padded", "stages"} and record["side"] == side and record["arm"] == arm,
-        "Wrong projection receipt",
-    )
     half = suffix // 2
     offset, rows = (n + half, half) if side == "H" else (0, n + half)
     names = {"qkv"} if arm in ("Q", "F") else set()
     if arm == "F" and side == "H":
         names.update(("o", "mlp"))
     expected = [n + suffix, offset, rows, LAYERS]
+    check_receipt(record, side, arm, dict.fromkeys(names, expected))
+
+
+def check_receipt(record, side, arm, expected):
     require(
-        record["padded"] == dict.fromkeys(names, expected)
-        and all(type(value) is int for row in record["padded"].values() for value in row),
+        set(record) == {"side", "arm", "padded", "stages"} and record["side"] == side and record["arm"] == arm,
+        "Wrong projection receipt",
+    )
+    require(
+        record["padded"] == expected and all(type(value) is int for row in record["padded"].values() for value in row),
         "Incorrect projection padding or layer count",
     )
     stages = record["stages"]

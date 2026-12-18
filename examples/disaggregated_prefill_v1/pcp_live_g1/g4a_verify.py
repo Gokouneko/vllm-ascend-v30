@@ -40,7 +40,7 @@ def _compare(pairs, n):
 
 def _totals(cells):
     summary = {}
-    for label in ("R", "Q", "F"):
+    for label in ("R", "Q", "F", "L"):
         rows = [c["comparisons"][label] for c in cells if label in c["comparisons"]]
         if not rows:
             continue
@@ -58,15 +58,21 @@ def _totals(cells):
 
 class Audit(g3_verify.Audit):
     version = "G4A"
+    variants = staticmethod(arms)
 
     def __init__(self, out):
         super().__init__(out)
-        require(
-            self.config.get("accuracy_only") is True and self.config["bg_output"] == 128, "G4A requires trace controls"
-        )
-        self.per_cell = GROUPS * len(arms(SHAPES[0][0]))
+        require(self.config.get("accuracy_only") is True and self.config["bg_output"] == 128, "Expected trace controls")
+        self.per_cell = GROUPS * len(self.variants(SHAPES[0][0]))
         self.observed = []
         self.orders = 0
+
+    def _receipt(self, record, side, summary):
+        check_probe(record["projection_probe"], side, summary["append_arm"], summary["background"], summary["suffix"])
+        return None, None
+
+    def _metadata(self, suffix, n, comparisons):
+        return dict(original=RECHECK[suffix, n])
 
     def _observe(self, turns, worker, summary):
         name = summary["append_arm"]
@@ -76,14 +82,13 @@ class Audit(g3_verify.Audit):
             and worker["mode"] == summary["mode"]
             and "decision" not in worker
             and not (trial_dir(self.root, summary) / "accepted.json").exists(),
-            "Unexpected G4A arm or dynamic decision",
+            "Unexpected append arm or dynamic decision",
         )
         summary["g4_label"] = "B1" if side == "B1" else summary["g4_candidate"]
-        extra = _check_execution(worker, summary)
-        item = observe_mlp(turns, worker, summary, version="g4", stages=R_STAGES, extra_keys=extra)
-        probe = worker["projection_probe"]
-        check_probe(probe, side, name, summary["background"], summary["suffix"])
-        item["stages"] = dict(probe["stages"])
+        o_rows, mlp_rows = self._receipt(worker, side, summary)
+        extra = _check_execution(worker, summary, o_rows=o_rows)
+        item = observe_mlp(turns, worker, summary, version="g4", stages=R_STAGES, extra_keys=extra, mlp_rows=mlp_rows)
+        item["stages"] = dict(worker["projection_probe"]["stages"])
         self.orders += int(bool(item["trace"]["order"]))
         self.observed.append(item)
 
@@ -91,34 +96,34 @@ class Audit(g3_verify.Audit):
         index = len(self.cells)
         suffix, n = SHAPES[index]
         groups = [{} for _ in range(GROUPS)]
-        require(len(self.observed) == self.per_cell, "Missing G4A trials")
+        require(len(self.observed) == self.per_cell, "Missing append trials")
         for item, arm in zip(self.observed, self.arms[-self.per_cell :]):
             s = item["summary"]
             label = s["append_arm"]
             helper = arm["helper"]
             require((helper is None) == (label == "B1"), "Unexpected helper participation")
             if helper is not None:
-                probe = helper["projection_probe"]
-                check_probe(probe, "H", label, n, suffix)
-                item["stages"].update(probe["stages"])
+                self._receipt(helper, "H", s)
+                item["stages"].update(helper["projection_probe"]["stages"])
             groups[s["pair"] - 1][label] = item
-        names = arms(suffix)
+        names = self.variants(suffix)
         require(all(set(group) == set(names) for group in groups), "Incomplete reference group")
         comparisons = {label: _compare([(g["B1"], g[label]) for g in groups], n) for label in names if label != "B1"}
+        metadata = self._metadata(suffix, n, comparisons)
         ok = all(c["status"] == "OK" for c in comparisons.values())
         self.cells.append(
             dict(
                 cell=index,
                 suffix=suffix,
                 background=n,
-                original=RECHECK[suffix, n],
+                **metadata,
                 comparisons=comparisons,
                 status="OK" if ok else "REVIEW",
             )
         )
         self.records, self.changes, self.observed = [], [], []
         if len(self.cells) < len(SHAPES):
-            self.per_cell = GROUPS * len(arms(SHAPES[len(self.cells)][0]))
+            self.per_cell = GROUPS * len(self.variants(SHAPES[len(self.cells)][0]))
 
     def report(self):
         result = super().report()
@@ -131,7 +136,7 @@ class Audit(g3_verify.Audit):
             len(self.cells) == len(SHAPES)
             and result["link"]["splits"] == sum(t["mode"] == "C" for t in self.sequence)
             and not (self.root / "profile.json").exists(),
-            "Unexpected G4A link or profile",
+            "Unexpected append link or profile",
         )
         return result
 

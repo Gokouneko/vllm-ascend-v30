@@ -104,6 +104,7 @@ class MixedProbe(DecodeTrace):
         super().__init__(step.record[f"{version}_label"], step.split, step.n, step.layout)
         self.tracing = step.record["phase"] == "trace"
         self.parts = tuple(heights(self.label, self.n, self.cfg.half))
+        self.replaying = False
         self.runner = runner
         self.append = step.record["request"]
         self.peers = step.record["peers"]
@@ -141,7 +142,7 @@ class MixedProbe(DecodeTrace):
         stack.callback(hook.remove)
 
         def gate(_module, _args, result):
-            if len(self.counts[i]) == 1:
+            if not self.replaying and len(self.counts[i]) == 1:
                 value = result[0] if isinstance(result, tuple) else result
                 require(len(value) == self.parts[0] and "gate_up_out" not in self.trace[i], "Wrong decode gate rows")
                 self.trace[i]["gate_up_out"] = value[: self.n].detach().clone()

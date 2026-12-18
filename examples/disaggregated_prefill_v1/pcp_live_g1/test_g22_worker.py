@@ -15,6 +15,7 @@ from unittest.mock import patch
 import g3_plan
 import g4_plan
 import g4a_plan
+import g4b_plan
 import g22_helper
 import g31_plan
 import g32_plan
@@ -337,13 +338,21 @@ class TestG22Worker(WorkerFixture):
             CFG,
         )
 
-    def test_g4a_both_shards_match_the_native_logical_spans(self):
-        plan = dict(**self.plan, g3=True, g4a=True, accuracy_only=True, nonce="tiny")
+    def _run_projection_trials(self, module, plan):
         self.mod.save(self.folder / "g22.json", plan)
         for model in (self.model, self.helper.model_runner.get_model()):
             self._attach_projections(model, IdentityMLP)
         for layer in self.layers:
             self.stack.enter_context(patch.object(layer, "forward", partial(self._native_mixed_attention, layer)))
+        with (
+            patch.object(module, "trials", return_value=self.sequence),
+            patch.object(self, "_native", self.model.forward),
+        ):
+            self._run()
+        return self.mod.read(trial_dir(self.folder, self.sequence[1]), "worker")
+
+    def test_g4a_both_shards_match_the_native_logical_spans(self):
+        plan = dict(**self.plan, g3=True, g4a=True, accuracy_only=True, nonce="tiny")
         trial = dict(cell=0, pair=1, background=2, suffix=8, phase="trace", accuracy_only=True)
         self.sequence = [
             dict(
@@ -355,12 +364,7 @@ class TestG22Worker(WorkerFixture):
             )
             for i, arm in enumerate(("R", "B1", "Q", "F"))
         ]
-        with (
-            patch.object(g4a_plan, "trials", return_value=self.sequence),
-            patch.object(self, "_native", self.model.forward),
-        ):
-            self._run()
-        native = self.mod.read(trial_dir(self.folder, self.sequence[1]), "worker")
+        native = self._run_projection_trials(g4a_plan, plan)
         spans = native["projection_probe"]["stages"]
         self.assertEqual(set(spans), {"D", "H"})
         embedded = torch.sin(self.ids[:, None].float() + torch.arange(CFG.hidden)).bfloat16()
@@ -396,6 +400,74 @@ class TestG22Worker(WorkerFixture):
             self.assertEqual(helper["stages"], {"H": spans["H"]})
             modules = {"R": (), "Q": ("qkv",), "F": ("qkv", "o", "mlp")}[arm]
             self.assertEqual(helper["padded"], {name: [10, 6, 4, CFG.layers] for name in modules})
+
+    def _run_g4b(self):
+        plan = dict(**self.plan, g3=True, g4b=True, accuracy_only=True, nonce="tiny", pairs=2)
+        trial = dict(
+            cell=0, background=2, suffix=8, phase="trace", accuracy_only=True, g4_candidate="OM", search_index=0
+        )
+        self.sequence = [
+            dict(trial, index=i, pair=i // 3 + 1, mode="B1" if arm == "B1" else "C", append_arm=arm)
+            for i, arm in enumerate(("F", "B1", "L", "L", "B1", "F"))
+        ]
+        return self._run_projection_trials(g4b_plan, plan)
+
+    def test_g4b_search_once_then_apply_local_heights_on_both_ranks(self):
+        native = self._run_g4b()
+        spans = native["projection_probe"]["stages"]
+        self.assertEqual(set(spans), {"D", "H"})
+        for t in self.sequence:
+            folder = trial_dir(self.folder, t)
+            w = self.mod.read(folder, "worker")
+            arm = t["append_arm"]
+            self.assertEqual(w["append_arm"], arm)
+            self.assertEqual(w["g4"]["append_state"], native["g4"]["append_state"])
+            d_rows = 6 if arm == "L" else 10
+            self.assertEqual(w["g4"]["o_rows"], [d_rows] * CFG.layers)
+            self.assertEqual(w["g4"]["mlp_rows"], [[d_rows]] * CFG.layers)
+            probe = w["projection_probe"]
+            if arm == "B1":
+                self.assertEqual(probe, dict(side="B1", arm="B1", stages=spans, padded={}))
+                self.assertFalse((folder / "helper.json").exists())
+                continue
+            helper = self.mod.read(folder, "helper")["projection_probe"]
+            self.assertEqual(probe["padded"], {"qkv": [d_rows, 0, 6, CFG.layers]})
+            h_shape = [4, 0, 4, CFG.layers] if arm == "L" else [10, 6, 4, CFG.layers]
+            self.assertEqual(helper["padded"], dict.fromkeys(("qkv", "o", "mlp"), h_shape))
+            for side, record in (("D", probe), ("H", helper)):
+                self.assertEqual((record["side"], record["arm"]), (side, arm))
+                self.assertEqual(record["stages"], {side: spans[side]})
+                if t["index"] == 0:
+                    # Identity projections are exact at every height, including the local minimum.
+                    self.assertEqual(set(record["search"]), {"qkv", "o", "mlp"})
+                    for failures in record["search"].values():
+                        self.assertEqual(failures, [None] * len(g4b_plan.candidates(side, 2, 8)))
+                else:
+                    self.assertNotIn("search", record)
+
+    def test_g4b_only_helper_qkv_needs_extra_rows(self):
+        # A late mismatch at H's shortest height should change only H's QKV choice for both L runs.
+        qkv = self.helper.model_runner.get_model().model.layers[1].self_attn.qkv_proj
+        seen = []
+
+        def sensitive(x):
+            seen.append(len(x))
+            return x + 1 if len(x) == 4 else x
+
+        with patch.object(qkv, "forward", sensitive):
+            native = self._run_g4b()
+        first = self.mod.read(trial_dir(self.folder, self.sequence[0]), "helper")["projection_probe"]
+        self.assertEqual(first["search"]["qkv"][0], 1)
+        self.assertEqual(seen[-3:], [6, 6, 10])
+        for t in self.sequence[2:4]:
+            folder = trial_dir(self.folder, t)
+            helper = self.mod.read(folder, "helper")["projection_probe"]
+            self.assertEqual(helper["padded"]["qkv"], [6, 0, 4, CFG.layers])
+            for name in ("o", "mlp"):
+                self.assertEqual(helper["padded"][name], [4, 0, 4, CFG.layers])
+            worker = self.mod.read(folder, "worker")
+            self.assertEqual(worker["projection_probe"]["padded"]["qkv"], [6, 0, 6, CFG.layers])
+            self.assertEqual(worker["g4"]["append_state"], native["g4"]["append_state"])
 
     def test_g4_repeated_dynamic_splits_and_native_skips_share_one_prefix(self):
         from test_g4 import good_row

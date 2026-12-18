@@ -19,12 +19,12 @@ from g4r_positions import position_review
 from g34_verify import _observe as observe_mlp
 
 
-def _check_execution(worker, summary):
+def _check_execution(worker, summary, *, o_rows=None):
     data = worker["g4"]
     label = summary["g4_label"]
     require(worker["g4_candidate"] == summary["g4_candidate"], "Candidate changed within load")
     n, suffix = summary["background"], summary["suffix"]
-    rows = n + (suffix if label in ("B1", "OM", "OS") else suffix // 2)
+    rows = o_rows if o_rows is not None else n + (suffix if label in ("B1", "OM", "OS") else suffix // 2)
     require(
         data["o_rows"] == [rows] * LAYERS and all(type(x) is int for x in data["o_rows"]),
         "o_proj execution does not match the selected candidate",

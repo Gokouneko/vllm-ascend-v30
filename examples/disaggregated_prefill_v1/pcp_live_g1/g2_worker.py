@@ -314,13 +314,19 @@ class G2Worker(NPUWorker):
 
             probe = DecodeProbe(extra["g32_label"], step.split, step.n, layout)
         append_probe = None
+        if "row_plan" in extra:
+            from g4b_probe import RowProbe
+
+            require(step.split and extra.get("accuracy_only") and extra["phase"] == "trace", "Expected G4B split")
+            append_probe = RowProbe(step.model, layout, step.n, "D", extra, extra["row_plan"], decode=probe)
         with step.model_step(probe), step.sampler(), ExitStack() as stack:
-            if "append_arm" in extra:
+            if append_probe is None and "append_arm" in extra:
                 from g4a_probe import AppendProbe
 
                 require(extra.get("accuracy_only") and extra["phase"] == "trace", "Unexpected G4A timing trial")
                 side = "D" if step.split else "B1"
                 append_probe = AppendProbe(step.model, layout, step.n, side, extra["append_arm"])
+            if append_probe is not None:
                 stack.enter_context(append_probe.installed())
             result = call()
         if append_probe is not None:

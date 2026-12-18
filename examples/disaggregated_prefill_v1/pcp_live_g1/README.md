@@ -1,6 +1,8 @@
 # PR #19884 · Decoder 本地续写的真实 PCP 实验
 
-**当前实验为 [G4A 双卡续写精度对照](G4A.md)。** 用 `pack_g2.py --g4a` 打包，沿用 G4R 环境，运行 [run_g4a.sh](run_g4a.sh) 检查投影行数与两段新增 KV 的关系。带回 `report.json`。
+**当前实验为 [G4B 减少两端补行并复核精度](G4B.md)。** 用 `pack_g2.py --g4b` 打包，沿用 G4A 环境，运行 [run_g4b.sh](run_g4b.sh)。只需带回 `summary.json`。
+
+[G4A 双卡续写精度对照](G4A.md) 用 `pack_g2.py --g4a` 打包，沿用 G4R 环境，运行 [run_g4a.sh](run_g4a.sh) 检查投影行数与两段新增 KV 的关系。
 
 [G4R 精度复核](G4R-accuracy.md) 用 `python3 -S g4r_verify.py "$OUT" > g4r-recheck.json` 检查各阶段实际混步位置和背景输出分叉。可用 `bash run_g4r.sh --accuracy-only` 跑 28 轮专用对照。
 

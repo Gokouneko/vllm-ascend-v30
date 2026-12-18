@@ -93,10 +93,16 @@ class G22Worker(G2Worker):
             extra.update(cell=self._trial["cell"], suffix=self._trial["suffix"])
         if self._suite.get("g31"):
             extra["layout"] = self._trial["layout"]
-        if self._suite.get("g4") or self._suite.get("g4r") or self._suite.get("g4a"):
+        if any(self._suite.get(v) for v in ("g4", "g4r", "g4a", "g4b")):
             extra["g4"] = True
-        if (self._suite.get("g4r") or self._suite.get("g4a")) and self._suite.get("accuracy_only"):
+        if extra.get("g4") and self._suite.get("accuracy_only"):
             extra["accuracy_only"] = True
+        if self._suite.get("g4b"):
+            from g4b_plan import geometry
+
+            extra["search_index"] = self._trial["search_index"]
+            if self._trial["mode"] == "C":
+                extra["row_plan"] = geometry(self._g2_root, self._trial, "D", self._signature, self._layout.layers)
         for key in ("g32_label", "g33_label", "g34_label", "phase", "g4_candidate", "append_arm"):
             if key in self._trial:
                 extra[key] = self._trial[key]
