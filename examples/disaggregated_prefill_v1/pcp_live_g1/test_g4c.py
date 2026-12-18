@@ -15,6 +15,7 @@ from g4b_plan import OPS
 from g4c_plan import PAIRS, STREAMS, geometry, layouts, trials
 from g4c_verify import compact, verify
 from g22_plan import trial_dir
+from review_g4c import PEAK, REST, TPOT, review, summarize
 from test_g2_verify import save
 from test_g4 import AutoFixture, _records
 from test_g4a import _receipts as trace_receipts
@@ -70,6 +71,39 @@ class TestPlan(unittest.TestCase):
 class TestG4C(AutoFixture):
     expected_status = "G4C_REVIEW"
 
+    def _check_diagnosis(self, out):
+        short = review(out / "summary.json")
+        full = review(out)
+        self.assertEqual(full.pop("source"), "run_directory")
+        self.assertEqual(short.pop("source"), "summary")
+        self.assertEqual(short["cells"][0]["verdict"]["inputs"]["2"]["status"], "REVIEW")
+        self.assertFalse(short["cells"][0]["verdict"]["inputs"]["2"]["append_complete"])
+        for key in ("prompt_ids", "output_ids", "sha256"):
+            self.assertNotIn(key, json.dumps(full))
+        for cell in full["cells"]:
+            data = cell.pop("details")
+            self.assertEqual(set(data["events"]), {"trace", "timing", "warmup"})
+            self.assertEqual([data["by_first"][k]["count"] for k in ("B1", "L")], [4, 4])
+            self.assertEqual(len(data["valid_pairs"]), PAIRS)
+            for pair in data["valid_pairs"]:
+                delta = pair["delta_ms"]
+                self.assertAlmostEqual(delta[TPOT], delta[PEAK] + delta[REST], delta=2e-6)
+                self.assertAlmostEqual(
+                    delta["append_ttft_ms"],
+                    delta["send_to_mix_ms"] + delta["d_mixed_ms"] + delta["mix_end_to_first_ms"],
+                    delta=2e-6,
+                )
+                self.assertEqual(set(pair["l_wait_ms"]), {"d", "h"})
+        self.assertEqual(json.loads(json.dumps(full)), short)
+        bad = read(out / "summary.json")
+        bad["cells"][0]["timing"]["metrics"][PEAK][bad["metric_columns"].index("balanced_mean_ms")] += 1
+        with self.assertRaisesRegex(ValueError, "Non-additive"):
+            summarize(bad)
+        missing = read(out / "summary.json")
+        del missing["cells"][0]["timing"]["by_stream"]["2"]
+        with self.assertRaisesRegex(ValueError, "Missing timing input"):
+            summarize(missing)
+
     def test_review_reconstruction_and_contamination_checks(self):
         with patch("test_g4._records", _receipts):
             out, report = self.run_review(launch_g4c.main, None)
@@ -83,6 +117,7 @@ class TestG4C(AutoFixture):
         self.assertEqual(len(report["totals"]["fully_checked_wins"]), 3)
         digest = read(out / "summary.json")
         self.assertEqual(digest, compact(report))
+        self._check_diagnosis(out)
         self.assertLess((out / "summary.json").stat().st_size, 46000)
         first = digest["cells"][0]["inputs"]
         self.assertTrue(first["1"]["append"]["complete_match"])
