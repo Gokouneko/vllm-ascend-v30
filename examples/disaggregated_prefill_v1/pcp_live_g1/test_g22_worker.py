@@ -696,6 +696,89 @@ class TestG22Worker(WorkerFixture):
             heights = {"D": {"L": 8, "E": 6}, "H": {"L": 10, "E": 4}}[side]
             self.assertEqual(calls, [heights[t["append_arm"]] for t in self.sequence if t["mode"] == "C"])
 
+    def test_g4f_timing_uses_frozen_projections_and_an_independent_native_repeat(self):
+        import g4f_plan
+
+        # Tiny D exercises a two-block gate and tiny H the original nonzero L offset.
+        choices = {
+            "D": dict(gate_up=[[4, 4, 0], [2, 2, 0]], down=[[6, 6, 0]]),
+            "H": dict(gate_up=[[4, 10, 6]], down=[[4, 4, 0]]),
+        }
+        plan = dict(
+            **self.plan,
+            g3=True,
+            g4f=True,
+            nonce="tiny",
+            lengths=list(g4f_plan.LENGTHS),
+            backgrounds=list(g4f_plan.BACKGROUNDS),
+            pairs=2,
+        )
+        with (
+            patch.object(g4f_plan, "PAIRS", 2),
+            patch.object(g4f_plan, "SHAPES", ((8, 2),)),
+            patch.object(g4c_plan, "SHAPES", ((8, 2),)),
+            patch.object(g4c_plan, "ROWS", {(8, 2): ((8, 10, 8), (6, 8, 10))}),
+            patch.object(g4f_plan, "selected", side_effect=lambda side, n, suffix: choices[side]),
+            patch("g4b_probe.Search", side_effect=AssertionError("Unexpected projection search")),
+            patch("g4e_mlp.MLPProbe._scan", side_effect=AssertionError("Unexpected MLP scan")),
+            patch("g4a_probe.AppendProbe._watch", side_effect=AssertionError("Unexpected append capture")),
+            patch("g4r_probe.RecheckProbe._capture", side_effect=AssertionError("Unexpected decode capture")),
+            patch("g4r_probe.RecheckProbe._repeat", side_effect=AssertionError("Unexpected native replay")),
+        ):
+            plan.update(frozen_rows=g4c_plan.layouts(), e_layouts=g4f_plan.layouts())
+            self.sequence = g4f_plan.trials(plan)
+            self._run_projection_trials(g4f_plan, plan)
+        self.assertCountEqual([t["g4f_arm"] for t in self.sequence], ["B1", "R", "L", "H0", "U", "E"] * 3)
+        self.assertFalse((self.folder / "g4d-values").exists())
+        for t in self.sequence:
+            folder = trial_dir(self.folder, t)
+            worker = self.mod.read(folder, "worker")
+            label = t["g4f_arm"]
+            self.assertTrue(worker["g4f"])
+            self.assertEqual(worker["g4f_arm"], label)
+            self.assertFalse(worker["accuracy_only"])
+            self.assertNotIn("append_logits_sha256", worker)
+            self.assertEqual(set(worker["g4"]), {"order", "o_rows", "mlp_rows"})
+            if label in ("B1", "R"):
+                self.assertEqual((worker["append_arm"], worker["mode"]), ("B1", "B1"))
+                self.assertNotIn("row_plan", worker)
+                self.assertNotIn("projection_probe", worker)
+                self.assertFalse((folder / "helper.json").exists())
+                continue
+            qkv, o = (6, 6) if label == "U" else (8, 10)
+            mlp = 6 if label in ("U", "E") else 8
+            self.assertEqual(worker["row_plan"], dict(qkv=[qkv, 0], o=[o, 0], mlp=[mlp, 0]))
+            self.assertEqual(worker["g4"]["o_rows"], [o] * CFG.layers)
+            self.assertEqual(worker["g4"]["mlp_rows"], [[mlp]] * CFG.layers)
+            h_rows = dict(qkv=[6, 0, 4, CFG.layers], o=[8, 0, 4, CFG.layers], mlp=[10, 6, 4, CFG.layers])
+            if label in ("H0", "U"):
+                h_rows = dict.fromkeys(h_rows, [4, 0, 4, CFG.layers])
+            elif label == "E":
+                h_rows["mlp"] = [4, 0, 4, CFG.layers]
+            d_rows = dict(qkv=[qkv, 0, 6, CFG.layers])
+            helper = self.mod.read(folder, "helper")
+            for side, record, padded in (("D", worker, d_rows), ("H", helper, h_rows)):
+                expected = dict(side=side, arm=label, padded=padded)
+                if label == "E":
+                    counts = {op: [[b[1] for b in blocks]] * CFG.layers for op, blocks in choices[side].items()}
+                    expected["mlp_probe"] = dict(counts=counts, selected=choices[side])
+                self.assertEqual(record["projection_probe"], expected)
+
+    def test_g4f_rejects_mislabeled_repeat_and_instrumented_trials(self):
+        from g4f_probe import timing_fields
+
+        trial = dict(phase="timing", accuracy_only=False, g4f_arm="R", append_arm="B1", g4_candidate="OM", mode="B1")
+        self.assertEqual(timing_fields(trial), dict(g4f=True, g4f_arm="R", accuracy_only=False))
+        for tamper in (
+            dict(mode="C"),
+            dict(append_arm="E"),
+            dict(scan_index=0),
+            dict(accuracy_only=True),
+            dict(phase="trace"),
+        ):
+            with self.subTest(tamper=tamper), self.assertRaisesRegex(ValueError, "G4F timing"):
+                timing_fields(dict(trial, **tamper))
+
     def test_g4_repeated_dynamic_splits_and_native_skips_share_one_prefix(self):
         from test_g4 import good_row
 

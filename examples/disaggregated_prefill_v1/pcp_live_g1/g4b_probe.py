@@ -15,7 +15,13 @@ class RowProbe(AppendProbe):
     def __init__(self, model, cfg, n, side, entry, rows, *, decode=None, frozen=False):
         # F and L wrap the same modules. D o_proj and MLP are owned by the decode observer.
         capture = not frozen or entry["phase"] == "trace"
-        variants = ("L", "E") if entry.get("g4e") else ("L", "H0", "U") if entry.get("g4d") else ("L",)
+        variants = ("L",)
+        if entry.get("g4f"):
+            variants = ("L", "H0", "U", "E")
+        elif entry.get("g4e"):
+            variants = ("L", "E")
+        elif entry.get("g4d"):
+            variants = ("L", "H0", "U")
         if frozen:
             require(
                 entry["append_arm"] in variants

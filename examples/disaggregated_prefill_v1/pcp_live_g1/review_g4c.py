@@ -232,7 +232,11 @@ def _arm(item):
     before = (worker["mixed_start_ns"] - append["send_ns"]) / 1e6
     after = (append["first_ns"] - worker["mixed_start_ns"]) / 1e6 - m["d_mixed_ms"]
     require(_close(m["append_ttft_ms"], before + m["d_mixed_ms"] + after), "Invalid mixed TTFT boundaries")
-    require(_close(m[TPOT], m[REST] + m[PEAK]), "Invalid peak decomposition")
+    require(
+        (m[REST] is None and m[PEAK] is None and m["bg_append_max_gap_ms"] is None)
+        or (m[REST] is not None and m[PEAK] is not None and _close(m[TPOT], m[REST] + m[PEAK])),
+        "Invalid peak decomposition",
+    )
     step = step_timing(item["turns"]["bg"], worker)
     cover = step["longest_covering_gap"]
     return dict(

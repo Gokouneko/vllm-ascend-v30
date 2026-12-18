@@ -38,27 +38,29 @@ def _balanced(groups):
     return {k: mean(g[k] for g in groups) if all(g[k] is not None for g in groups) else None for k in FIELDS}
 
 
-def _orders(rows):
-    return {a: _means([r for r in rows if r["first"] == a]) for a in ARMS}
+def _orders(rows, arms):
+    return {a: _means([r for r in rows if r["first"] == a]) for a in arms}
 
 
-def sensitivity(rows):
-    orders = _orders(rows)
+def sensitivity(rows, arms=None):
+    counts_key = "counts_b1_first_l_first" if arms is None else "order_counts"
+    arms = ARMS if arms is None else arms
+    orders = _orders(rows, arms)
     inputs, counts = {}, {}
     for stream in STREAMS:
         subset = [r for r in rows if r["input"] == stream]
-        counts[str(stream)] = [sum(r["first"] == a for r in subset) for a in ARMS]
-        inputs[str(stream)] = _balanced(list(_orders(subset).values()))
+        counts[str(stream)] = [sum(r["first"] == a for r in subset) for a in arms]
+        inputs[str(stream)] = _balanced(list(_orders(subset, arms).values()))
     # Keep the original order-weighting for every deletion. A missing order makes that estimate undefined.
     deletion = {}
     for i, row in enumerate(rows):
-        deletion[row["pair"]] = _balanced(list(_orders(rows[:i] + rows[i + 1 :]).values()))
+        deletion[row["pair"]] = _balanced(list(_orders(rows[:i] + rows[i + 1 :], arms).values()))
     ranges = {}
     for k in (TPOT, GAP, MIX, TTFT):
         estimates = [g[k] for g in deletion.values() if g is not None]
-        ranges[k] = [min(estimates), max(estimates)] if estimates else None
+        ranges[k] = [min(estimates), max(estimates)] if estimates and None not in estimates else None
     return dict(
-        counts_b1_first_l_first=counts,
+        **{counts_key: counts},
         by_first_ms=orders,
         order_balanced_ms=_balanced(list(orders.values())),
         by_input_ms=inputs,

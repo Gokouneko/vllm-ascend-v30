@@ -330,7 +330,11 @@ class G2Worker(NPUWorker):
                 step.split and (frozen or (extra.get("accuracy_only") and extra["phase"] == "trace")),
                 "Expected split with projection heights",
             )
-            if extra.get("g4e"):
+            if extra.get("g4f"):
+                from g4f_probe import TimingProbe
+
+                append_probe = TimingProbe(step.model, layout, step.n, "D", extra, decode=probe)
+            elif extra.get("g4e"):
                 from g4e_probe import SplitProbe
 
                 append_probe = SplitProbe(step.model, layout, step.n, "D", extra, folder.parents[1], decode=probe)

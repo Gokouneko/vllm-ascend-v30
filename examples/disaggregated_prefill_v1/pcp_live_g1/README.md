@@ -1,12 +1,14 @@
 # PR #19884 · Decoder 本地续写的真实 PCP 实验
 
-**当前精度实验为 [G4E 分开验证 MLP 两次投影的行数](G4E.md)。** 通过 `pack_g2.py --g4e` 打包，运行 [run_g4e.sh](run_g4e.sh)，带回 `summary.json`。无需重跑之前的实验。
+**当前计时实验为 [G4F 比较四种 PCP 路径与原生重复基准](G4F.md)。** 通过 `pack_g2.py --g4f` 打包，运行 [run_g4f.sh](run_g4f.sh)，带回 `summary.json`。无需重跑之前的实验。
+
+[G4E 第 1 轮](G4E-run1.md) 已验证两端独立调节 MLP 投影的行数。[G4E 实验方法](G4E.md) 介绍如何回放真实输入和复核精度。
 
 [G4D 去掉两端补行](G4D.md) 的[第 1 轮结果](G4D-run1.md)与[原生 PCP 对照](Native-PCP-run1.md)解释了为什么还要检查背景 Decode 和续写 KV。
 
 **[原生 Prefiller PCP 精度对照](Native-PCP.md)** 通过 `pack_g2.py --native` 打包，运行 [run_native.sh](run_native.sh) 比较 PCP=1 和 PCP=2。独立使用两张卡，带回 `summary.json`。
 
-**混步计时实验为 [G4C 固定补行方案并测量 TPOT](G4C.md)。** 用 `pack_g2.py --g4c` 打包，沿用 G4B 环境，运行 [run_g4c.sh](run_g4c.sh)。只需带回 `summary.json`。
+[G4C 固定补行方案并测量 TPOT](G4C.md) 的[完整复核](G4C-run1.md)记录了执行顺序和输入对计时的影响。
 
 [G4B 减少两端补行并复核精度](G4B.md) 用 `pack_g2.py --g4b` 打包，运行 [run_g4b.sh](run_g4b.sh) 在两端独立筛选行数。
 
