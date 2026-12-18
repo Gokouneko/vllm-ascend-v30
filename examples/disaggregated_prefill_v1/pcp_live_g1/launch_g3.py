@@ -24,18 +24,18 @@ from launch_g21 import _save
 
 def _args(parser, *, experiment):
     g31 = experiment == "G3.1"
-    if experiment in ("G4", "G4R", "G4A", "G4B", "G4C", "G4D", "G4E", "G4F"):
-        import g4_plan
+    if experiment in ("G4", "G4R", "G4A", "G4B", "G4C", "G4D", "G4E", "G4F", "G4G"):
+        if experiment == "G4G":
+            import g4g_plan as sweep
+        elif experiment == "G4F":
+            import g4f_plan as sweep
+        elif experiment == "G4C":
+            import g4c_plan as sweep
+        else:
+            import g4_plan as sweep
 
-        pairs = g4_plan.PAIRS
-        if experiment == "G4C":
-            import g4c_plan
-
-            pairs = g4c_plan.PAIRS
-        if experiment == "G4F":
-            import g4f_plan
-
-            pairs = g4f_plan.PAIRS
+        pairs = sweep.PAIRS
+        if experiment in ("G4F", "G4G"):
             parser.set_defaults(accuracy_only=False)
         if experiment in ("G4A", "G4B"):
             from g4a_plan import GROUPS
@@ -63,8 +63,8 @@ def _args(parser, *, experiment):
             g33=False,
             g34=False,
             g4=True,
-            lengths=list(g4_plan.LENGTHS),
-            backgrounds=list(g4_plan.BACKGROUNDS),
+            lengths=list(sweep.LENGTHS),
+            backgrounds=list(sweep.BACKGROUNDS),
             pairs=pairs,
             bg_output=128,
         )
@@ -119,11 +119,11 @@ def _plan(a):
         plan[a.experiment.lower().replace(".", "")] = True
     if a.experiment in ("G4R", "G4A", "G4B", "G4D", "G4E") and a.accuracy_only:
         plan["accuracy_only"] = True
-    if a.experiment in ("G4C", "G4D", "G4E", "G4F"):
+    if a.experiment in ("G4C", "G4D", "G4E", "G4F", "G4G"):
         from g4c_plan import layouts
 
         plan["frozen_rows"] = layouts()
-    if a.experiment == "G4F":
+    if a.experiment in ("G4F", "G4G"):
         import g4f_plan
 
         plan["e_layouts"] = g4f_plan.layouts()
@@ -141,9 +141,9 @@ def _preview(a):
     cells = "1 cell" if count == 1 else f"{count} cells"
     print(f"{cells}, {len(sequence)} trials on one resident P/D/H deployment.")
     if a.g4:
-        from g4_plan import SHAPES
-
-        if a.experiment == "G4F":
+        if a.experiment == "G4G":
+            print("Timing only. B1, native repeat R and E. One warmup and 24 balanced triples per shape.")
+        elif a.experiment == "G4F":
             print("Timing only. B1, native repeat R, L, E, H0 and U. One warmup and eight timed groups per shape.")
         elif a.experiment == "G4E":
             print("Scan gate_up and down on the first L. Compare B1/L/E on two inputs. No timing or AUTO.")
@@ -161,7 +161,8 @@ def _preview(a):
             print("4096x16 has 4 trace, 16 calibration and 16 validation pairs. Other cells use 2, 4 and 4.")
         else:
             print("2 trace and 4 calibration pairs per cell, then 4 fresh B1/AUTO pairs. No preset AUTO routes.")
-        print("Suffix x decodes:", " ".join(f"{s}x{n}" for s, n in SHAPES))
+        shapes = {t["cell"]: (t["suffix"], t["background"]) for t in sequence}
+        print("Suffix x decodes:", " ".join(f"{s}x{n}" for s, n in shapes.values()))
         return
     groups = "four-arm groups" if a.g33 else "triples" if a.g32 else "pairs"
     if a.g34:
@@ -190,7 +191,9 @@ def _prepare(a, mode, root):
 
 
 def _verifier(a):
-    if a.experiment == "G4F":
+    if a.experiment == "G4G":
+        import g4g_verify as verifier
+    elif a.experiment == "G4F":
         import g4f_verify as verifier
     elif a.experiment == "G4E":
         import g4e_verify as verifier
@@ -230,7 +233,7 @@ async def _workload(a, mode, root):
             _save(root / "current.json", trial)
             unit = (
                 "group"
-                if a.g33 or a.g34 or a.experiment in ("G4A", "G4B", "G4D", "G4E", "G4F")
+                if a.g33 or a.g34 or a.experiment in ("G4A", "G4B", "G4D", "G4E", "G4F", "G4G")
                 else "triple"
                 if a.g32
                 else "pair"
@@ -316,9 +319,9 @@ def main(argv=None, *, g31=False, g32=False, g33=False, experiment="G3", descrip
         report["diagnostics"] = diagnostics
     _save(a.out / "report.json", report)
     print(f"{report['status']}  {a.out}/report.json")
-    if a.experiment in ("G4B", "G4C", "G4D", "G4E", "G4F"):
-        if a.experiment == "G4F":
-            from g4f_verify import compact
+    if a.experiment in ("G4B", "G4C", "G4D", "G4E", "G4F", "G4G"):
+        if a.experiment in ("G4F", "G4G"):
+            compact = _verifier(a).compact
         elif a.experiment in ("G4D", "G4E"):
             from g4d_verify import compact
         elif a.experiment == "G4C":

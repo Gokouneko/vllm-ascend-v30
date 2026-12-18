@@ -10,18 +10,21 @@ from pathlib import Path
 import g3_verify
 import g4c_verify
 import g4f_metrics
+import g4f_plan
 from analyze_g4c import FIELDS, TPOT
 from g1_verify import require
 from g4e_verify import _counts
-from g4f_plan import ARMS, PAIRS, SHAPES, geometry, order, selected
+from g4f_plan import geometry, selected
 
 
 class Audit(g4c_verify.Audit):
     version = "G4F"
+    schedule = g4f_plan
+    contrasts = g4f_metrics.CONTRASTS
 
     def __init__(self, out):
         super().__init__(out)
-        self.per_cell = len(ARMS)
+        self.per_cell = len(self.schedule.ARMS)
 
     def receipt(self, record, side, t):
         require(
@@ -47,12 +50,17 @@ class Audit(g4c_verify.Audit):
         rows = geometry(side, n, suffix, arm)
         return g4c_verify._check_rows(dict(record, projection_probe=probe), side, t, rows)
 
+    def summarize(self, groups):
+        return g4f_metrics.summarize(
+            groups, arms=self.schedule.ARMS, pairs=self.schedule.PAIRS, contrasts=self.contrasts
+        )
+
     def _complete_cell(self):
-        # Interleaved groups. Consume six adjacent trials before starting the next load.
+        # Interleaved groups. Consume all adjacent trials before starting the next load.
         t = self.records[0]
         i, pair = t["cell"], t["pair"]
         require(
-            tuple(s["g4f_arm"] for s in self.records) == order(i, pair)
+            tuple(s["g4f_arm"] for s in self.records) == self.schedule.order(i, pair)
             and all((s["cell"], s["pair"]) == (i, pair) for s in self.records),
             "G4F order or pairing changed",
         )
@@ -67,9 +75,9 @@ class Audit(g4c_verify.Audit):
         require(len(self.groups[i]) == pair, "Missing G4F group")
         self.groups[i][pair] = group
         self.counts[t["phase"]] += 1
-        if pair == PAIRS:
+        if pair == self.schedule.PAIRS:
             groups = self.groups.pop(i)
-            result = g4f_metrics.summarize([groups[j] for j in range(PAIRS + 1)])
+            result = self.summarize([groups[j] for j in range(pair + 1)])
             self.cells.append(dict(cell=i, suffix=t["suffix"], background=t["background"], **result))
             self.cells.sort(key=lambda c: c["cell"])
         self.records, self.changes, self.observed = [], [], []
@@ -82,14 +90,14 @@ class Audit(g4c_verify.Audit):
             groups=dict(self.counts),
             frozen_rows=self.plan["frozen_rows"],
             e_layouts=self.plan["e_layouts"],
-            totals=g4f_metrics.totals(self.cells),
+            totals=g4f_metrics.totals(self.cells, contrasts=self.contrasts),
         )
 
     def finish(self):
         require(
             not self.groups
             and not (self.root / "profile.json").exists()
-            and len(self.cells) == len(SHAPES)
+            and len(self.cells) == len(self.schedule.SHAPES)
             and not (self.root / "g4d-values").exists(),
             "Incomplete G4F or unexpected online profiling",
         )

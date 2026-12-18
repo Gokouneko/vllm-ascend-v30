@@ -95,12 +95,12 @@ def _stats(rows, arms):
     return result
 
 
-def contrast(groups, arms):
+def contrast(groups, arms, *, pairs=PAIRS):
     warmup, *rows = [_pair(g, arms) for g in groups]
     require(
         warmup["pair"] == 0
-        and [r["pair"] for r in rows] == list(range(1, PAIRS + 1))
-        and Counter((r["input"], r["first"]) for r in rows) == {(s, a): 2 for s in STREAMS for a in arms},
+        and [r["pair"] for r in rows] == list(range(1, pairs + 1))
+        and Counter((r["input"], r["first"]) for r in rows) == {(s, a): pairs // 4 for s in STREAMS for a in arms},
         "Unbalanced G4F contrast",
     )
     matched = [r for r in rows if r["excluded"] is None]
@@ -115,14 +115,14 @@ def contrast(groups, arms):
     )
 
 
-def summarize(groups):
-    require(len(groups) == PAIRS + 1 and all(set(g) == set(ARMS) for g in groups), "Missing G4F runs")
-    comparisons = {f"{a}_vs_{b}": contrast(groups, (a, b)) for a, b in CONTRASTS}
+def summarize(groups, *, arms=ARMS, pairs=PAIRS, contrasts=CONTRASTS):
+    require(len(groups) == pairs + 1 and all(set(g) == set(arms) for g in groups), "Missing G4F runs")
+    comparisons = {f"{a}_vs_{b}": contrast(groups, (a, b), pairs=pairs) for a, b in contrasts}
     measurements = [
         dict(
             pair=g["B1"]["summary"]["pair"],
             input=g["B1"]["summary"]["g4c_stream"],
-            arms={arm: g[arm]["measurement"] for arm in ARMS},
+            arms={arm: g[arm]["measurement"] for arm in arms},
         )
         for g in groups
     ]
@@ -130,9 +130,9 @@ def summarize(groups):
     return dict(contrasts=comparisons, measurements=measurements, status="REVIEW" if review else "OK")
 
 
-def totals(cells):
+def totals(cells, *, contrasts=CONTRASTS):
     results = {}
-    for a, b in CONTRASTS:
+    for a, b in contrasts:
         name = f"{a}_vs_{b}"
         rows = [cell["contrasts"][name] for cell in cells]
         results[name] = dict(

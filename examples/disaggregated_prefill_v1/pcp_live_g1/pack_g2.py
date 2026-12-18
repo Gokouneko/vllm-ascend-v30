@@ -31,6 +31,7 @@ def main():
     variants.add_argument("--g4d", action="store_const", const="g4d", dest="version", help="Bundle G4D")
     variants.add_argument("--g4e", action="store_const", const="g4e", dest="version", help="Bundle G4E")
     variants.add_argument("--g4f", action="store_const", const="g4f", dest="version", help="Bundle G4F")
+    variants.add_argument("--g4g", action="store_const", const="g4g", dest="version", help="Bundle G4G")
     variants.add_argument("--g4c", action="store_const", const="g4c", dest="version", help="Bundle G4C")
     variants.add_argument(
         "--native", action="store_const", const="native", dest="version", help="Bundle native PCP accuracy control"
@@ -52,6 +53,9 @@ def main():
                 path = Path(item.filename)
                 base = EXPERIMENT if item.filename.startswith(EXPERIMENT + "/") else "vllm_ascend/worker"
                 contents = source.read(item)
+                if path.suffix == ".sh":
+                    # git archive can honor a Windows checkout's line-ending configuration.
+                    contents = contents.replace(b"\r\n", b"\n")
                 item.filename = base_name + "/" + path.relative_to(base).as_posix()
                 archive.writestr(item, contents)
             archive.writestr(base_name + "/REVISION", revision + "\n")

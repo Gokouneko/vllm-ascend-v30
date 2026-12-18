@@ -17,6 +17,7 @@ import g4_plan
 import g4a_plan
 import g4b_plan
 import g4c_plan
+import g4g_plan
 import g22_helper
 import g31_plan
 import g32_plan
@@ -479,6 +480,37 @@ class TestG22Worker(WorkerFixture):
             self.mod.save(self.folder / "armed.json", dict(plan, g4c_stream=stream))
             with self.subTest(stream=stream), self.assertRaisesRegex(ValueError, "[Aa]rmed"):
                 self.worker._forward_mixed(None, None, self.folder, plan, trace=True, extra={})
+
+    def test_g4g_native_repeat_and_frozen_e_share_one_link(self):
+        plan = dict(**self.plan, g3=True, g4g=True, nonce="tiny")
+        base = dict(cell=0, pair=1, background=2, suffix=8, phase="timing", accuracy_only=False, g4c_stream=2)
+        self.sequence = [
+            dict(
+                base,
+                index=i,
+                mode="C" if label == "E" else "B1",
+                append_arm="E" if label == "E" else "B1",
+                g4f_arm=label,
+                g4_candidate="OM",
+            )
+            for i, label in enumerate(("R", "E", "B1"))
+        ]
+        with (
+            patch.object(g4c_plan, "ROWS", {(8, 2): ((8, 6, 8), (6, 8, 10))}),
+            patch("g4e_mlp.MLPProbe._scan", side_effect=AssertionError("Unexpected MLP replay")),
+        ):
+            self._run_projection_trials(g4g_plan, plan)
+        for trial in self.sequence:
+            folder = trial_dir(self.folder, trial)
+            record = self.mod.read(folder, "worker")
+            self.assertEqual(record["g4f_arm"], trial["g4f_arm"])
+            if trial["mode"] == "B1":
+                self.assertNotIn("projection_probe", record)
+                self.assertFalse((folder / "helper.json").exists())
+                continue
+            for side, gate, down in (("worker", 8, 6), ("helper", 10, 4)):
+                mlp = self.mod.read(folder, side)["projection_probe"]["mlp_probe"]
+                self.assertEqual(mlp["counts"], {"gate_up": [[gate]] * CFG.layers, "down": [[down]] * CFG.layers})
 
     def test_g4c_frozen_heights_without_capture_in_warmup_or_timing(self):
         from g4a_probe import AppendProbe

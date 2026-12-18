@@ -68,10 +68,10 @@ def run_helper(worker, request, port, worker_state):
             for key in ("g32_label", "g33_label", "g34_label", "phase", "g4_candidate", "append_arm", "search_index"):
                 require(entry.get(key) == trial.get(key), f"D and H selected different {key} values")
             probe = None
-            if plan.get("g4f"):
+            if plan.get("g4f") or plan.get("g4g"):
                 from g4f_probe import TimingProbe
 
-                require(entry["g4f_arm"] == trial["g4f_arm"], "Wrong G4F timing arm")
+                require(entry["g4f_arm"] == trial["g4f_arm"], "Wrong frozen timing arm")
                 probe = TimingProbe(model, layout, trial["background"], "H", entry)
             elif plan.get("g4e"):
                 from g4e_probe import SplitProbe

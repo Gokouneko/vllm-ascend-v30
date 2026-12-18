@@ -1,6 +1,8 @@
 # PR #19884 · Decoder 本地续写的真实 PCP 实验
 
-**当前计时实验为 [G4F 比较四种 PCP 路径与原生重复基准](G4F.md)。** 通过 `pack_g2.py --g4f` 打包，运行 [run_g4f.sh](run_g4f.sh)，带回 `summary.json`。无需重跑之前的实验。
+**当前实验为 [G4G 复测 4096 续写的整段 TPOT](G4G.md)。** 使用 `pack_g2.py --g4g` 打包，运行 [run_g4g.sh](run_g4g.sh)，带回 `summary.json`。同一包支持离线复核 G4F 的逐 token 耗时。
+
+[G4F 第 1 轮](G4F-run1.md) 复核了[四种 PCP 路径和原生重复](G4F.md)。4096 两档都降低了混步耗时和最长停顿，背景 TPOT 方向相反。
 
 [G4E 第 1 轮](G4E-run1.md) 已验证两端独立调节 MLP 投影的行数。[G4E 实验方法](G4E.md) 介绍如何回放真实输入和复核精度。
 

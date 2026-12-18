@@ -10,6 +10,7 @@ from itertools import combinations
 from unittest.mock import patch
 
 import g4c_plan
+import g4g_verify
 import launch_g4f
 from g1_verify import LAYERS, digest
 from g4b_plan import OPS
@@ -160,6 +161,13 @@ class TestG4F(AutoFixture):
                 self.assertEqual(r["d_exchange_ms"] is None, r["arm"] in ("B1", "R"))
         self.assertEqual(digest["cells"][0]["contrasts"]["B1_vs_U"]["exclusions"][0]["events"], [event])
         self.assertEqual(report, json.loads(json.dumps(verify(out))))
+        review = g4g_verify.compact(g4g_verify.verify(out, g4f=True))
+        for cell in review["cells"]:
+            windows = cell.pop("windows")
+            events = cell.pop("events")
+            self.assertEqual(events["B1_vs_E"]["streams"], cell["background"] * PAIRS)
+            self.assertEqual(windows["native_mean_vs_E"]["all"]["groups"], PAIRS)
+        self.assertEqual(json.loads(json.dumps(review)), digest)
         trial = next(t for t in self.sequence if t["g4f_arm"] == "E")
         for rank, field in (("worker", "counts"), ("helper", "selected"), ("helper", "first_bad")):
             path = trial_dir(self.root, trial) / f"{rank}.json"
