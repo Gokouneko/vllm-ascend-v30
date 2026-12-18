@@ -157,6 +157,12 @@ class MixedAppend(Append):
             require(result.ndim == 2 and len(result) == self.n + 1, "Wrong sampler output rows")
             # Preserve the native logits. Only copy this small greedy trace to the CPU.
             self.record.update(vocab_size=result.shape[-1], top1=result.argmax(dim=-1).cpu().tolist())
+            if self.record.get("g4d"):
+                from g4d_capture import persist
+
+                self.record["append_logits_sha256"] = persist(
+                    self.folder.parents[1] / "g4d-values", result[-1], logits=True
+                )
             self.sampled = True
             return result
 

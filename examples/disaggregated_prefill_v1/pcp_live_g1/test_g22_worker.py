@@ -547,6 +547,64 @@ class TestG22Worker(WorkerFixture):
                     expected["stages"] = {side: spans[side]}
                 self.assertEqual(record["projection_probe"], expected)
 
+    def test_g4d_numeric_evidence_and_unpadded_rows_on_each_rank(self):
+        import g4d_plan
+        from g4d_numeric import compare
+
+        plan = dict(
+            **self.plan,
+            g3=True,
+            g4d=True,
+            accuracy_only=True,
+            nonce="tiny",
+            lengths=list(g4d_plan.LENGTHS),
+            backgrounds=list(g4d_plan.BACKGROUNDS),
+            pairs=g4d_plan.GROUPS,
+        )
+        with (
+            patch.object(g4d_plan, "SHAPES", ((8, 2),)),
+            patch.object(g4c_plan, "SHAPES", ((8, 2),)),
+            patch.object(g4c_plan, "ROWS", {(8, 2): ((8, 10, 8), (6, 8, 10))}),
+            patch("g4b_probe.Search", side_effect=AssertionError("Unexpected geometry search")),
+        ):
+            plan["frozen_rows"] = g4c_plan.layouts()
+            self.sequence = g4d_plan.trials(plan)
+            native = self._run_projection_trials(g4d_plan, plan)
+        self.assertCountEqual([t["append_arm"] for t in self.sequence], ["B1", "L", "H0", "U"] * 4)
+        store = self.folder / "g4d-values"
+        self.assertEqual(native["append_arm"], "B1")
+        logits = (store / (native["append_logits_sha256"] + ".bin")).read_bytes()
+        self.assertEqual(logits, (2 * self.expected[-1].float()).numpy().tobytes())
+        # The last two logical pages are reversed in the physical cache.
+        state = native["g4"]["append_state"]
+        self.assertEqual(state["h_v"][1], fingerprint(self.pools[1][1, [11, 10]]))
+        self.assertEqual(state["last_hidden"], fingerprint(self.expected[-1]))
+        for t in self.sequence:
+            folder = trial_dir(self.folder, t)
+            worker = self.mod.read(folder, "worker")
+            arm = t["append_arm"]
+            self.assertEqual(worker["append_arm"], arm)
+            result = compare(
+                store, native, worker, layers=CFG.layers, heads=CFG.kv_heads, dim=CFG.dim, hidden=CFG.hidden
+            )
+            self.assertEqual((result["d_kv_changed"], result["h_kv_changed"]), (0, 0))
+            self.assertEqual(result["logits"]["different_values"], 0)
+            self.assertEqual(result["hidden"]["different_values"], 0)
+            if arm == "B1":
+                self.assertFalse((folder / "helper.json").exists())
+                continue
+            # H0 removes only the helper's padding. U also shortens D's local mixed projections.
+            qkv, o, mlp = (6, 6, 6) if arm == "U" else (8, 10, 8)
+            self.assertEqual(worker["projection_probe"]["padded"], {"qkv": [qkv, 0, 6, CFG.layers]})
+            self.assertEqual(worker["g4"]["o_rows"], [o] * CFG.layers)
+            self.assertEqual(worker["g4"]["mlp_rows"], [[mlp]] * CFG.layers)
+            h_rows = dict(qkv=[6, 0, 4, CFG.layers], o=[8, 0, 4, CFG.layers], mlp=[10, 6, 4, CFG.layers])
+            if arm in ("H0", "U"):
+                h_rows = dict.fromkeys(("qkv", "o", "mlp"), [4, 0, 4, CFG.layers])
+            helper = self.mod.read(folder, "helper")
+            self.assertEqual(helper["projection_probe"]["padded"], h_rows)
+            self.assertEqual(helper["projection_probe"]["arm"], arm)
+
     def test_g4_repeated_dynamic_splits_and_native_skips_share_one_prefix(self):
         from test_g4 import good_row
 

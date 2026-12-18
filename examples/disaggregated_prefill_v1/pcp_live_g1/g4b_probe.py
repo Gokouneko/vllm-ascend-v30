@@ -17,7 +17,7 @@ class RowProbe(AppendProbe):
         capture = not frozen or entry["phase"] == "trace"
         if frozen:
             require(
-                entry["append_arm"] == "L"
+                entry["append_arm"] in (("L", "H0", "U") if entry.get("g4d") else ("L",))
                 and "search_index" not in entry
                 and entry["phase"] in ("trace", "warmup", "timing")
                 and entry.get("accuracy_only") is capture,
@@ -29,7 +29,7 @@ class RowProbe(AppendProbe):
         scan = not frozen and entry["trial_index"] == entry["search_index"]
         grid = candidates(side, n, 2 * cfg.half)
         require(
-            self.arm in ("F", "L")
+            self.arm in (("L", "H0", "U") if frozen else ("F", "L"))
             and (not scan or self.arm == "F")
             and (decode is not None) == (side == "D")
             and set(rows) == set(OPS)

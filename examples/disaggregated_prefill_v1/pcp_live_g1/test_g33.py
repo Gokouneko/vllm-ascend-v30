@@ -142,6 +142,9 @@ class FourArmFixture(unittest.TestCase):
         self.receipts(folder, t)
         return self.last
 
+    def check_checkpoint(self, cells, checkpoint):
+        self.assertEqual(cells, checkpoint)
+
     @patch("test_g3_sizes._http_client", _streaming_client)
     def run_review(self, launch, receipts):
         self.receipts = receipts
@@ -163,7 +166,7 @@ class FourArmFixture(unittest.TestCase):
         self.assertEqual(status.exception.code, 1)
         report = read(out / "report.json")
         self.assertEqual(report["status"], self.expected_status, report.get("error") or report.get("errors"))
-        self.assertEqual(report["cells"], read(out / "partial.json")["cells"])
+        self.check_checkpoint(report["cells"], read(out / "partial.json")["cells"])
         self.assertFalse((out / "SUCCESS").exists())
         return out, report
 

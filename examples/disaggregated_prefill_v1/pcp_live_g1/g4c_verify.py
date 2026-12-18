@@ -35,7 +35,13 @@ def _receipt(record, side, t):
         else:
             require("projection_probe" not in record, "Instrumented B1 timing trial")
         return None, None
-    rows = geometry(side, n, suffix)
+    arm = t["append_arm"]
+    if arm == "L":
+        rows = geometry(side, n, suffix)
+    else:
+        import g4d_plan
+
+        rows = g4d_plan.geometry(side, n, suffix, arm)
     if side == "D":
         require(
             record["row_plan"] == rows and all(type(x) is int for pair in record["row_plan"].values() for x in pair),
@@ -43,12 +49,12 @@ def _receipt(record, side, t):
         )
     local = suffix // 2 + (n if side == "D" else 0)
     expected = {op: [*rows[op], local, LAYERS] for op in (OPS if side == "H" else ("qkv",))}
-    check_receipt(record["projection_probe"], side, "L", expected, capture=trace)
+    check_receipt(record["projection_probe"], side, arm, expected, capture=trace)
     return rows["o"][0], rows["mlp"][0]
 
 
 def _trace_result(pairs, n):
-    require(len(pairs) == 2, "Expected one trace pair before and one after timing for each input")
+    require(len(pairs) == 2, "Expected two trace pairs for each input")
     result = _compare(pairs, n)
     trace = result["trace"]
     diagnosis = trace["diagnosis"]
@@ -111,7 +117,10 @@ class Audit(g3_verify.Audit):
 
     def __init__(self, out):
         super().__init__(out)
-        require(self.config["bg_output"] == 128 and self.config["experiment"] == self.version, "Wrong G4C config")
+        require(
+            self.config["bg_output"] == 128 and self.config["experiment"] == self.version,
+            "Wrong frozen sweep configuration",
+        )
         self.per_cell = 2
         self.observed = []
         self.groups = defaultdict(lambda: defaultdict(list))

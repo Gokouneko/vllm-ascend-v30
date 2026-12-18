@@ -22,6 +22,13 @@ class RecheckProbe(MixedProbe):
 
     def __init__(self, step, runner, *, version):
         super().__init__(step, runner, version=version)
+        self.state_digest = fingerprint
+        if step.record.get("g4d"):
+            from functools import partial
+
+            from g4d_capture import persist
+
+            self.state_digest = partial(persist, step.folder.parents[1] / "g4d-values")
         self.o_rows = []
         self.o_height = self.full if self.label in ("OM", "OS") else self.rows
         self.accuracy_only = step.record.get("accuracy_only") is True
@@ -38,14 +45,14 @@ class RecheckProbe(MixedProbe):
 
     def _append_state(self, last, layers):
         require(last.shape == (self.n + 1, self.cfg.hidden), "Missing final append hidden row")
-        state = dict(d_k=[], d_v=[], h_k=[], h_v=[], last_hidden=fingerprint(last[-1]))
+        state = dict(d_k=[], d_v=[], h_k=[], h_v=[], last_hidden=self.state_digest(last[-1]))
         halves = self.append_slots.split(self.cfg.half)
         for layer in layers:
             # B1 uses the same logical boundary. Materialize only one half of one cache tensor at a time.
             for field, pool in zip(("k", "v"), layer.kv_cache):
                 rows = pool.view(-1, self.cfg.kv_heads, self.cfg.dim)
                 for side, slots in zip(("d", "h"), halves):
-                    state[f"{side}_{field}"].append(fingerprint(rows.index_select(0, slots)))
+                    state[f"{side}_{field}"].append(self.state_digest(rows.index_select(0, slots)))
         return state
 
     def _repeat(self, name, original, x):
