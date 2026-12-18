@@ -9,6 +9,7 @@ from collections import Counter
 from unittest.mock import patch
 
 import launch_g4c
+from analyze_g4c import FIELDS, _repeats, analyze, sensitivity
 from g1_verify import LAYERS
 from g4_plan import BACKGROUNDS, LENGTHS, SHAPES
 from g4b_plan import OPS
@@ -68,12 +69,69 @@ class TestPlan(unittest.TestCase):
             trials(plan)
 
 
+class TestSensitivity(unittest.TestCase):
+    def test_balance_by_input_and_leave_one_pair_out(self):
+        def pair(i, stream, first, change):
+            return dict(pair=i, input=stream, first=first, delta_ms=dict.fromkeys(FIELDS, change))
+
+        rows = [pair(1, 1, "B1", -3), pair(3, 1, "L", -1), pair(2, 2, "L", 1), pair(4, 2, "B1", 3)]
+        result = sensitivity(rows + [pair(5, 1, "B1", -3)])
+        self.assertEqual(result["order_balanced_ms"][TPOT], -0.5)
+        self.assertEqual(result["input_order_balanced_ms"][TPOT], 0)
+        self.assertEqual(result["by_input_ms"]["2"][TPOT], 2)
+        self.assertEqual(result["leave_one_out_range_ms"][TPOT], [-1.5, 0])
+        partial = sensitivity(rows[:-1])
+        self.assertIsNone(partial["input_order_balanced_ms"])
+        self.assertIsNone(partial["by_input_ms"]["2"])
+        self.assertEqual(partial["unestimable_deletions"], [1])
+        self.assertIsNone(sensitivity(rows[:1])["order_balanced_ms"])
+        self.assertIsNone(sensitivity([])["leave_one_out_range_ms"][TPOT])
+
+    def test_repetition_requires_matching_input_output_and_opposite_position(self):
+        plan = {
+            ("trace", pair, arm): dict(index=i, g4c_stream=1)
+            for i, (pair, arm) in enumerate(((1, "B1"), (1, "L"), (3, "L"), (3, "B1")))
+        }
+        controls = {
+            arm: dict(eligible=1, observations=[dict(trial=trial, output="opposite", mixed_position=34)])
+            for arm, trial in (("B1", 3), ("L", 2))
+        }
+        event = dict(
+            phase="trace",
+            pair=1,
+            trials=[0, 1],
+            g4c_stream=1,
+            same_input=True,
+            controls=controls,
+            mixed_positions=[[33], [34]],
+        )
+        self.assertEqual(_repeats(event, plan), {"B1": [3], "L": []})
+        controls["B1"]["observations"][0]["output"] = "own"
+        self.assertEqual(_repeats(event, plan), {"B1": [], "L": []})
+        controls["B1"]["observations"][0]["trial"] = 2
+        with self.assertRaisesRegex(ValueError, "same-arm"):
+            _repeats(event, plan)
+
+
 class TestG4C(AutoFixture):
     expected_status = "G4C_REVIEW"
 
     def _check_diagnosis(self, out):
         short = review(out / "summary.json")
         full = review(out)
+        stats = analyze(full)
+        self.assertEqual(stats["status"], "G4C_REVIEW")
+        self.assertEqual(stats["overall"]["pairs"], 48)
+        for cell in stats["cells"]:
+            self.assertEqual(cell["counts_b1_first_l_first"], {"1": [2, 2], "2": [2, 2]})
+            self.assertEqual(cell["input_order_balanced_ms"][TPOT], cell["order_balanced_ms"][TPOT])
+        with self.assertRaisesRegex(ValueError, "full run directory"):
+            analyze(short)
+        pair = full["cells"][0]["details"]["valid_pairs"][0]
+        pair["trials"].reverse()
+        with self.assertRaisesRegex(ValueError, "timing pair order"):
+            analyze(full)
+        pair["trials"].reverse()
         self.assertEqual(full.pop("source"), "run_directory")
         self.assertEqual(short.pop("source"), "summary")
         self.assertEqual(short["cells"][0]["verdict"]["inputs"]["2"]["status"], "REVIEW")
