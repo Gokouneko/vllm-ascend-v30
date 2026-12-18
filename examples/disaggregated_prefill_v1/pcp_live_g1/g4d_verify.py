@@ -12,7 +12,7 @@ import g4c_verify
 from g1_verify import require
 from g4b_summary import _comparison
 from g4c_plan import STREAMS
-from g4d_plan import ARMS, GROUPS, SHAPES
+from g4d_plan import ARMS, SHAPES
 from g4r_diagnosis import _contrast
 
 SPLITS = tuple(k for k in ARMS if k != "B1")
@@ -22,11 +22,11 @@ def _worker_ids(groups):
     return [{arm: item["summary"]["index"] for arm, item in group.items()} for group in groups]
 
 
-def _cell_input(groups, n):
-    checks = {arm: g4c_verify._trace_result([(g["B1"], g[arm]) for g in groups], n) for arm in SPLITS}
+def _cell_input(groups, n, splits, contrasts):
+    checks = {arm: g4c_verify._trace_result([(g["B1"], g[arm]) for g in groups], n) for arm in splits}
     # These observations reuse the same trials. Never add them to the number of B1 pairs.
     direct = {}
-    for left, right in (("L", "H0"), ("H0", "U")):
+    for left, right in contrasts:
         pairs = {i: (g[left], g[right]) for i, g in enumerate(groups)}
         direct[f"{left}_vs_{right}"] = _contrast(pairs, n)[0]
     return dict(trials=_worker_ids(groups), comparisons=checks, direct_decode=direct)
@@ -51,9 +51,9 @@ def _numbers(store, workers, data):
             result["status"] = "REVIEW"
 
 
-def _totals(cells):
+def _totals(cells, splits=SPLITS):
     totals = {}
-    for arm in SPLITS:
+    for arm in splits:
         records = [v["comparisons"][arm] for c in cells for v in c["inputs"].values()]
         paired = [r["trace"]["diagnosis"]["paired"] for r in records]
         numeric = [item for r in records for item in r["numbers"]]
@@ -85,14 +85,20 @@ def _totals(cells):
 
 class Audit(g4c_verify.Audit):
     version = "G4D"
+    variants = ARMS
+    contrasts = (("L", "H0"), ("H0", "U"))
 
     def __init__(self, out):
         super().__init__(out)
-        require(self.config.get("accuracy_only") is True, "G4D must be accuracy-only")
-        self.per_cell = GROUPS * len(ARMS)
+        require(self.config.get("accuracy_only") is True, "Expected accuracy-only experiment")
+        self.splits = tuple(k for k in self.variants if k != "B1")
+        self.per_cell = self.plan["pairs"] * len(self.variants)
 
     def _observe(self, turns, worker, summary):
-        require(worker.get("g4d") is True and worker.get("append_logits_sha256"), "Missing G4D numerical evidence")
+        require(
+            worker.get(self.version.lower()) is True and worker.get("append_logits_sha256"),
+            "Missing numerical evidence",
+        )
         super()._observe(turns, worker, summary)
 
     def _complete_cell(self):
@@ -106,11 +112,11 @@ class Audit(g4c_verify.Audit):
             helper = run["helper"]
             require((helper is None) == (arm == "B1"), "Wrong G4D helper participation")
             if helper is not None:
-                g4c_verify._receipt(helper, "H", t)
+                self.receipt(helper, "H", t)
                 item["stages"].update(helper["projection_probe"]["stages"])
             groups[t["g4c_stream"]][(t["pair"] - 1) // len(STREAMS)][arm] = item
-        require(all(set(g) == set(ARMS) for rows in groups.values() for g in rows), "Incomplete G4D controls")
-        inputs = {str(k): _cell_input(rows, n) for k, rows in groups.items()}
+        require(all(set(g) == set(self.variants) for rows in groups.values() for g in rows), "Incomplete G4D controls")
+        inputs = {str(k): _cell_input(rows, n, self.splits, self.contrasts) for k, rows in groups.items()}
         self.cells.append(dict(cell=index, suffix=suffix, background=n, inputs=inputs, status="PENDING_NUMERIC"))
         self.records, self.changes, self.observed = [], [], []
 
@@ -126,7 +132,7 @@ class Audit(g4c_verify.Audit):
         )
         workers = [arm["worker"] for arm in self.arms]
         for cell in self.cells:
-            review = False
+            review = bool(cell.get("review_reasons"))
             for data in cell["inputs"].values():
                 _numbers(self.root / "g4d-values", workers, data)
                 review |= any(r["status"] != "OK" for r in data["comparisons"].values())
@@ -136,8 +142,8 @@ class Audit(g4c_verify.Audit):
                 )
             cell["status"] = "REVIEW" if review else "OK"
         result = g3_verify.Audit.finish(self)
-        require(result["link"]["splits"] == len(self.sequence) * len(SPLITS) // len(ARMS), "Wrong G4D split count")
-        return dict(result, totals=_totals(self.cells))
+        require(result["link"]["splits"] == sum(t["mode"] == "C" for t in self.sequence), "Wrong G4D split count")
+        return dict(result, totals=_totals(self.cells, self.splits))
 
 
 def verify(out):
@@ -162,7 +168,9 @@ def compact(report):
         for k, data in cell["inputs"].items():
             checks = {arm: _summary(r) for arm, r in data["comparisons"].items()}
             inputs[k] = dict(data, comparisons=checks)
-        result["cells"].append(dict(cell, inputs=inputs))
+        row = dict(cell, inputs=inputs)
+        row.pop("scan", None)
+        result["cells"].append(row)
     return result
 
 

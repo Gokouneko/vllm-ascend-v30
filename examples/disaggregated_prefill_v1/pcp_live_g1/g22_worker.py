@@ -31,7 +31,7 @@ class G22Worker(G2Worker):
         self._g2_plan["background"] = self._trial["background"] if self._suite.get("g3") else self._suite["background"]
         if self._trial.get("suffix", 4096) != 4096:
             self._g2_plan["suffix"] = self._trial["suffix"]
-        if self._suite.get("g4c") or self._suite.get("g4d"):
+        if "g4c_stream" in self._trial:
             self._g2_plan["g4c_stream"] = self._trial["g4c_stream"]
 
     def _connect(self, state, request):
@@ -95,11 +95,18 @@ class G22Worker(G2Worker):
             extra.update(cell=self._trial["cell"], suffix=self._trial["suffix"])
         if self._suite.get("g31"):
             extra["layout"] = self._trial["layout"]
-        if any(self._suite.get(v) for v in ("g4", "g4r", "g4a", "g4b", "g4c", "g4d")):
+        if any(self._suite.get(v) for v in ("g4", "g4r", "g4a", "g4b", "g4c", "g4d", "g4e")):
             extra["g4"] = True
         if extra.get("g4") and self._suite.get("accuracy_only"):
             extra["accuracy_only"] = True
-        if self._suite.get("g4d"):
+        if self._suite.get("g4e"):
+            import g4e_plan
+
+            trial = self._trial
+            extra.update(g4e=True, scan_index=trial["scan_index"])
+            if trial["mode"] == "C":
+                extra["row_plan"] = g4e_plan.geometry("D", trial["background"], trial["suffix"], trial["append_arm"])
+        elif self._suite.get("g4d"):
             import g4d_plan
 
             trial = self._trial

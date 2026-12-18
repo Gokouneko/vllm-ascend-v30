@@ -1,6 +1,8 @@
 # PR #19884 · Decoder 本地续写的真实 PCP 实验
 
-**当前精度实验为 [G4D 分别去掉 H 和 D 卡补行](G4D.md)。** 先看[原生 PCP 第 1 轮复核](Native-PCP-run1.md)。通过 `pack_g2.py --g4d` 打包，运行 [run_g4d.sh](run_g4d.sh)，带回 `summary.json`。无需先运行 G4C。
+**当前精度实验为 [G4E 分开验证 MLP 两次投影的行数](G4E.md)。** 通过 `pack_g2.py --g4e` 打包，运行 [run_g4e.sh](run_g4e.sh)，带回 `summary.json`。无需重跑之前的实验。
+
+[G4D 去掉两端补行](G4D.md) 的[第 1 轮结果](G4D-run1.md)与[原生 PCP 对照](Native-PCP-run1.md)解释了为什么还要检查背景 Decode 和续写 KV。
 
 **[原生 Prefiller PCP 精度对照](Native-PCP.md)** 通过 `pack_g2.py --native` 打包，运行 [run_native.sh](run_native.sh) 比较 PCP=1 和 PCP=2。独立使用两张卡，带回 `summary.json`。
 

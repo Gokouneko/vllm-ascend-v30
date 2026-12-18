@@ -15,9 +15,10 @@ class RowProbe(AppendProbe):
     def __init__(self, model, cfg, n, side, entry, rows, *, decode=None, frozen=False):
         # F and L wrap the same modules. D o_proj and MLP are owned by the decode observer.
         capture = not frozen or entry["phase"] == "trace"
+        variants = ("L", "E") if entry.get("g4e") else ("L", "H0", "U") if entry.get("g4d") else ("L",)
         if frozen:
             require(
-                entry["append_arm"] in (("L", "H0", "U") if entry.get("g4d") else ("L",))
+                entry["append_arm"] in variants
                 and "search_index" not in entry
                 and entry["phase"] in ("trace", "warmup", "timing")
                 and entry.get("accuracy_only") is capture,
@@ -29,7 +30,7 @@ class RowProbe(AppendProbe):
         scan = not frozen and entry["trial_index"] == entry["search_index"]
         grid = candidates(side, n, 2 * cfg.half)
         require(
-            self.arm in (("L", "H0", "U") if frozen else ("F", "L"))
+            self.arm in (variants if frozen else ("F", "L"))
             and (not scan or self.arm == "F")
             and (decode is not None) == (side == "D")
             and set(rows) == set(OPS)

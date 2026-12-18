@@ -157,7 +157,7 @@ class MixedAppend(Append):
             require(result.ndim == 2 and len(result) == self.n + 1, "Wrong sampler output rows")
             # Preserve the native logits. Only copy this small greedy trace to the CPU.
             self.record.update(vocab_size=result.shape[-1], top1=result.argmax(dim=-1).cpu().tolist())
-            if self.record.get("g4d"):
+            if self.record.get("g4d") or self.record.get("g4e"):
                 from g4d_capture import persist
 
                 self.record["append_logits_sha256"] = persist(
@@ -330,9 +330,14 @@ class G2Worker(NPUWorker):
                 step.split and (frozen or (extra.get("accuracy_only") and extra["phase"] == "trace")),
                 "Expected split with projection heights",
             )
-            append_probe = RowProbe(
-                step.model, layout, step.n, "D", extra, extra["row_plan"], decode=probe, frozen=frozen
-            )
+            if extra.get("g4e"):
+                from g4e_probe import SplitProbe
+
+                append_probe = SplitProbe(step.model, layout, step.n, "D", extra, folder.parents[1], decode=probe)
+            else:
+                append_probe = RowProbe(
+                    step.model, layout, step.n, "D", extra, extra["row_plan"], decode=probe, frozen=frozen
+                )
         with step.model_step(probe), step.sampler(), ExitStack() as stack:
             if append_probe is None and "append_arm" in extra and (not frozen or extra["accuracy_only"]):
                 from g4a_probe import AppendProbe

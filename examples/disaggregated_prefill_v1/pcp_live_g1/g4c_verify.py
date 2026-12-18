@@ -42,6 +42,12 @@ def _receipt(record, side, t):
         import g4d_plan
 
         rows = g4d_plan.geometry(side, n, suffix, arm)
+    return _check_rows(record, side, t, rows)
+
+
+def _check_rows(record, side, t, rows):
+    arm, n, suffix = t["append_arm"], t["background"], t["suffix"]
+    trace = t["phase"] == "trace"
     if side == "D":
         require(
             record["row_plan"] == rows and all(type(x) is int for pair in record["row_plan"].values() for x in pair),
@@ -114,6 +120,7 @@ def _totals(cells):
 
 class Audit(g3_verify.Audit):
     version = "G4C"
+    receipt = staticmethod(_receipt)
 
     def __init__(self, out):
         super().__init__(out)
@@ -136,7 +143,7 @@ class Audit(g3_verify.Audit):
             "Unexpected G4C route or instrumentation",
         )
         summary["g4_label"] = "B1" if arm == "B1" else summary["g4_candidate"]
-        o_rows, mlp_rows = _receipt(worker, "B1" if arm == "B1" else "D", summary)
+        o_rows, mlp_rows = self.receipt(worker, "B1" if arm == "B1" else "D", summary)
         extra = _check_execution(worker, summary, o_rows=o_rows)
         item = observe_mlp(turns, worker, summary, version="g4", stages=R_STAGES, extra_keys=extra, mlp_rows=mlp_rows)
         require(item["trace"]["order"], "Cannot compare G4C without the true runner order")
@@ -151,7 +158,7 @@ class Audit(g3_verify.Audit):
             helper = arm["helper"]
             require((helper is None) == (summary["append_arm"] == "B1"), "Wrong G4C helper participation")
             if helper is not None:
-                _receipt(helper, "H", summary)
+                self.receipt(helper, "H", summary)
                 if summary["phase"] == "trace":
                     item["stages"].update(helper["projection_probe"]["stages"])
         a, b = self.observed

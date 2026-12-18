@@ -605,6 +605,97 @@ class TestG22Worker(WorkerFixture):
             self.assertEqual(helper["projection_probe"]["padded"], h_rows)
             self.assertEqual(helper["projection_probe"]["arm"], arm)
 
+    def test_g4e_selects_independent_mlp_blocks_on_both_ranks(self):
+        import g4e_plan
+        from g4d_numeric import compare
+
+        plan = dict(
+            **self.plan,
+            g3=True,
+            g4e=True,
+            accuracy_only=True,
+            nonce="tiny",
+            lengths=list(g4e_plan.LENGTHS),
+            backgrounds=list(g4e_plan.BACKGROUNDS),
+            pairs=g4e_plan.GROUPS,
+        )
+        seen = {}
+
+        def attach(model, make_mlp):
+            # Only the second layer dislikes its unsplit local height. Make D and H fail different projections.
+            TestG22Worker._attach_projections(model, make_mlp)
+            mlp = model.model.layers[1].mlp
+            side = "D" if model is self.model else "H"
+            if side == "D":
+                mlp.gate_up_proj.forward = lambda x: x + 1 if len(x) == 6 else x
+            else:
+                mlp.down_proj.forward = lambda x: x + 1 if len(x) == 4 else x
+
+            def watch(_module, args, _result, op):
+                if (self.folder / "warm_helper.json").exists() and self.worker._trial["mode"] == "C":
+                    seen[side, op].append(len(args[0]))
+
+            for op in g4e_plan.OPS:
+                seen[side, op] = []
+                hook = getattr(mlp, op + "_proj").register_forward_hook(partial(watch, op=op))
+                self.stack.callback(hook.remove)
+
+        with (
+            patch.object(g4e_plan, "SHAPES", ((8, 2),)),
+            patch.object(g4c_plan, "SHAPES", ((8, 2),)),
+            patch.object(g4c_plan, "ROWS", {(8, 2): ((8, 10, 8), (6, 8, 10))}),
+            patch.object(self, "_attach_projections", attach),
+        ):
+            plan["frozen_rows"] = g4c_plan.layouts()
+            self.sequence = g4e_plan.trials(plan)
+            native = self._run_projection_trials(g4e_plan, plan)
+        choices = {
+            "D": dict(gate_up=[[4, 4, 0], [2, 2, 0]], down=[[6, 6, 0]]),
+            "H": dict(gate_up=[[4, 4, 0]], down=[[2, 2, 0], [2, 2, 0]]),
+        }
+        self.assertCountEqual([t["append_arm"] for t in self.sequence], ["B1", "L", "E"] * 4)
+        for t in self.sequence:
+            folder = trial_dir(self.folder, t)
+            worker = self.mod.read(folder, "worker")
+            arm = t["append_arm"]
+            result = compare(
+                self.folder / "g4d-values",
+                native,
+                worker,
+                layers=CFG.layers,
+                heads=CFG.kv_heads,
+                dim=CFG.dim,
+                hidden=CFG.hidden,
+            )
+            self.assertEqual((result["d_kv_changed"], result["h_kv_changed"]), (0, 0))
+            self.assertEqual(result["logits"]["different_values"], 0)
+            self.assertEqual(result["hidden"]["different_values"], 0)
+            if arm == "B1":
+                self.assertFalse((folder / "helper.json").exists())
+                continue
+            self.assertEqual(worker["g4"]["mlp_rows"], [[8 if arm == "L" else 6]] * CFG.layers)
+            for side, record, height in (("D", worker, 8), ("H", self.mod.read(folder, "helper"), 10)):
+                probe = record["projection_probe"]
+                self.assertEqual(probe["stages"][side], native["projection_probe"]["stages"][side])
+                if t["index"] == 0:
+                    scan = probe["mlp_probe"]
+                    for op in g4e_plan.OPS:
+                        self.assertEqual(scan["counts"][op], [[height]] * CFG.layers)
+                        bad = scan["first_bad"][op]
+                        self.assertEqual(bad[0], 1 if len(choices[side][op]) == 2 else None)
+                        self.assertIsNone(bad[-1])
+                elif arm == "E":
+                    execution = probe["mlp_probe"]
+                    self.assertEqual(execution["selected"], choices[side])
+                    for op, blocks in choices[side].items():
+                        self.assertEqual(execution["counts"][op], [[b[1] for b in blocks]] * CFG.layers)
+                else:
+                    self.assertNotIn("mlp_probe", probe)
+        # Neither same-input replays nor the two physical blocks should fire extra live module hooks.
+        for (side, _), calls in seen.items():
+            heights = {"D": {"L": 8, "E": 6}, "H": {"L": 10, "E": 4}}[side]
+            self.assertEqual(calls, [heights[t["append_arm"]] for t in self.sequence if t["mode"] == "C"])
+
     def test_g4_repeated_dynamic_splits_and_native_skips_share_one_prefix(self):
         from test_g4 import good_row
 

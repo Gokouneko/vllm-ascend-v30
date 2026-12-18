@@ -22,12 +22,12 @@ def validate_suffix(suffix):
 def input_rngs(seed, stream, experiment=None):
     """Keep the resident prime identical while varying G4C append/reuse and background inputs."""
     prime = random.Random(seed)
-    if stream is None and experiment not in ("G4C", "G4D"):
+    if stream is None and experiment not in ("G4C", "G4D", "G4E"):
         # Earlier experiments draw prime, append and reuse from one continuous generator.
         target = prime
         background = random.Random(f"g2-bg-{seed}")
     else:
-        if type(stream) is not int or stream not in (1, 2) or experiment not in (None, "G4C", "G4D"):
+        if type(stream) is not int or stream not in (1, 2) or experiment not in (None, "G4C", "G4D", "G4E"):
             raise ValueError("Expected G4C input stream 1 or 2")
         target = random.Random(f"g4c-append-{seed}-{stream}")
         background = random.Random(f"g4c-bg-{seed}-{stream}")

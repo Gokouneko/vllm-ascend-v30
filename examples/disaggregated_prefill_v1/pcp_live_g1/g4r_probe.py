@@ -23,7 +23,7 @@ class RecheckProbe(MixedProbe):
     def __init__(self, step, runner, *, version):
         super().__init__(step, runner, version=version)
         self.state_digest = fingerprint
-        if step.record.get("g4d"):
+        if step.record.get("g4d") or step.record.get("g4e"):
             from functools import partial
 
             from g4d_capture import persist

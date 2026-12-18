@@ -24,7 +24,7 @@ from launch_g21 import _save
 
 def _args(parser, *, experiment):
     g31 = experiment == "G3.1"
-    if experiment in ("G4", "G4R", "G4A", "G4B", "G4C", "G4D"):
+    if experiment in ("G4", "G4R", "G4A", "G4B", "G4C", "G4D", "G4E"):
         import g4_plan
 
         pairs = g4_plan.PAIRS
@@ -37,8 +37,11 @@ def _args(parser, *, experiment):
 
             pairs = GROUPS
             parser.set_defaults(accuracy_only=True)
-        if experiment == "G4D":
-            from g4d_plan import GROUPS
+        if experiment in ("G4D", "G4E"):
+            if experiment == "G4D":
+                from g4d_plan import GROUPS
+            else:
+                from g4e_plan import GROUPS
 
             pairs = GROUPS
             parser.set_defaults(accuracy_only=True)
@@ -109,9 +112,9 @@ def _plan(a):
     )
     if a.experiment != "G3":
         plan[a.experiment.lower().replace(".", "")] = True
-    if a.experiment in ("G4R", "G4A", "G4B", "G4D") and a.accuracy_only:
+    if a.experiment in ("G4R", "G4A", "G4B", "G4D", "G4E") and a.accuracy_only:
         plan["accuracy_only"] = True
-    if a.experiment in ("G4C", "G4D"):
+    if a.experiment in ("G4C", "G4D", "G4E"):
         from g4c_plan import layouts
 
         plan["frozen_rows"] = layouts()
@@ -131,7 +134,9 @@ def _preview(a):
     if a.g4:
         from g4_plan import SHAPES
 
-        if a.experiment == "G4D":
+        if a.experiment == "G4E":
+            print("Scan gate_up and down on the first L. Compare B1/L/E on two inputs. No timing or AUTO.")
+        elif a.experiment == "G4D":
             print("Accuracy only. B1/L/H0/U on two inputs with two visits each. No timing or AUTO.")
         elif a.experiment == "G4C":
             print("Frozen B1/L controls on two fresh inputs. Each shape has 4 trace, 1 warmup and 8 timed pairs.")
@@ -174,7 +179,9 @@ def _prepare(a, mode, root):
 
 
 def _verifier(a):
-    if a.experiment == "G4D":
+    if a.experiment == "G4E":
+        import g4e_verify as verifier
+    elif a.experiment == "G4D":
         import g4d_verify as verifier
     elif a.experiment == "G4C":
         import g4c_verify as verifier
@@ -208,7 +215,13 @@ async def _workload(a, mode, root):
             index = trial["index"]
             folder = trial_dir(root, trial)
             _save(root / "current.json", trial)
-            unit = "group" if a.g33 or a.g34 or a.experiment in ("G4A", "G4B", "G4D") else "triple" if a.g32 else "pair"
+            unit = (
+                "group"
+                if a.g33 or a.g34 or a.experiment in ("G4A", "G4B", "G4D", "G4E")
+                else "triple"
+                if a.g32
+                else "pair"
+            )
             phase = f"{unit} {trial['pair']}" if trial["pair"] else "warmup"
             if a.g34 or a.g4:
                 phase = f"{trial['phase']} {phase}"
@@ -290,8 +303,8 @@ def main(argv=None, *, g31=False, g32=False, g33=False, experiment="G3", descrip
         report["diagnostics"] = diagnostics
     _save(a.out / "report.json", report)
     print(f"{report['status']}  {a.out}/report.json")
-    if a.experiment in ("G4B", "G4C", "G4D"):
-        if a.experiment == "G4D":
+    if a.experiment in ("G4B", "G4C", "G4D", "G4E"):
+        if a.experiment in ("G4D", "G4E"):
             from g4d_verify import compact
         elif a.experiment == "G4C":
             from g4c_verify import compact

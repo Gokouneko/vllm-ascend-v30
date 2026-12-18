@@ -68,7 +68,12 @@ def run_helper(worker, request, port, worker_state):
             for key in ("g32_label", "g33_label", "g34_label", "phase", "g4_candidate", "append_arm", "search_index"):
                 require(entry.get(key) == trial.get(key), f"D and H selected different {key} values")
             probe = None
-            if plan.get("g4d"):
+            if plan.get("g4e"):
+                from g4e_probe import SplitProbe
+
+                require(entry["scan_index"] == trial["scan_index"], "Wrong G4E scan trial")
+                probe = SplitProbe(model, layout, trial["background"], "H", entry, root)
+            elif plan.get("g4d"):
                 import g4d_plan
                 from g4b_probe import RowProbe
 
