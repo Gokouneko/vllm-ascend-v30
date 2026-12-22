@@ -1,0 +1,372 @@
+{
+  "status": "G52_REVIEW",
+  "pcp_trials": 4,
+  "trials": [
+    {
+      "owner": 0,
+      "members": [
+        0
+      ],
+      "order": [
+        0
+      ],
+      "width": 1,
+      "suffix": 2048,
+      "shard": 2048,
+      "index": 0,
+      "mode": "B1",
+      "pad_projections": false,
+      "owner_rows": 2056,
+      "helper_rows": [],
+      "hot_calls": 0,
+      "kv_checked": false,
+      "reuse_hit": 10240,
+      "prefix_sha256": "22eb375d533baa60c34a08de5efb0b8bed0bbe3576155d776238177964d0d454",
+      "vocab_size": 151936
+    },
+    {
+      "owner": 0,
+      "members": [
+        0,
+        1
+      ],
+      "order": [
+        0,
+        1
+      ],
+      "width": 2,
+      "suffix": 2048,
+      "shard": 1024,
+      "index": 1,
+      "mode": "C",
+      "pad_projections": false,
+      "owner_rows": 1032,
+      "helper_rows": [
+        1024
+      ],
+      "hot_calls": 58,
+      "kv_checked": true,
+      "reuse_hit": 10240,
+      "prefix_sha256": "22eb375d533baa60c34a08de5efb0b8bed0bbe3576155d776238177964d0d454",
+      "vocab_size": 151936
+    },
+    {
+      "owner": 1,
+      "members": [
+        1
+      ],
+      "order": [
+        1
+      ],
+      "width": 1,
+      "suffix": 2048,
+      "shard": 2048,
+      "index": 2,
+      "mode": "B1",
+      "pad_projections": false,
+      "owner_rows": 2056,
+      "helper_rows": [],
+      "hot_calls": 0,
+      "kv_checked": false,
+      "reuse_hit": 10240,
+      "prefix_sha256": "b34c6718f98fc68dc246f11b968bd375636a20ec20382a5a327b51a3d8f4b534",
+      "vocab_size": 151936
+    },
+    {
+      "owner": 1,
+      "members": [
+        0,
+        1
+      ],
+      "order": [
+        1,
+        0
+      ],
+      "width": 2,
+      "suffix": 2048,
+      "shard": 1024,
+      "index": 3,
+      "mode": "C",
+      "pad_projections": false,
+      "owner_rows": 1032,
+      "helper_rows": [
+        1024
+      ],
+      "hot_calls": 58,
+      "kv_checked": true,
+      "reuse_hit": 10240,
+      "prefix_sha256": "b34c6718f98fc68dc246f11b968bd375636a20ec20382a5a327b51a3d8f4b534",
+      "vocab_size": 151936
+    },
+    {
+      "owner": 2,
+      "members": [
+        2
+      ],
+      "order": [
+        2
+      ],
+      "width": 1,
+      "suffix": 2048,
+      "shard": 2048,
+      "index": 4,
+      "mode": "B1",
+      "pad_projections": false,
+      "owner_rows": 2056,
+      "helper_rows": [],
+      "hot_calls": 0,
+      "kv_checked": false,
+      "reuse_hit": 10240,
+      "prefix_sha256": "82d53a48386401143736865cc6fc85801cb655af436613ede4c7bc28e49b8ccb",
+      "vocab_size": 151936
+    },
+    {
+      "owner": 2,
+      "members": [
+        2,
+        3
+      ],
+      "order": [
+        2,
+        3
+      ],
+      "width": 2,
+      "suffix": 2048,
+      "shard": 1024,
+      "index": 5,
+      "mode": "C",
+      "pad_projections": false,
+      "owner_rows": 1032,
+      "helper_rows": [
+        1024
+      ],
+      "hot_calls": 58,
+      "kv_checked": true,
+      "reuse_hit": 10240,
+      "prefix_sha256": "82d53a48386401143736865cc6fc85801cb655af436613ede4c7bc28e49b8ccb",
+      "vocab_size": 151936
+    },
+    {
+      "owner": 3,
+      "members": [
+        3
+      ],
+      "order": [
+        3
+      ],
+      "width": 1,
+      "suffix": 2048,
+      "shard": 2048,
+      "index": 6,
+      "mode": "B1",
+      "pad_projections": false,
+      "owner_rows": 2056,
+      "helper_rows": [],
+      "hot_calls": 0,
+      "kv_checked": false,
+      "reuse_hit": 10240,
+      "prefix_sha256": "5571ba065565d8066ca7615b7c268210175dc7d752adf6a60888d3eb05f67572",
+      "vocab_size": 151936
+    },
+    {
+      "owner": 3,
+      "members": [
+        2,
+        3
+      ],
+      "order": [
+        3,
+        2
+      ],
+      "width": 2,
+      "suffix": 2048,
+      "shard": 1024,
+      "index": 7,
+      "mode": "C",
+      "pad_projections": false,
+      "owner_rows": 1032,
+      "helper_rows": [
+        1024
+      ],
+      "hot_calls": 58,
+      "kv_checked": true,
+      "reuse_hit": 10240,
+      "prefix_sha256": "5571ba065565d8066ca7615b7c268210175dc7d752adf6a60888d3eb05f67572",
+      "vocab_size": 151936
+    }
+  ],
+  "pairs": [
+    {
+      "owner": 0,
+      "suffix": 2048,
+      "width": 2,
+      "same_prompts": true,
+      "same_outputs": true,
+      "mismatches": [],
+      "same_warm_prefix": true
+    },
+    {
+      "owner": 1,
+      "suffix": 2048,
+      "width": 2,
+      "same_prompts": true,
+      "same_outputs": false,
+      "mismatches": [
+        {
+          "turn": "bg",
+          "index": 1,
+          "field": "output_ids",
+          "position": 59
+        }
+      ],
+      "same_warm_prefix": true
+    },
+    {
+      "owner": 2,
+      "suffix": 2048,
+      "width": 2,
+      "same_prompts": true,
+      "same_outputs": true,
+      "mismatches": [],
+      "same_warm_prefix": true
+    },
+    {
+      "owner": 3,
+      "suffix": 2048,
+      "width": 2,
+      "same_prompts": true,
+      "same_outputs": true,
+      "mismatches": [],
+      "same_warm_prefix": true
+    }
+  ],
+  "devices": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "owners": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "lengths": [
+    2048
+  ],
+  "rules": "2048:2,4096:4",
+  "background": 8,
+  "pad_projections": false,
+  "wake_match": "prompt_then_engine_id",
+  "seed": 19886,
+  "resident_decoders": 4,
+  "waves": [
+    {
+      "wave": 0,
+      "mode": "B1",
+      "suffix": 2048,
+      "owners": [
+        0,
+        2
+      ],
+      "trials": [
+        0,
+        4
+      ],
+      "seeds": [
+        19886,
+        19888
+      ],
+      "start_offsets_ms": [
+        0.707641,
+        0.0
+      ],
+      "mixed_ms": [
+        63.432453,
+        63.898114
+      ],
+      "overlap_ms": 63.190473
+    },
+    {
+      "wave": 1,
+      "mode": "C",
+      "suffix": 2048,
+      "owners": [
+        0,
+        2
+      ],
+      "trials": [
+        1,
+        5
+      ],
+      "seeds": [
+        19886,
+        19888
+      ],
+      "start_offsets_ms": [
+        0.930021,
+        0.0
+      ],
+      "mixed_ms": [
+        96.700692,
+        97.416283
+      ],
+      "overlap_ms": 96.486262
+    },
+    {
+      "wave": 2,
+      "mode": "B1",
+      "suffix": 2048,
+      "owners": [
+        1,
+        3
+      ],
+      "trials": [
+        2,
+        6
+      ],
+      "seeds": [
+        19887,
+        19889
+      ],
+      "start_offsets_ms": [
+        1.091321,
+        0.0
+      ],
+      "mixed_ms": [
+        64.098255,
+        63.227654
+      ],
+      "overlap_ms": 62.136333
+    },
+    {
+      "wave": 3,
+      "mode": "C",
+      "suffix": 2048,
+      "owners": [
+        1,
+        3
+      ],
+      "trials": [
+        3,
+        7
+      ],
+      "seeds": [
+        19887,
+        19889
+      ],
+      "start_offsets_ms": [
+        0.0,
+        1.286901
+      ],
+      "mixed_ms": [
+        73.129775,
+        72.304214
+      ],
+      "overlap_ms": 71.842874
+    }
+  ],
+  "pcp_waves": 2,
+  "overlapping_pcp_waves": 2
+}
