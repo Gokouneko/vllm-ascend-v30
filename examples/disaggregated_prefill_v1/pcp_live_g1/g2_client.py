@@ -12,7 +12,16 @@ from launch_g1 import OUTPUT
 
 READY = 32
 SUFFIXES = (1024, 2048, 3072, 4096, 6144)
-STREAM_EXPERIMENTS = ("G4C", "G4D", "G4E", "G4F", "G4G", "G4H")
+STREAM_EXPERIMENTS = ("G4C", "G4D", "G4E", "G4F", "G4G", "G4H", "G4I")
+
+
+def ready_tokens(experiment):
+    """Set the minimum number of received tokens, independent of the actual runner position."""
+    if experiment == "G4I":
+        import g4i_plan
+
+        return g4i_plan.READY
+    return READY
 
 
 def validate_suffix(suffix):
@@ -22,6 +31,12 @@ def validate_suffix(suffix):
 
 def input_rngs(seed, stream, experiment=None):
     """Keep the resident prime identical while varying append/reuse and background inputs."""
+    if experiment == "G4I":
+        import g4i_plan
+
+        if seed != g4i_plan.SEED or stream != g4i_plan.STREAM:
+            raise ValueError("G4I requires the original G4H seed and input 2")
+        experiment = "G4H"
     prime = random.Random(seed)
     if stream is None and experiment not in STREAM_EXPERIMENTS:
         # Earlier experiments draw prime, append and reuse from one continuous generator.
@@ -36,10 +51,10 @@ def input_rngs(seed, stream, experiment=None):
     return dict(prime=prime, append=target, reuse=target, bg=background)
 
 
-def _check_overlap(bg, append):
+def _check_overlap(bg, append, ready=READY):
     for row in bg:
         before = sum(n for timestamp, n in row["chunks"] if timestamp < append["send_ns"])
-        if before < READY or row["last_ns"] <= append["first_ns"]:
+        if before < ready or row["last_ns"] <= append["first_ns"]:
             raise RuntimeError(f"{row['request_id']} did not cover append TTFT. Increase --bg-output.")
 
 
@@ -49,12 +64,14 @@ async def turns(a, mode, folder, client, *, cache_salt=None, suffix=4096):
 
     validate_suffix(suffix)
     append_length = 8192 + suffix
-    if not 1 <= a.background <= 16 or not READY < a.bg_output <= 24576 - 256:
-        raise ValueError("G2 requires 1..16 background streams and 33..24320 output tokens per stream")
+    experiment = getattr(a, "experiment", None)
+    ready = ready_tokens(experiment)
+    if not 1 <= a.background <= 16 or not ready < a.bg_output <= 24576 - 256:
+        raise ValueError(f"G2 requires 1..16 background streams and {ready + 1}..24320 output tokens per stream")
     if cache_salt is not None and (not isinstance(cache_salt, str) or not cache_salt.strip()):
         raise ValueError("Expected a nonempty cache salt")
     stream = getattr(a, "g4c_stream", None)
-    rngs = input_rngs(a.seed, stream, getattr(a, "experiment", None))
+    rngs = input_rngs(a.seed, stream, experiment)
     bg_rng = rngs["bg"]
     session = f"g2-{mode}-{uuid.uuid4().hex}"
     rows = []
@@ -156,7 +173,7 @@ async def turns(a, mode, folder, client, *, cache_salt=None, suffix=4096):
                 counts = [r["n_tokens"] for r in bg]
                 if max(counts) >= a.bg_output:
                     raise RuntimeError("Background drained before injection. Increase --bg-output.")
-                if min(counts) >= READY:
+                if min(counts) >= ready:
                     break
 
             append = target("append", 2, append_length, prime["prompt_ids"] + prime["output_ids"])
@@ -178,7 +195,7 @@ async def turns(a, mode, folder, client, *, cache_salt=None, suffix=4096):
             print(f"{mode}: sending {suffix}-token append at background token counts {counts}", flush=True)
             jobs.append(asyncio.create_task(send(append)))
             await asyncio.gather(*jobs)
-            _check_overlap(bg, append)
+            _check_overlap(bg, append, ready)
         finally:
             for job in jobs:
                 if not job.done():

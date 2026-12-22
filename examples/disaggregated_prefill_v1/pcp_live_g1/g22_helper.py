@@ -37,6 +37,7 @@ def run_helper(worker, request, port, worker_state):
     root = Path.cwd()
     plan = json.loads((root / "g22.json").read_text())
     sequence = suite_trials(plan)
+    live_admission = plan.get("g4h") or plan.get("g4i")
     if plan.get("g3"):
         require(request["g3_trials"] == len(sequence), "G3 worker and helper trial count mismatch")
     state = worker_state(worker)
@@ -66,11 +67,11 @@ def run_helper(worker, request, port, worker_state):
             layout = layout_for(G1, trial)
             require(entry.get("layout") == trial.get("layout"), "D and H selected different partitions")
             for key in ("g32_label", "g33_label", "g34_label", "phase", "g4_candidate", "append_arm", "search_index"):
-                if plan.get("g4h") and key == "append_arm":
+                if live_admission and key == "append_arm":
                     continue  # The helper recomputes the physical arm below.
                 require(entry.get(key) == trial.get(key), f"D and H selected different {key} values")
             probe = None
-            if plan.get("g4h"):
+            if live_admission:
                 import g4h_runtime
                 from g4f_probe import TimingProbe
 
@@ -146,7 +147,7 @@ def run_helper(worker, request, port, worker_state):
             if trial["mode"] == "AUTO":
                 from g4_runtime import check_entry, extend, read_profile, ticket
 
-                if plan.get("g4h"):
+                if live_admission:
                     if entry["mode"] == "B1":
                         continue
                 else:

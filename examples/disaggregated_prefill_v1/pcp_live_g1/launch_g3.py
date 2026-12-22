@@ -24,8 +24,10 @@ from launch_g21 import _save
 
 def _args(parser, *, experiment):
     g31 = experiment == "G3.1"
-    if experiment in ("G4", "G4R", "G4A", "G4B", "G4C", "G4D", "G4E", "G4F", "G4G", "G4H"):
-        if experiment == "G4H":
+    if experiment in ("G4", "G4R", "G4A", "G4B", "G4C", "G4D", "G4E", "G4F", "G4G", "G4H", "G4I"):
+        if experiment == "G4I":
+            import g4i_plan as sweep
+        elif experiment == "G4H":
             import g4h_plan as sweep
         elif experiment == "G4G":
             import g4g_plan as sweep
@@ -37,7 +39,7 @@ def _args(parser, *, experiment):
             import g4_plan as sweep
 
         pairs = sweep.PAIRS
-        if experiment in ("G4F", "G4G", "G4H"):
+        if experiment in ("G4F", "G4G", "G4H", "G4I"):
             parser.set_defaults(accuracy_only=False)
         if experiment in ("G4A", "G4B"):
             from g4a_plan import GROUPS
@@ -121,11 +123,11 @@ def _plan(a):
         plan[a.experiment.lower().replace(".", "")] = True
     if a.experiment in ("G4R", "G4A", "G4B", "G4D", "G4E") and a.accuracy_only:
         plan["accuracy_only"] = True
-    if a.experiment in ("G4C", "G4D", "G4E", "G4F", "G4G", "G4H"):
+    if a.experiment in ("G4C", "G4D", "G4E", "G4F", "G4G", "G4H", "G4I"):
         from g4c_plan import layouts
 
         plan["frozen_rows"] = layouts()
-    if a.experiment in ("G4F", "G4G", "G4H"):
+    if a.experiment in ("G4F", "G4G", "G4H", "G4I"):
         import g4f_plan
 
         plan["e_layouts"] = g4f_plan.layouts()
@@ -143,7 +145,9 @@ def _preview(a):
     cells = "1 cell" if count == 1 else f"{count} cells"
     print(f"{cells}, {len(sequence)} trials on one resident P/D/H deployment.")
     if a.g4:
-        if a.experiment == "G4H":
+        if a.experiment == "G4I":
+            print("G4H input 2, native B1/R and forced PCP E. Inject after all streams have received 33 tokens.")
+        elif a.experiment == "G4H":
             print("Native B1/R, forced PCP E and live admission A. One warmup and 16 balanced groups per shape.")
         elif a.experiment == "G4G":
             print("Timing only. B1, native repeat R and E. One warmup and 24 balanced triples per shape.")
@@ -195,7 +199,9 @@ def _prepare(a, mode, root):
 
 
 def _verifier(a):
-    if a.experiment == "G4H":
+    if a.experiment == "G4I":
+        import g4i_verify as verifier
+    elif a.experiment == "G4H":
         import g4h_verify as verifier
     elif a.experiment == "G4G":
         import g4g_verify as verifier
@@ -239,7 +245,7 @@ async def _workload(a, mode, root):
             _save(root / "current.json", trial)
             unit = (
                 "group"
-                if a.g33 or a.g34 or a.experiment in ("G4A", "G4B", "G4D", "G4E", "G4F", "G4G", "G4H")
+                if a.g33 or a.g34 or a.experiment in ("G4A", "G4B", "G4D", "G4E", "G4F", "G4G", "G4H", "G4I")
                 else "triple"
                 if a.g32
                 else "pair"
@@ -273,7 +279,7 @@ async def _workload(a, mode, root):
                 print(f"{a.experiment} calibration frozen. Validation will use only the earlier pairs.", flush=True)
             if trial["mode"] == "AUTO":
                 worker = audit.arms[-1]["worker"]
-                if a.experiment == "G4H":
+                if a.experiment in ("G4H", "G4I"):
                     print(
                         f"{trial['g4f_arm']} selected {worker['mode']}  reason={worker['decision']['reason']}",
                         flush=True,
@@ -289,6 +295,11 @@ async def _workload(a, mode, root):
 def main(argv=None, *, g31=False, g32=False, g33=False, experiment="G3", description=__doc__):
     experiment = "G3.3" if g33 else "G3.2" if g32 else "G3.1" if g31 else experiment
     a = launch_g1.parse(argv, description=description, extend=partial(_args, experiment=experiment))
+    if a.experiment == "G4I":
+        from g4i_plan import SEED
+
+        if a.seed != SEED:
+            raise SystemExit(f"G4I reuses G4H input 2 and requires --seed {SEED}")
     version = a.experiment.replace(".", "")
     if not a.dry_run:
         launch_g1.create_output(a)
@@ -331,8 +342,8 @@ def main(argv=None, *, g31=False, g32=False, g33=False, experiment="G3", descrip
         report["diagnostics"] = diagnostics
     _save(a.out / "report.json", report)
     print(f"{report['status']}  {a.out}/report.json")
-    if a.experiment in ("G4B", "G4C", "G4D", "G4E", "G4F", "G4G", "G4H"):
-        if a.experiment in ("G4F", "G4G", "G4H"):
+    if a.experiment in ("G4B", "G4C", "G4D", "G4E", "G4F", "G4G", "G4H", "G4I"):
+        if a.experiment in ("G4F", "G4G", "G4H", "G4I"):
             compact = _verifier(a).compact
         elif a.experiment in ("G4D", "G4E"):
             from g4d_verify import compact

@@ -46,8 +46,8 @@ def _changed(t, mode, folder, config):
     return turns
 
 
-class TestG4H(AutoFixture):
-    expected_status = "G4H_REVIEW"
+class G4HFixture(AutoFixture):
+    capture = staticmethod(_changed)
 
     async def _benchmark(self, args, mode, folder, **kw):
         t = read(self.root / "current.json")
@@ -63,7 +63,7 @@ class TestG4H(AutoFixture):
             dict(vars(args), model=str(args.model)),
             self.plan,
             t,
-            capture=partial(_changed, t, mode),
+            capture=partial(self.capture, t, mode),
         )
         trial = dict(t, mode=mode, append_arm="E" if mode == "C" else "B1")
         _receipts(folder, trial, self.last, decision)
@@ -75,6 +75,10 @@ class TestG4H(AutoFixture):
             if mode == "C":
                 save(folder / "accepted.json", ticket(worker))
         return self.last
+
+
+class TestG4H(G4HFixture):
+    expected_status = "G4H_REVIEW"
 
     def test_recompute_decisions_windows_and_never_repair_an_exclusion(self):
         out, report = self.run_review(launch_g4h.main, None)

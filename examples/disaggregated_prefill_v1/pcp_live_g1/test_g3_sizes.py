@@ -25,7 +25,7 @@ from test_launch_g1 import SHADOW
 KV_MIB = {1024: 56, 2048: 112, 3072: 168, 4096: 224, 6144: 336}
 
 
-def _http_client(suffix):
+def _http_client(suffix, *, ready=32):
     release = asyncio.Event()
 
     @asynccontextmanager
@@ -45,12 +45,13 @@ def _http_client(suffix):
                 dict(id=f"cmpl-{rid}", choices=[dict(token_ids=list(range(start, end)))], proxy_metrics=metrics)
             )
 
-        yield event(0, 32)
+        initial = min(n, ready)
+        yield event(0, initial)
         if name == "append":
             release.set()
-        if n > 32:
+        if n > initial:
             await release.wait()
-            yield event(32, n)
+            yield event(initial, n)
         yield "data: [DONE]"
 
     @asynccontextmanager

@@ -1,6 +1,8 @@
 # PR #19884 · Decoder 本地续写的真实 PCP 实验
 
-**当前只需 [G4H 第 1 轮离线复核](G4H-run1.md)。** 在原目录旁运行 [review_g4h.py](review_g4h.py)，带回 `pcp-live-g4h-run1-review.json`。无需重新启动服务。
+**当前实验为 [G4I 补齐试验 195 的原生对照](G4I.md)。** 用 `pack_g2.py --g4i` 打包，运行 [run_g4i.sh](run_g4i.sh)，带回 `comparison.json`。保留 G4H 第 1 轮原始目录用于比较。
+
+[G4H 离线复核](G4H-review.md)核对了 9 条变化流。仅试验 195 的流 2 同时满足双卡执行、混步后分叉、其他记录未复现。[G4H 第 1 轮](G4H-run1.md)记录了性能结果和离线命令。
 
 [G4H 按混步实际负载选择 PCP](G4H.md) 使用两套新输入比较动态选择、强制双卡和两次原生混步。4096 两档双卡都能缩短停顿，整段 TPOT 仍有波动。
 

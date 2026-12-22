@@ -6,7 +6,7 @@ from __future__ import annotations
 from itertools import zip_longest
 
 from g1_verify import TURNS, digest, require
-from g2_client import READY, input_rngs, validate_suffix
+from g2_client import input_rngs, ready_tokens, validate_suffix
 from g2_metrics import _stream
 from launch_g1 import OUTPUT
 
@@ -53,7 +53,8 @@ def validate_rows(rows, config, mode, *, suffix=4096):
     validate_suffix(suffix)
     append_length = 8192 + suffix
     seed, count, n = config["seed"], config["background"], config["bg_output"]
-    require(mode in ("B1", "C", "AUTO") and 1 <= count <= 16 and READY < n <= 24576 - 256, "Invalid G2 configuration")
+    ready = ready_tokens(config.get("experiment"))
+    require(mode in ("B1", "C", "AUTO") and 1 <= count <= 16 and ready < n <= 24576 - 256, "Invalid G2 configuration")
     require(len(rows) == count + len(TURNS), "Unexpected G2 request count")
     for key in ("request_id", "response_id"):
         ids = [r[key] for r in rows]
@@ -115,7 +116,7 @@ def validate_rows(rows, config, mode, *, suffix=4096):
         require(
             target["prime"]["done_ns"] <= row["send_ns"]
             and row["done_ns"] <= target["reuse"]["send_ns"]
-            and before >= READY
+            and before >= ready
             and row["last_ns"] > append["first_ns"],
             f"Background {row['index']} did not span the append or overlapped prime/reuse",
         )

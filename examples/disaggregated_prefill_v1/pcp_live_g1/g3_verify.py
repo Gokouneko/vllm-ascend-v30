@@ -44,6 +44,7 @@ class Audit:
             "g4f",
             "g4g",
             "g4h",
+            "g4i",
         ):
             require(self.plan.get(version, False) is (self.version == version.upper()), f"Wrong {version} experiment")
         self.sequence = suite_trials(self.plan)
