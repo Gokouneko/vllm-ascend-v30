@@ -171,6 +171,10 @@ class MixedAppend(Append):
             require(result.ndim == 2 and len(result) == len(selected), "Wrong sampler output rows")
             # Preserve the native logits. Only copy this small greedy trace to the CPU.
             self.record.update(vocab_size=result.shape[-1], top1=result.argmax(dim=-1).cpu().tolist())
+            if "g53_arm" in self.record:
+                from g53_probe import capture_mixed
+
+                capture_mixed(self, result)
             if self.record.get("g4d") or self.record.get("g4e"):
                 from g4d_capture import persist
 

@@ -108,6 +108,10 @@ class G5Worker(G2Worker):
         if self._g2_done:
             return False
         self._rank = self._route.rank(self._device)
+        self._active_spec = self._spec
+        if self._spec.get("g53"):
+            require(getattr(self, "_g53_pending", None) is None, "Incomplete G5.3 reuse sampler")
+            self._active_spec = dict(self._spec, pad_projections=trial["pad_projections"])
         self._cfg = replace(G1, half=trial["suffix"] // 2)
         self._g2_folder = self._g2_root = trial_dir(root, trial)
         self._g2_stack = ExitStack()
@@ -165,15 +169,17 @@ class G5Worker(G2Worker):
             width=route.width,
             shard=route.shard,
             shard_hashes=hashes,
-            pad_projections=self._spec["pad_projections"] and step.split,
+            pad_projections=self._active_spec["pad_projections"] and step.split,
         )
+        if self._spec.get("g53"):
+            step.record["g53_arm"] = self._trials[self._index]["arm"]
         if self._spec.get("g52"):
             number = self._wave_number
             ready = g52_plan.rendezvous(
                 folder.parent, number, self._waves[number], self._trials[self._index], self._spec["timeout"]
             )
             step.record.update(g52_wave=number, g52_ready_ns=ready)
-        with step.model_step(), step.sampler(), projections(step.model, self._spec, route, 0):
+        with step.model_step(), step.sampler(), projections(step.model, self._active_spec, route, 0):
             result = call()
         if self._spec.get("g52"):
             step.record["mixed_start_ns"] = step.model_start
@@ -207,7 +213,7 @@ class G5Worker(G2Worker):
             with ExitStack() as stack:
                 stack.enter_context(set_current_vllm_config(self.vllm_config))
                 stack.enter_context(set_forward_context(None, self.vllm_config, num_tokens=route.shard))
-                stack.enter_context(projections(model, self._spec, route, rank))
+                stack.enter_context(projections(model, self._active_spec, route, rank))
                 ids, counts = execution.helper_forward(
                     model, wire.hot, cfg, route.width, rank, prefixes, update_cos_sin
                 )
@@ -253,9 +259,40 @@ class G5Worker(G2Worker):
             and list(output.scheduled_cached_reqs.req_ids) == [self._wake_request]
         )
 
+    def _observe_reuse(self, step, output, *args, **kwargs):
+        from g53_probe import ReuseProbe
+
+        # G2 releases the mixed step after checking its pages, before the actual reuse forward.
+        probe = ReuseProbe(step, output.scheduled_new_reqs[0].req_id)
+        with probe.installed():
+            result = super().execute_model(output, *args, **kwargs)
+        if not probe.done:
+            self._g53_pending = probe
+        return result
+
+    def sample_tokens(self, *args, **kwargs):
+        probe = getattr(self, "_g53_pending", None)
+        if probe is None:
+            return super().sample_tokens(*args, **kwargs)
+        try:
+            with probe.installed():
+                result = super().sample_tokens(*args, **kwargs)
+            require(probe.done, "Missing G5.3 reuse logits")
+            return result
+        finally:
+            self._g53_pending = None
+
     def execute_model(self, scheduler_output, *args, **kwargs):
         if self._select():
             if self._rank == 0:
+                step = self._g2_step
+                if (
+                    self._spec.get("g53")
+                    and step is not None
+                    and len(scheduler_output.scheduled_new_reqs) == 1
+                    and list(scheduler_output.num_scheduled_tokens.values()) == [step.layout.block]
+                ):
+                    return self._observe_reuse(step, scheduler_output, *args, **kwargs)
                 return super().execute_model(scheduler_output, *args, **kwargs)
             # Only an isolated, cached one-token wake request runs on this D during the test.
             # Run on the worker thread before the runner prepares its own decode step and RoPE.

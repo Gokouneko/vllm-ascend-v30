@@ -17,6 +17,24 @@ from g52_plan import seed_for
 from review_g51 import _context, _diff
 
 
+def trajectory(trial, record, turns, worker, seed):
+    """Extract the per-stream observations common to G5.2 and G5.3."""
+    return dict(
+        trial=trial["index"],
+        seed=seed,
+        prefix=record["prefix_sha256"],
+        targets={name: (turns[name]["prompt_sha256"], tuple(turns[name]["output_ids"])) for name in TURNS},
+        prompts=[row["prompt_sha256"] for row in turns["bg"]],
+        outputs=[tuple(row["output_ids"]) for row in turns["bg"]],
+        steps=[candidates(worker, turns, i) for i in range(len(turns["bg"]))],
+        received=[sum(n for t, n in row["chunks"] if t < turns["append"]["send_ns"]) for row in turns["bg"]],
+        decode_inputs=(worker["decode_lengths"], worker["decode_ids"]),
+        decode_top1=worker["top1"][:-1],
+        reuse_hit=record["reuse_hit"],
+        kv_checked=record["kv_checked"],
+    )
+
+
 def _load(root, spec):
     report = g52_verify.verify(root)
     require(report == _read(root / "summary.json"), "Rebuilt G5.2 summary disagrees with the saved summary")
@@ -24,19 +42,8 @@ def _load(root, spec):
     for trial in trials(spec):
         record, turns = g5_verify.verify_trial(root, spec, trial)
         worker = _read(trial_dir(root, trial) / "worker.json")
-        records[trial["owner"], trial["suffix"], trial["mode"]] = dict(
-            trial=trial["index"],
-            seed=seed_for(spec, trial),
-            prefix=record["prefix_sha256"],
-            targets={name: (turns[name]["prompt_sha256"], tuple(turns[name]["output_ids"])) for name in TURNS},
-            prompts=[row["prompt_sha256"] for row in turns["bg"]],
-            outputs=[tuple(row["output_ids"]) for row in turns["bg"]],
-            steps=[candidates(worker, turns, i) for i in range(len(turns["bg"]))],
-            received=[sum(n for t, n in row["chunks"] if t < turns["append"]["send_ns"]) for row in turns["bg"]],
-            decode_inputs=(worker["decode_lengths"], worker["decode_ids"]),
-            decode_top1=worker["top1"][:-1],
-            reuse_hit=record["reuse_hit"],
-            kv_checked=record["kv_checked"],
+        records[trial["owner"], trial["suffix"], trial["mode"]] = trajectory(
+            trial, record, turns, worker, seed_for(spec, trial)
         )
     return report["status"], records
 
