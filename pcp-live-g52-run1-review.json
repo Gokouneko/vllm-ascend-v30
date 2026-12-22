@@ -1,0 +1,2422 @@
+{
+  "summary_verified": true,
+  "background": 8,
+  "bg_output": 128,
+  "runs": {
+    "8d": {
+      "status": "G52_REVIEW",
+      "prefix_changes": 6,
+      "changed_target_pairs": {
+        "prime": 0,
+        "append": 0,
+        "reuse": 1
+      },
+      "background_first_vs_mixed": {
+        "before": 4,
+        "at": 1,
+        "after": 6,
+        "uncertain": 0
+      },
+      "pairs": [
+        {
+          "owner": 0,
+          "suffix": 2048,
+          "trials": [
+            0,
+            1
+          ],
+          "same_warm_prefix": false,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            10240,
+            10240
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": false,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              2,
+              4,
+              5
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": []
+        },
+        {
+          "owner": 0,
+          "suffix": 4096,
+          "trials": [
+            2,
+            3
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            12288,
+            12288
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              2,
+              3,
+              4,
+              6,
+              7
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": []
+        },
+        {
+          "owner": 1,
+          "suffix": 2048,
+          "trials": [
+            4,
+            5
+          ],
+          "same_warm_prefix": false,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            10240,
+            10240
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": false,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              1,
+              2,
+              5,
+              6
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              4,
+              7
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [
+            {
+              "stream": 1,
+              "mixed": {
+                "left": [
+                  {
+                    "slot": 2,
+                    "position": 33
+                  }
+                ],
+                "right": [
+                  {
+                    "slot": 1,
+                    "position": 33
+                  }
+                ]
+              },
+              "first_vs_mixed": {
+                "left": "after",
+                "right": "after"
+              },
+              "received_before_append": [
+                32,
+                32
+              ],
+              "first_received_before_both_appends": false,
+              "first": 59,
+              "last": 127,
+              "changed": 67
+            }
+          ]
+        },
+        {
+          "owner": 1,
+          "suffix": 4096,
+          "trials": [
+            6,
+            7
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            12288,
+            12288
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              6
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              4,
+              7
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": []
+        },
+        {
+          "owner": 2,
+          "suffix": 2048,
+          "trials": [
+            8,
+            9
+          ],
+          "same_warm_prefix": false,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            10240,
+            10240
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": false,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              2
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              1,
+              3,
+              4,
+              5,
+              6
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": []
+        },
+        {
+          "owner": 2,
+          "suffix": 4096,
+          "trials": [
+            10,
+            11
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            12288,
+            12288
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              2
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              1,
+              3,
+              4,
+              5,
+              6
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": []
+        },
+        {
+          "owner": 3,
+          "suffix": 2048,
+          "trials": [
+            12,
+            13
+          ],
+          "same_warm_prefix": false,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            10240,
+            10240
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": false,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": []
+        },
+        {
+          "owner": 3,
+          "suffix": 4096,
+          "trials": [
+            14,
+            15
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            12288,
+            12288
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "earlier_output_changes": [
+              5,
+              6
+            ],
+            "ambiguous_streams": [],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [
+            {
+              "stream": 3,
+              "mixed": {
+                "left": [
+                  {
+                    "slot": 3,
+                    "position": 33
+                  }
+                ],
+                "right": [
+                  {
+                    "slot": 6,
+                    "position": 33
+                  }
+                ]
+              },
+              "first_vs_mixed": {
+                "left": "after",
+                "right": "after"
+              },
+              "received_before_append": [
+                32,
+                32
+              ],
+              "first_received_before_both_appends": false,
+              "first": 84,
+              "last": 127,
+              "changed": 42
+            },
+            {
+              "stream": 5,
+              "mixed": {
+                "left": [
+                  {
+                    "slot": 5,
+                    "position": 33
+                  }
+                ],
+                "right": [
+                  {
+                    "slot": 3,
+                    "position": 33
+                  }
+                ]
+              },
+              "first_vs_mixed": {
+                "left": "before",
+                "right": "before"
+              },
+              "received_before_append": [
+                32,
+                32
+              ],
+              "first_received_before_both_appends": true,
+              "first": 19,
+              "last": 127,
+              "changed": 109
+            },
+            {
+              "stream": 6,
+              "mixed": {
+                "left": [
+                  {
+                    "slot": 6,
+                    "position": 33
+                  }
+                ],
+                "right": [
+                  {
+                    "slot": 5,
+                    "position": 33
+                  }
+                ]
+              },
+              "first_vs_mixed": {
+                "left": "before",
+                "right": "before"
+              },
+              "received_before_append": [
+                32,
+                32
+              ],
+              "first_received_before_both_appends": true,
+              "first": 19,
+              "last": 127,
+              "changed": 106
+            }
+          ]
+        },
+        {
+          "owner": 4,
+          "suffix": 2048,
+          "trials": [
+            16,
+            17
+          ],
+          "same_warm_prefix": false,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            10240,
+            10240
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": false,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              2,
+              3,
+              5,
+              6
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              4,
+              7
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [
+            {
+              "stream": 3,
+              "mixed": {
+                "left": [
+                  {
+                    "slot": 3,
+                    "position": 33
+                  }
+                ],
+                "right": [
+                  {
+                    "slot": 6,
+                    "position": 33
+                  }
+                ]
+              },
+              "first_vs_mixed": {
+                "left": "after",
+                "right": "after"
+              },
+              "received_before_append": [
+                32,
+                32
+              ],
+              "first_received_before_both_appends": false,
+              "first": 83,
+              "last": 127,
+              "changed": 44
+            },
+            {
+              "stream": 5,
+              "mixed": {
+                "left": [
+                  {
+                    "slot": 5,
+                    "position": 33
+                  }
+                ],
+                "right": [
+                  {
+                    "slot": 3,
+                    "position": 33
+                  }
+                ]
+              },
+              "first_vs_mixed": {
+                "left": "after",
+                "right": "after"
+              },
+              "received_before_append": [
+                32,
+                32
+              ],
+              "first_received_before_both_appends": false,
+              "first": 41,
+              "last": 41,
+              "changed": 1
+            },
+            {
+              "stream": 6,
+              "mixed": {
+                "left": [
+                  {
+                    "slot": 6,
+                    "position": 33
+                  }
+                ],
+                "right": [
+                  {
+                    "slot": 5,
+                    "position": 33
+                  }
+                ]
+              },
+              "first_vs_mixed": {
+                "left": "after",
+                "right": "after"
+              },
+              "received_before_append": [
+                32,
+                32
+              ],
+              "first_received_before_both_appends": false,
+              "first": 58,
+              "last": 127,
+              "changed": 68
+            }
+          ]
+        },
+        {
+          "owner": 4,
+          "suffix": 4096,
+          "trials": [
+            18,
+            19
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            12288,
+            12288
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              2,
+              3,
+              5,
+              6
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              4,
+              7
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": []
+        },
+        {
+          "owner": 5,
+          "suffix": 2048,
+          "trials": [
+            20,
+            21
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            10240,
+            10240
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              1,
+              5
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              2,
+              4,
+              6,
+              7
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [
+            {
+              "stream": 0,
+              "mixed": {
+                "left": [
+                  {
+                    "slot": 0,
+                    "position": 37
+                  }
+                ],
+                "right": [
+                  {
+                    "slot": 0,
+                    "position": 37
+                  }
+                ]
+              },
+              "first_vs_mixed": {
+                "left": "at",
+                "right": "at"
+              },
+              "received_before_append": [
+                36,
+                36
+              ],
+              "first_received_before_both_appends": false,
+              "first": 37,
+              "last": 127,
+              "changed": 87
+            }
+          ]
+        },
+        {
+          "owner": 5,
+          "suffix": 4096,
+          "trials": [
+            22,
+            23
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            12288,
+            12288
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              1,
+              3,
+              5
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              0,
+              2,
+              4,
+              6,
+              7
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [
+            {
+              "stream": 0,
+              "mixed": {
+                "left": [
+                  {
+                    "slot": 0,
+                    "position": 37
+                  }
+                ],
+                "right": [
+                  {
+                    "slot": 0,
+                    "position": 34
+                  },
+                  {
+                    "slot": 1,
+                    "position": 33
+                  },
+                  {
+                    "slot": 3,
+                    "position": 33
+                  },
+                  {
+                    "slot": 5,
+                    "position": 33
+                  },
+                  {
+                    "slot": 7,
+                    "position": 33
+                  }
+                ]
+              },
+              "first_vs_mixed": {
+                "left": "before",
+                "right": "before"
+              },
+              "received_before_append": [
+                36,
+                33
+              ],
+              "first_received_before_both_appends": true,
+              "first": 1,
+              "last": 127,
+              "changed": 127
+            },
+            {
+              "stream": 2,
+              "mixed": {
+                "left": [
+                  {
+                    "slot": 2,
+                    "position": 33
+                  },
+                  {
+                    "slot": 4,
+                    "position": 33
+                  },
+                  {
+                    "slot": 6,
+                    "position": 33
+                  },
+                  {
+                    "slot": 7,
+                    "position": 33
+                  }
+                ],
+                "right": [
+                  {
+                    "slot": 0,
+                    "position": 34
+                  },
+                  {
+                    "slot": 1,
+                    "position": 33
+                  },
+                  {
+                    "slot": 3,
+                    "position": 33
+                  },
+                  {
+                    "slot": 5,
+                    "position": 33
+                  },
+                  {
+                    "slot": 7,
+                    "position": 33
+                  }
+                ]
+              },
+              "first_vs_mixed": {
+                "left": "before",
+                "right": "before"
+              },
+              "received_before_append": [
+                32,
+                32
+              ],
+              "first_received_before_both_appends": true,
+              "first": 2,
+              "last": 21,
+              "changed": 18
+            }
+          ]
+        },
+        {
+          "owner": 6,
+          "suffix": 2048,
+          "trials": [
+            24,
+            25
+          ],
+          "same_warm_prefix": false,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            10240,
+            10240
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": false,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              2,
+              4
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              1,
+              3,
+              5,
+              6
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": []
+        },
+        {
+          "owner": 6,
+          "suffix": 4096,
+          "trials": [
+            26,
+            27
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            12288,
+            12288
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              2,
+              4,
+              7
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              1,
+              3,
+              5,
+              6
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": []
+        },
+        {
+          "owner": 7,
+          "suffix": 2048,
+          "trials": [
+            28,
+            29
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            10240,
+            10240
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              3,
+              6
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              1,
+              2,
+              4,
+              5
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [
+            {
+              "stream": 7,
+              "mixed": {
+                "left": [
+                  {
+                    "slot": 7,
+                    "position": 33
+                  }
+                ],
+                "right": [
+                  {
+                    "slot": 7,
+                    "position": 33
+                  }
+                ]
+              },
+              "first_vs_mixed": {
+                "left": "after",
+                "right": "after"
+              },
+              "received_before_append": [
+                32,
+                32
+              ],
+              "first_received_before_both_appends": false,
+              "first": 37,
+              "last": 127,
+              "changed": 75
+            }
+          ]
+        },
+        {
+          "owner": 7,
+          "suffix": 4096,
+          "trials": [
+            30,
+            31
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            12288,
+            12288
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              3,
+              6
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              1,
+              2,
+              4,
+              5
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": 0,
+              "last": 0,
+              "changed": 1
+            }
+          },
+          "background": []
+        }
+      ]
+    },
+    "4d": {
+      "status": "G52_REVIEW",
+      "prefix_changes": 0,
+      "changed_target_pairs": {
+        "prime": 0,
+        "append": 0,
+        "reuse": 0
+      },
+      "background_first_vs_mixed": {
+        "before": 0,
+        "at": 0,
+        "after": 1,
+        "uncertain": 0
+      },
+      "pairs": [
+        {
+          "owner": 0,
+          "suffix": 2048,
+          "trials": [
+            0,
+            1
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            10240,
+            10240
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              2,
+              3,
+              4,
+              6,
+              7
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": []
+        },
+        {
+          "owner": 1,
+          "suffix": 2048,
+          "trials": [
+            2,
+            3
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            10240,
+            10240
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              2,
+              3,
+              5,
+              6
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              4,
+              7
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [
+            {
+              "stream": 1,
+              "mixed": {
+                "left": [
+                  {
+                    "slot": 1,
+                    "position": 33
+                  }
+                ],
+                "right": [
+                  {
+                    "slot": 1,
+                    "position": 33
+                  }
+                ]
+              },
+              "first_vs_mixed": {
+                "left": "after",
+                "right": "after"
+              },
+              "received_before_append": [
+                32,
+                32
+              ],
+              "first_received_before_both_appends": false,
+              "first": 59,
+              "last": 127,
+              "changed": 67
+            }
+          ]
+        },
+        {
+          "owner": 2,
+          "suffix": 2048,
+          "trials": [
+            4,
+            5
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            10240,
+            10240
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              2,
+              7
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              1,
+              3,
+              4,
+              5,
+              6
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": []
+        },
+        {
+          "owner": 3,
+          "suffix": 2048,
+          "trials": [
+            6,
+            7
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            10240,
+            10240
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              2,
+              3,
+              5,
+              6
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": []
+        }
+      ]
+    }
+  },
+  "cross_size": [
+    {
+      "owner": 0,
+      "suffix": 2048,
+      "native": {
+        "owner": 0,
+        "suffix": 2048,
+        "trials": [
+          0,
+          0
+        ],
+        "same_warm_prefix": false,
+        "same_ordered_decode_inputs": false,
+        "same_ordered_decode_top1": false,
+        "reuse_hits": [
+          10240,
+          10240
+        ],
+        "kv_checked": [
+          false,
+          false
+        ],
+        "context": {
+          "same_prefix": false,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            3,
+            4,
+            5,
+            6
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [],
+          "aligned": false
+        },
+        "targets": {
+          "prime": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "append": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "reuse": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          }
+        },
+        "background": []
+      },
+      "split": {
+        "owner": 0,
+        "suffix": 2048,
+        "trials": [
+          1,
+          1
+        ],
+        "same_warm_prefix": true,
+        "same_ordered_decode_inputs": false,
+        "same_ordered_decode_top1": false,
+        "reuse_hits": [
+          10240,
+          10240
+        ],
+        "kv_checked": [
+          true,
+          true
+        ],
+        "context": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [],
+          "aligned": false
+        },
+        "targets": {
+          "prime": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "append": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "reuse": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          }
+        },
+        "background": []
+      }
+    },
+    {
+      "owner": 1,
+      "suffix": 2048,
+      "native": {
+        "owner": 1,
+        "suffix": 2048,
+        "trials": [
+          4,
+          2
+        ],
+        "same_warm_prefix": true,
+        "same_ordered_decode_inputs": false,
+        "same_ordered_decode_top1": false,
+        "reuse_hits": [
+          10240,
+          10240
+        ],
+        "kv_checked": [
+          false,
+          false
+        ],
+        "context": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            1,
+            2,
+            3,
+            5,
+            6
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            4,
+            7
+          ],
+          "aligned": false
+        },
+        "targets": {
+          "prime": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "append": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "reuse": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          }
+        },
+        "background": []
+      },
+      "split": {
+        "owner": 1,
+        "suffix": 2048,
+        "trials": [
+          5,
+          3
+        ],
+        "same_warm_prefix": false,
+        "same_ordered_decode_inputs": false,
+        "same_ordered_decode_top1": false,
+        "reuse_hits": [
+          10240,
+          10240
+        ],
+        "kv_checked": [
+          true,
+          true
+        ],
+        "context": {
+          "same_prefix": false,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            3,
+            5,
+            6
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            4,
+            7
+          ],
+          "aligned": false
+        },
+        "targets": {
+          "prime": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "append": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "reuse": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          }
+        },
+        "background": []
+      }
+    },
+    {
+      "owner": 2,
+      "suffix": 2048,
+      "native": {
+        "owner": 2,
+        "suffix": 2048,
+        "trials": [
+          8,
+          4
+        ],
+        "same_warm_prefix": false,
+        "same_ordered_decode_inputs": true,
+        "same_ordered_decode_top1": true,
+        "reuse_hits": [
+          10240,
+          10240
+        ],
+        "kv_checked": [
+          false,
+          false
+        ],
+        "context": {
+          "same_prefix": false,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            1,
+            3,
+            4,
+            5,
+            6
+          ],
+          "aligned": false
+        },
+        "targets": {
+          "prime": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "append": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "reuse": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          }
+        },
+        "background": []
+      },
+      "split": {
+        "owner": 2,
+        "suffix": 2048,
+        "trials": [
+          9,
+          5
+        ],
+        "same_warm_prefix": true,
+        "same_ordered_decode_inputs": false,
+        "same_ordered_decode_top1": false,
+        "reuse_hits": [
+          10240,
+          10240
+        ],
+        "kv_checked": [
+          true,
+          true
+        ],
+        "context": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            7
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            1,
+            3,
+            4,
+            5,
+            6
+          ],
+          "aligned": false
+        },
+        "targets": {
+          "prime": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "append": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "reuse": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          }
+        },
+        "background": []
+      }
+    },
+    {
+      "owner": 3,
+      "suffix": 2048,
+      "native": {
+        "owner": 3,
+        "suffix": 2048,
+        "trials": [
+          12,
+          6
+        ],
+        "same_warm_prefix": false,
+        "same_ordered_decode_inputs": false,
+        "same_ordered_decode_top1": false,
+        "reuse_hits": [
+          10240,
+          10240
+        ],
+        "kv_checked": [
+          false,
+          false
+        ],
+        "context": {
+          "same_prefix": false,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            3,
+            4
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [],
+          "aligned": false
+        },
+        "targets": {
+          "prime": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "append": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "reuse": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          }
+        },
+        "background": []
+      },
+      "split": {
+        "owner": 3,
+        "suffix": 2048,
+        "trials": [
+          13,
+          7
+        ],
+        "same_warm_prefix": true,
+        "same_ordered_decode_inputs": false,
+        "same_ordered_decode_top1": false,
+        "reuse_hits": [
+          10240,
+          10240
+        ],
+        "kv_checked": [
+          true,
+          true
+        ],
+        "context": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            4,
+            5
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [],
+          "aligned": false
+        },
+        "targets": {
+          "prime": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "append": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "reuse": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          }
+        },
+        "background": []
+      }
+    }
+  ],
+  "prefix_groups": [
+    {
+      "owner": 0,
+      "groups": [
+        [
+          {
+            "run": "8d",
+            "suffix": 2048,
+            "mode": "B1",
+            "trial": 0
+          }
+        ],
+        [
+          {
+            "run": "8d",
+            "suffix": 2048,
+            "mode": "C",
+            "trial": 1
+          },
+          {
+            "run": "8d",
+            "suffix": 4096,
+            "mode": "B1",
+            "trial": 2
+          },
+          {
+            "run": "8d",
+            "suffix": 4096,
+            "mode": "C",
+            "trial": 3
+          },
+          {
+            "run": "4d",
+            "suffix": 2048,
+            "mode": "B1",
+            "trial": 0
+          },
+          {
+            "run": "4d",
+            "suffix": 2048,
+            "mode": "C",
+            "trial": 1
+          }
+        ]
+      ]
+    },
+    {
+      "owner": 1,
+      "groups": [
+        [
+          {
+            "run": "8d",
+            "suffix": 2048,
+            "mode": "B1",
+            "trial": 4
+          },
+          {
+            "run": "8d",
+            "suffix": 4096,
+            "mode": "B1",
+            "trial": 6
+          },
+          {
+            "run": "8d",
+            "suffix": 4096,
+            "mode": "C",
+            "trial": 7
+          },
+          {
+            "run": "4d",
+            "suffix": 2048,
+            "mode": "B1",
+            "trial": 2
+          },
+          {
+            "run": "4d",
+            "suffix": 2048,
+            "mode": "C",
+            "trial": 3
+          }
+        ],
+        [
+          {
+            "run": "8d",
+            "suffix": 2048,
+            "mode": "C",
+            "trial": 5
+          }
+        ]
+      ]
+    },
+    {
+      "owner": 2,
+      "groups": [
+        [
+          {
+            "run": "8d",
+            "suffix": 2048,
+            "mode": "B1",
+            "trial": 8
+          }
+        ],
+        [
+          {
+            "run": "8d",
+            "suffix": 2048,
+            "mode": "C",
+            "trial": 9
+          },
+          {
+            "run": "8d",
+            "suffix": 4096,
+            "mode": "B1",
+            "trial": 10
+          },
+          {
+            "run": "8d",
+            "suffix": 4096,
+            "mode": "C",
+            "trial": 11
+          },
+          {
+            "run": "4d",
+            "suffix": 2048,
+            "mode": "B1",
+            "trial": 4
+          },
+          {
+            "run": "4d",
+            "suffix": 2048,
+            "mode": "C",
+            "trial": 5
+          }
+        ]
+      ]
+    },
+    {
+      "owner": 3,
+      "groups": [
+        [
+          {
+            "run": "8d",
+            "suffix": 2048,
+            "mode": "B1",
+            "trial": 12
+          }
+        ],
+        [
+          {
+            "run": "8d",
+            "suffix": 2048,
+            "mode": "C",
+            "trial": 13
+          },
+          {
+            "run": "8d",
+            "suffix": 4096,
+            "mode": "B1",
+            "trial": 14
+          },
+          {
+            "run": "8d",
+            "suffix": 4096,
+            "mode": "C",
+            "trial": 15
+          },
+          {
+            "run": "4d",
+            "suffix": 2048,
+            "mode": "B1",
+            "trial": 6
+          },
+          {
+            "run": "4d",
+            "suffix": 2048,
+            "mode": "C",
+            "trial": 7
+          }
+        ]
+      ]
+    },
+    {
+      "owner": 4,
+      "groups": [
+        [
+          {
+            "run": "8d",
+            "suffix": 2048,
+            "mode": "B1",
+            "trial": 16
+          },
+          {
+            "run": "8d",
+            "suffix": 4096,
+            "mode": "B1",
+            "trial": 18
+          },
+          {
+            "run": "8d",
+            "suffix": 4096,
+            "mode": "C",
+            "trial": 19
+          }
+        ],
+        [
+          {
+            "run": "8d",
+            "suffix": 2048,
+            "mode": "C",
+            "trial": 17
+          }
+        ]
+      ]
+    },
+    {
+      "owner": 5,
+      "groups": [
+        [
+          {
+            "run": "8d",
+            "suffix": 2048,
+            "mode": "B1",
+            "trial": 20
+          },
+          {
+            "run": "8d",
+            "suffix": 2048,
+            "mode": "C",
+            "trial": 21
+          },
+          {
+            "run": "8d",
+            "suffix": 4096,
+            "mode": "B1",
+            "trial": 22
+          },
+          {
+            "run": "8d",
+            "suffix": 4096,
+            "mode": "C",
+            "trial": 23
+          }
+        ]
+      ]
+    },
+    {
+      "owner": 6,
+      "groups": [
+        [
+          {
+            "run": "8d",
+            "suffix": 2048,
+            "mode": "B1",
+            "trial": 24
+          }
+        ],
+        [
+          {
+            "run": "8d",
+            "suffix": 2048,
+            "mode": "C",
+            "trial": 25
+          },
+          {
+            "run": "8d",
+            "suffix": 4096,
+            "mode": "B1",
+            "trial": 26
+          },
+          {
+            "run": "8d",
+            "suffix": 4096,
+            "mode": "C",
+            "trial": 27
+          }
+        ]
+      ]
+    },
+    {
+      "owner": 7,
+      "groups": [
+        [
+          {
+            "run": "8d",
+            "suffix": 2048,
+            "mode": "B1",
+            "trial": 28
+          },
+          {
+            "run": "8d",
+            "suffix": 2048,
+            "mode": "C",
+            "trial": 29
+          }
+        ],
+        [
+          {
+            "run": "8d",
+            "suffix": 4096,
+            "mode": "B1",
+            "trial": 30
+          },
+          {
+            "run": "8d",
+            "suffix": 4096,
+            "mode": "C",
+            "trial": 31
+          }
+        ]
+      ]
+    }
+  ]
+}
