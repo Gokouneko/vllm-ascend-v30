@@ -35,7 +35,7 @@ class TimingProbe(RowProbe):
         suffix, arm = 2 * cfg.half, entry["append_arm"]
         require(
             entry.get("g4f") is True
-            and entry["g4f_arm"] == arm
+            and (entry["g4f_arm"] == arm or (entry.get("g4h") is True and entry["g4f_arm"] == "A" and arm == "E"))
             and entry["phase"] in ("warmup", "timing")
             and entry["accuracy_only"] is False
             and "scan_index" not in entry

@@ -17,8 +17,8 @@ from g32_plan import FOCUS
 from g34_plan import STAGES, heights
 from test_g2_verify import save
 from test_g3_sizes import capture_arm
+from test_g3_verify import FourArmFixture
 from test_g22_verify import make_trial, read
-from test_g33 import FourArmFixture
 
 
 def good_row():

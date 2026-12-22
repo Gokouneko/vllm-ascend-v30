@@ -3,24 +3,29 @@
 
 from __future__ import annotations
 
+import asyncio
+import io
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, redirect_stdout
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import launch_g1
+import launch_g3
 from g1_verify import digest
-from g3_plan import trials
+from g3_plan import suite_trials, trials
 from g3_verify import Audit, verify
-from g22_plan import trial_dir
+from g22_plan import cache_salt, trial_dir
 from test_g2_verify import save
 from test_g3_sizes import _http_client, capture_arm
 from test_g22_verify import make_trial, read
+from test_launch_g1 import SHADOW
 
 
 async def _single_tokens(response):
@@ -72,6 +77,65 @@ def _close_link(root, sequence, last):
             teardown_end_ns=start + 1,
         )
         save(root / f"{key}.json", total)
+
+
+class FourArmFixture(unittest.TestCase):
+    def _resident(self, args, mode, *, worker_cls, prepare, workload, shadow):
+        import run
+
+        self.assertEqual(worker_cls, "g22_worker.G22Worker")
+        self.root = args.out / mode
+        self.root.mkdir()
+        run.save(args.out / "config.json", vars(args))
+        prepare(args, mode, self.root)
+        self.plan = read(self.root / "g22.json")
+        self.sequence = suite_trials(self.plan)
+        asyncio.run(workload(args, mode, self.root))
+        _close_link(self.root, self.sequence, self.last)
+
+    async def _benchmark(self, args, mode, folder, **kw):
+        t = read(self.root / "current.json")
+        self.assertEqual(kw["cache_salt"], cache_salt(self.plan["nonce"], t["index"]))
+        if t["index"] and t["index"] % 4 == 0:
+            self.assertEqual(read(args.out / "partial.json")["trials_completed"], t["index"])
+        self.last = await asyncio.to_thread(
+            make_trial,
+            self.root,
+            dict(vars(args), model=str(args.model)),
+            self.plan,
+            t,
+            capture=partial(capture_arm, suffix=kw["suffix"]),
+        )
+        self.receipts(folder, t)
+        return self.last
+
+    def check_checkpoint(self, cells, checkpoint):
+        self.assertEqual(cells, checkpoint)
+
+    @patch("test_g3_sizes._http_client", _streaming_client)
+    def run_review(self, launch, receipts):
+        self.receipts = receipts
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        model = Path(tmp.name).resolve()
+        (model / "config.json").write_text("{}")
+        out = model / "run"
+        with (
+            patch.object(launch_g1.shutil, "which", return_value="vllm"),
+            patch.object(launch_g1, "preflight"),
+            patch.object(launch_g1, "run_mode", side_effect=self._resident),
+            patch.object(launch_g3, "g2_client", SimpleNamespace(benchmark=self._benchmark)),
+            patch.object(launch_g3.launch_g22, "_collect"),
+            redirect_stdout(io.StringIO()),
+            self.assertRaises(SystemExit) as status,
+        ):
+            launch(["--exp-dir", str(SHADOW), "--model", str(model), "--helper-device", "10", "--out", str(out)])
+        self.assertEqual(status.exception.code, 1)
+        report = read(out / "report.json")
+        self.assertEqual(report["status"], self.expected_status, report.get("error") or report.get("errors"))
+        self.check_checkpoint(report["cells"], read(out / "partial.json")["cells"])
+        self.assertFalse((out / "SUCCESS").exists())
+        return out, report
 
 
 class TestG3Verify(unittest.TestCase):

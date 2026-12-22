@@ -1,6 +1,8 @@
 # PR #19884 · Decoder 本地续写的真实 PCP 实验
 
-**当前实验为 [G4G 复测 4096 续写的整段 TPOT](G4G.md)。** 使用 `pack_g2.py --g4g` 打包，运行 [run_g4g.sh](run_g4g.sh)，带回 `summary.json`。同一包支持离线复核 G4F 的逐 token 耗时。
+**当前实验为 [G4H 按混步实际负载选择 PCP](G4H.md)。** 使用 `pack_g2.py --g4h` 打包，运行 [run_g4h.sh](run_g4h.sh)，带回 `summary.json`。本轮在两套新输入上比较动态选择、强制双卡和两次原生混步。
+
+[G4F 离线复核与 G4G 第 1 轮](G4G-run1.md) 表明 4096 两档的最长停顿都缩短了约 11 ms，整段 TPOT 仍随顺序和时段波动。[G4G 实验方法](G4G.md) 包含 G4F 离线复核命令。
 
 [G4F 第 1 轮](G4F-run1.md) 复核了[四种 PCP 路径和原生重复](G4F.md)。4096 两档都降低了混步耗时和最长停顿，背景 TPOT 方向相反。
 

@@ -102,8 +102,11 @@ class Audit(g4c_verify.Audit):
             "Incomplete G4F or unexpected online profiling",
         )
         report = g3_verify.Audit.finish(self)
-        require(report["link"]["splits"] == sum(t["mode"] == "C" for t in self.sequence), "Wrong G4F split count")
+        require(report["link"]["splits"] == self.expected_splits(), "Wrong frozen split count")
         return report
+
+    def expected_splits(self):
+        return sum(t["mode"] == "C" for t in self.sequence)
 
 
 def verify(out):

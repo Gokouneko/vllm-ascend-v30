@@ -26,7 +26,10 @@ def _route(table, summary):
 
 
 def _check_route(folder, summary, worker, table):
-    expected = _route(table, summary)
+    check_decision(folder, summary, worker, _route(table, summary))
+
+
+def check_decision(folder, summary, worker, expected):
     entry = _read(folder / "entry.json")
     require(
         worker["decision"] == expected
@@ -50,6 +53,7 @@ def _check_route(folder, summary, worker, table):
     else:
         require(not path.exists() and wait is None, "Native AUTO request reserved a helper")
     summary.update(decision=expected, admission_wait_ms=wait)
+    return entry
 
 
 class Audit(g3_verify.Audit):

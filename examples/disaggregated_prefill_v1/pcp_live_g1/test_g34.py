@@ -17,8 +17,8 @@ from g34_plan import STAGES, heights
 from g34_probe import Tail, local_mlp
 from g34_verify import verify
 from test_g2_verify import save
+from test_g3_verify import FourArmFixture
 from test_g22_verify import read
-from test_g33 import FourArmFixture
 
 
 class TestRuntime(unittest.TestCase):

@@ -61,24 +61,57 @@ def _stats(rows):
     return out
 
 
-def _contrast(rows):
-    """Use the same assignments for every time window. A matched subset may have unbalanced order."""
+def _adjusted(rows):
+    """Subtract eight pre-injection gaps from the observed 32→40 elapsed time in each group."""
+    deltas = []
+    for row in rows:
+        parts = row["parts"]
+        # Contributions are elapsed times divided by 127. Round to ns before counting wins to avoid floating noise.
+        value = None if parts is None else round(127 * (parts[1] - parts[0] * COUNTS[1] / COUNTS[0]), 6)
+        deltas.append(value)
+    valid = len(deltas) - deltas.count(None)
+    complete = valid > 0 and valid == len(deltas)
     return dict(
-        all=_stats(rows),
-        matched=_stats([r for r in rows if r["matched"]]),
-        by_input={str(k): _stats([r for r in rows if r["input"] == k]) for k in (1, 2)},
-        by_half=[_stats(rows[: len(rows) // 2]), _stats(rows[len(rows) // 2 :])],
+        pairs=[r["pair"] for r in rows],
+        deltas_ms=deltas,
+        valid=valid,
+        lower=sum(v < 0 for v in deltas) if complete else None,
+        mean_ms=round(mean(deltas), 6) if complete else None,
+        median_ms=round(median(deltas), 6) if complete else None,
     )
 
 
-def windows(groups, contrasts):
-    """Use B1, R and E only. In G4F the other three assignments stay in the original execution order."""
+def _contrast(rows, *, adjusted, slots):
+    """Use the same assignments for every time window. A matched subset may have unbalanced order."""
+
+    def stats(subset):
+        result = _stats(subset)
+        if adjusted:
+            result["adjusted_8gap"] = _adjusted(subset)
+        return result
+
+    result = dict(
+        all=stats(rows),
+        matched=stats([r for r in rows if r["matched"]]),
+        by_input={str(k): stats([r for r in rows if r["input"] == k]) for k in (1, 2)},
+        by_half=[stats(rows[: len(rows) // 2]), stats(rows[len(rows) // 2 :])],
+    )
+    if slots:
+        result["by_e_slot"] = [stats([r for r in rows if r["e_slot"] == j]) for j in range(slots)]
+    return result
+
+
+def windows(groups, contrasts, *, candidate="E", adjusted=False):
+    """Compare a single candidate with B1 and R. G4H uses its actual slot among all four assignments."""
+    require(candidate in ("E", "A"), "Unknown timing candidate")
+    arms = ("B1", "R", candidate)
+    slots = (*ARMS, "A") if adjusted else arms
     measured = groups[1:]
     records = []
-    coverage = {a: dict(peaks_within_32_40=0, streams=0, missing_groups=[]) for a in ARMS}
+    coverage = {a: dict(peaks_within_32_40=0, streams=0, missing_groups=[]) for a in arms}
     for pair, group in enumerate(measured, 1):
         parts = {}
-        for label in ARMS:
+        for label in arms:
             sample = _window(group[label])
             if sample is None:
                 coverage[label]["missing_groups"].append(pair)
@@ -90,7 +123,7 @@ def windows(groups, contrasts):
         records.append(parts)
 
     out = dict(token_edges=list(EDGES), coverage=coverage)
-    for a, b in (("B1", "R"), ("B1", "E"), ("R", "E"), ("native_mean", "E")):
+    for a, b in (("B1", "R"), ("B1", candidate), ("R", candidate), ("native_mean", candidate)):
         name = f"{a}_vs_{b}"
         left = [a] if a != "native_mean" else ["B1", "R"]
         checks = [f"{label}_vs_{b}" for label in left]
@@ -98,22 +131,21 @@ def windows(groups, contrasts):
             checks.append("B1_vs_R")
         rows = []
         for i, (group, parts) in enumerate(zip(measured, records)):
-            tpot = {label: group[label]["measurement"]["metrics"][TPOT] for label in ARMS}
+            tpot = {label: group[label]["measurement"]["metrics"][TPOT] for label in arms}
             delta = tpot[b] - mean(tpot[label] for label in left)
             values = None
             if all(parts[label] is not None for label in [*left, b]):
                 values = [v - mean(parts[label][j] for label in left) for j, v in enumerate(parts[b])]
-            order = sorted(ARMS, key=lambda label: group[label]["summary"]["index"])
+            order = sorted(slots, key=lambda label: group[label]["summary"]["index"])
             rows.append(
                 dict(
+                    pair=i + 1,
                     input=group[b]["summary"]["g4c_stream"],
-                    e_slot=order.index("E"),
+                    e_slot=order.index(candidate),
                     matched=all(contrasts[key]["rows"][i]["excluded"] is None for key in checks),
                     delta=delta,
                     parts=values,
                 )
             )
-        out[name] = _contrast(rows)
-        if a == "native_mean":
-            out[name]["by_e_slot"] = [_stats([r for r in rows if r["e_slot"] == j]) for j in range(3)]
+        out[name] = _contrast(rows, adjusted=adjusted, slots=len(slots) if a == "native_mean" else 0)
     return out

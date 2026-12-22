@@ -95,11 +95,14 @@ class G22Worker(G2Worker):
             extra.update(cell=self._trial["cell"], suffix=self._trial["suffix"])
         if self._suite.get("g31"):
             extra["layout"] = self._trial["layout"]
-        if any(self._suite.get(v) for v in ("g4", "g4r", "g4a", "g4b", "g4c", "g4d", "g4e", "g4f", "g4g")):
+        if any(self._suite.get(v) for v in ("g4", "g4r", "g4a", "g4b", "g4c", "g4d", "g4e", "g4f", "g4g", "g4h")):
             extra["g4"] = True
         if extra.get("g4") and self._suite.get("accuracy_only"):
             extra["accuracy_only"] = True
-        if self._suite.get("g4f") or self._suite.get("g4g"):
+        if self._suite.get("g4h") and self._trial["mode"] == "AUTO":
+            require("accuracy_only" not in extra, "G4H cannot collect accuracy traces")
+            extra["g4h"] = True
+        elif self._suite.get("g4f") or self._suite.get("g4g") or self._suite.get("g4h"):
             from g4f_probe import timing_fields
 
             require("accuracy_only" not in extra, "Timing trials cannot collect accuracy traces")

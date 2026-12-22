@@ -512,6 +512,48 @@ class TestG22Worker(WorkerFixture):
                 mlp = self.mod.read(folder, side)["projection_probe"]["mlp_probe"]
                 self.assertEqual(mlp["counts"], {"gate_up": [[gate]] * CFG.layers, "down": [[down]] * CFG.layers})
 
+    def test_g4h_forced_split_and_live_routing_share_one_link(self):
+        import g4h_plan
+        import g4h_runtime
+
+        plan = dict(**self.plan, g3=True, g4h=True, nonce="tiny")
+        base = dict(cell=0, pair=1, background=2, phase="timing", accuracy_only=False, g4c_stream=1, g4_candidate="OM")
+        arms = (("E", 8), ("A", 4), ("A", 8), ("A", 4), ("R", 8))
+        self.sequence = [
+            dict(
+                base,
+                index=i,
+                mode="B1" if label == "R" else "AUTO",
+                append_arm={"E": "E", "A": "AUTO", "R": "B1"}[label],
+                g4f_arm=label,
+                suffix=size,
+            )
+            for i, (label, size) in enumerate(arms)
+        ]
+        self.auto_routes = {0: "C", 1: "B1", 2: "C", 3: "B1"}
+        self.d.wire = g3_plan.suite_wire(CFG, self.sequence)
+        self.h.wire = self.d.wire.copy()
+        decide = g4h_runtime.decide
+
+        def tiny_decide(label, *, prefix, suffix, decodes, block, ready):
+            route = decide(label, prefix=8192, suffix=512 * suffix, decodes=8, block=128, ready=ready)
+            return dict(route, prefix=prefix, suffix=suffix, decodes=decodes, block=block)
+
+        with (
+            patch.object(g4c_plan, "ROWS", {(8, 2): ((8, 6, 8), (6, 8, 10))}),
+            patch.object(g4h_runtime, "decide", side_effect=tiny_decide),
+        ):
+            self._run_projection_trials(g4h_plan, plan)
+        for t in self.sequence:
+            folder = trial_dir(self.folder, t)
+            record = self.mod.read(folder, "worker")
+            split = self.auto_routes.get(t["index"]) == "C"
+            self.assertEqual((folder / "helper.json").exists(), split)
+            self.assertEqual((folder / "accepted.json").exists(), split)
+            self.assertEqual(record["append_arm"], "E" if split else "B1")
+            self.assertEqual(record["g4f_arm"], t["g4f_arm"])
+            self.assertEqual("decision" in record, t["mode"] == "AUTO")
+
     def test_g4c_frozen_heights_without_capture_in_warmup_or_timing(self):
         from g4a_probe import AppendProbe
         from g4r_probe import RecheckProbe

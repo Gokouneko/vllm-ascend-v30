@@ -142,6 +142,10 @@ class Audit(g3_verify.Audit):
             and not (trial_dir(self.root, summary) / "accepted.json").exists(),
             "Unexpected G4C route or instrumentation",
         )
+        self._observe_execution(turns, worker, summary)
+
+    def _observe_execution(self, turns, worker, summary):
+        arm = summary["append_arm"]
         summary["g4_label"] = "B1" if arm == "B1" else summary["g4_candidate"]
         o_rows, mlp_rows = self.receipt(worker, "B1" if arm == "B1" else "D", summary)
         extra = _check_execution(worker, summary, o_rows=o_rows)

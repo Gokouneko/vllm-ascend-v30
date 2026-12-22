@@ -66,9 +66,17 @@ def run_helper(worker, request, port, worker_state):
             layout = layout_for(G1, trial)
             require(entry.get("layout") == trial.get("layout"), "D and H selected different partitions")
             for key in ("g32_label", "g33_label", "g34_label", "phase", "g4_candidate", "append_arm", "search_index"):
+                if plan.get("g4h") and key == "append_arm":
+                    continue  # The helper recomputes the physical arm below.
                 require(entry.get(key) == trial.get(key), f"D and H selected different {key} values")
             probe = None
-            if plan.get("g4f") or plan.get("g4g"):
+            if plan.get("g4h"):
+                import g4h_runtime
+                from g4f_probe import TimingProbe
+
+                if g4h_runtime.check_entry(entry, trial, layout):
+                    probe = TimingProbe(model, layout, trial["background"], "H", entry)
+            elif plan.get("g4f") or plan.get("g4g"):
                 from g4f_probe import TimingProbe
 
                 require(entry["g4f_arm"] == trial["g4f_arm"], "Wrong frozen timing arm")
@@ -138,10 +146,14 @@ def run_helper(worker, request, port, worker_state):
             if trial["mode"] == "AUTO":
                 from g4_runtime import check_entry, extend, read_profile, ticket
 
-                if table is None:
-                    table = read_profile(root, plan, signature)
-                if not check_entry(entry, trial, table, layout):
-                    continue
+                if plan.get("g4h"):
+                    if entry["mode"] == "B1":
+                        continue
+                else:
+                    if table is None:
+                        table = read_profile(root, plan, signature)
+                    if not check_entry(entry, trial, table, layout):
+                        continue
                 extend(transfer, layout)
                 save(folder / "accepted.json", ticket(entry))
             require(entry["mode"] == "C", "Expected PCP before entering HCCL")

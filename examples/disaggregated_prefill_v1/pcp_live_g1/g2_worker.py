@@ -288,9 +288,15 @@ class G2Worker(NPUWorker):
         require(self._g2_state == owner_state(self, plan["model"]), "Owner state changed since prime")
         if extra.pop("g4", False):
             if armed["mode"] == "AUTO":
-                from g4_runtime import select
+                if extra.get("g4h"):
+                    import g4h_runtime
 
-                extra["decision"] = select(self, output, req, peers, layout)
+                    extra["decision"] = g4h_runtime.select(self, output, req, peers, layout)
+                    extra.update(g4h_runtime.fields(self._trial, extra["decision"]))
+                else:
+                    from g4_runtime import select
+
+                    extra["decision"] = select(self, output, req, peers, layout)
                 armed = dict(armed, mode=extra["decision"]["mode"])
             extra["g4_label"] = extra.get("g4_candidate", "S") if armed["mode"] == "C" else "B1"
         step = MixedAppend(folder, self.model_runner.get_model(), armed, req, self._g2_state, layout=layout)

@@ -12,7 +12,7 @@ from launch_g1 import OUTPUT
 
 READY = 32
 SUFFIXES = (1024, 2048, 3072, 4096, 6144)
-STREAM_EXPERIMENTS = ("G4C", "G4D", "G4E", "G4F", "G4G")
+STREAM_EXPERIMENTS = ("G4C", "G4D", "G4E", "G4F", "G4G", "G4H")
 
 
 def validate_suffix(suffix):
@@ -21,17 +21,18 @@ def validate_suffix(suffix):
 
 
 def input_rngs(seed, stream, experiment=None):
-    """Keep the resident prime identical while varying G4C append/reuse and background inputs."""
+    """Keep the resident prime identical while varying append/reuse and background inputs."""
     prime = random.Random(seed)
     if stream is None and experiment not in STREAM_EXPERIMENTS:
         # Earlier experiments draw prime, append and reuse from one continuous generator.
         target = prime
         background = random.Random(f"g2-bg-{seed}")
     else:
+        namespace = "g4h" if experiment == "G4H" else "g4c"
         if type(stream) is not int or stream not in (1, 2) or experiment not in (None, *STREAM_EXPERIMENTS):
-            raise ValueError("Expected G4C input stream 1 or 2")
-        target = random.Random(f"g4c-append-{seed}-{stream}")
-        background = random.Random(f"g4c-bg-{seed}-{stream}")
+            raise ValueError(f"Expected {namespace.upper()} input stream 1 or 2")
+        target = random.Random(f"{namespace}-append-{seed}-{stream}")
+        background = random.Random(f"{namespace}-bg-{seed}-{stream}")
     return dict(prime=prime, append=target, reuse=target, bg=background)
 
 
