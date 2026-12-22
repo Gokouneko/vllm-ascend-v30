@@ -24,7 +24,11 @@ def ready_tokens(experiment):
     return READY
 
 
-def validate_suffix(suffix):
+def validate_suffix(suffix, experiment=None):
+    if experiment == "G5":
+        if type(suffix) is not int or not 128 <= suffix <= 8192 or suffix % 128:
+            raise ValueError("G5 expects 128..8192 new tokens in complete 128-token blocks")
+        return
     if type(suffix) is not int or suffix not in SUFFIXES:
         raise ValueError(f"Expected append suffix in {SUFFIXES}, got {suffix!r}")
 
@@ -62,9 +66,9 @@ async def turns(a, mode, folder, client, *, cache_salt=None, suffix=4096):
     """Keep the target input independent of background concurrency and request order."""
     from bench import digest, read_stream
 
-    validate_suffix(suffix)
-    append_length = 8192 + suffix
     experiment = getattr(a, "experiment", None)
+    validate_suffix(suffix, experiment)
+    append_length = 8192 + suffix
     ready = ready_tokens(experiment)
     if not 1 <= a.background <= 16 or not ready < a.bg_output <= 24576 - 256:
         raise ValueError(f"G2 requires 1..16 background streams and {ready + 1}..24320 output tokens per stream")

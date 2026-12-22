@@ -87,6 +87,12 @@ class MixedAppend(Append):
         self.record.update(peers=peers, scheduled=len(self.tokens) + self.n, kv_checked=False)
         self.model_start = None
 
+    def make_forward(self, batch):
+        return execution.MixedForward(batch, self.channel, self.layout, paired=self.record.get("layout") == "Z")
+
+    def projection_rows(self):
+        return self.n + (self.layout.half if self.split else self.layout.half * 2)
+
     @contextmanager
     def model_step(self, probe=None):
         original = self.model.forward
@@ -114,7 +120,7 @@ class MixedAppend(Append):
                 confirm(self.folder, self.record, self.channel, cfg)
             self.model_start = time.monotonic_ns()
             if self.split:
-                mixed = execution.MixedForward(batch, self.channel, cfg, paired=self.record.get("layout") == "Z")
+                mixed = self.make_forward(batch)
                 hidden = mixed.run(self.layers, original, input_ids, positions, args, kwargs, update_cos_sin)
                 self.written = mixed.written
             else:
@@ -142,7 +148,7 @@ class MixedAppend(Append):
                 stack.callback(handle.remove)
             stack.enter_context(temporary_method(self.model, "forward", forward))
             yield
-        physical = self.n + (cfg.half if self.split else cfg.half * 2)
+        physical = self.projection_rows()
         require(
             self.last is not None and self.record["counts"] == [physical] * cfg.layers,
             "Unexpected D projection rows in mixed forward",

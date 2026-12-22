@@ -1,6 +1,8 @@
 # PR #19884 · Decoder 本地续写的真实 PCP 实验
 
-**当前实验为 [G4J 单步 PCP 与两步分块 PCP 对照](G4J.md)。** 用 `pack_g2.py --g4j` 打包，运行 [run_g4j.sh](run_g4j.sh)，带回 `summary.json`。重点看 16 路背景下分两步能否缩短最长停顿，以及整段 TPOT 和续写首 token 延迟的变化。
+**当前实验为 [G5 固定分组多卡 PCP](G5.md)。** 按新增长度配卡，默认 2048 用 2 卡、4096 用 4 卡。组内任意 D 可发起，原卡采样和后续解码。用 `pack_g2.py --g5` 打包，先运行 [run_g5.sh](run_g5.sh) 验证分片和 KV 回填，带回 `summary.json`。
+
+[G4J 单步 PCP 与两步分块 PCP 对照](G4J.md)。 用 `pack_g2.py --g4j` 打包，运行 [run_g4j.sh](run_g4j.sh)，带回 `summary.json`。重点看 16 路背景下分两步能否缩短最长停顿，以及整段 TPOT 和续写首 token 延迟的变化。
 
 [G4I 第 1 轮](G4I-run1.md) 的[原生对照](G4I.md)在混步位置 34 的 23 次原生执行中全部复现了试验 195 流 2 的完整输出。G4J 继续逐步核对混步位置和输出。
 

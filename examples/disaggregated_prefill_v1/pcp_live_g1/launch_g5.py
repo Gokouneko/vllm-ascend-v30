@@ -1,0 +1,261 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Exercise fixed-width PCP on resident, interchangeable decoder devices, one group at a time."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import random
+import shlex
+import signal
+import socket
+import subprocess
+import sys
+import uuid
+from argparse import Namespace
+from pathlib import Path
+
+import g2_client
+import launch_g1
+from g1_verify import require
+from g5_plan import cache_salt, groups, resolve, save, topology, trial_dir, trials, wake_id
+
+
+def numbers(text):
+    return [int(s) for s in text.split(",")]
+
+
+def parse(argv=None):
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--exp-dir", type=Path, help="Working pcp_shadow directory")
+    p.add_argument("--model", type=Path, required=True)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--p-device", type=int, default=8)
+    p.add_argument("--devices", type=numbers, default="0,1,2,3,4,5,6,7", help="Ordered physical D devices")
+    p.add_argument("--owners", default="all", help="Comma-separated physical initiators, default all")
+    p.add_argument("--rules", default="2048:2,4096:4", help="Exact new tokens:PCP width table")
+    p.add_argument("--lengths", type=numbers, help="New tokens to test, default all rule keys")
+    p.add_argument("--background", type=int, default=8)
+    p.add_argument("--bg-output", type=int, default=128)
+    p.add_argument("--pad-projections", action="store_true", help="Accuracy control with native dense row counts")
+    p.add_argument("--port", type=int, default=19000)
+    p.add_argument("--kv-port", type=int, default=36000)
+    p.add_argument("--link-port", type=int, default=29587)
+    p.add_argument("--seed", type=int, default=19884)
+    p.add_argument("--startup-timeout", type=int, default=900)
+    p.add_argument("--timeout", type=int, default=600)
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(experiment="G5", served_name="qwen", async_scheduling=False, connector="v1")
+    a = p.parse_args(argv)
+    a.model = a.model.expanduser().resolve()
+    a.out = a.out.expanduser().resolve()
+    here = launch_g1.HERE.parent / "pcp_shadow"
+    a.exp_dir = (a.exp_dir or (here if here.is_dir() else launch_g1.SITE)).expanduser().resolve()
+    try:
+        a.owners = a.devices if a.owners == "all" else numbers(a.owners)
+        rules = groups.parse_rules(a.rules)
+        for length in rules:
+            g2_client.validate_suffix(length, "G5")
+        a.lengths = a.lengths or list(rules)
+        a.budget = max(8192, max(a.lengths) + 128)
+        a.nonce = uuid.uuid4().hex
+        a.d_device = a.devices[0]
+        require(min(a.startup_timeout, a.timeout, a.seed) > 0, "Timeouts and seed must be positive")
+        require(1 <= a.background <= 16 and 32 < a.bg_output <= 24320, "Invalid background or bg-output")
+        sequence = trials(vars(a))
+        ports(a, sequence)
+    except ValueError as exc:
+        p.error(str(exc))
+    if not a.dry_run and not (a.model / "config.json").is_file():
+        p.error(f"Missing {a.model}/config.json")
+    for module in ("run", "bench", "report", "check_env"):
+        if not (a.exp_dir / f"{module}.py").is_file():
+            p.error(f"Expected pcp_shadow under {a.exp_dir}. Set --exp-dir.")
+    sys.path.insert(0, str(a.exp_dir))
+    return a
+
+
+def ports(a, sequence):
+    values = list(range(a.port, a.port + 1 + 2 * len(a.devices)))
+    values.extend(a.kv_port + 100 * i + j for i in range(1 + len(a.devices)) for j in (0, 1))
+    values.extend(t["port"] for t in sequence if t["mode"] == "C")
+    require(
+        len(set(values)) == len(values) and min(values) >= 1024 and max(values) <= 65535,
+        "Choose disjoint HTTP, KV and link ports in 1024..65535",
+    )
+    return values
+
+
+def proxy_port(a, device):
+    i = a.devices.index(device)
+    return a.port + (2 * i + 1 if i else 0)
+
+
+def services(a):
+    """One shared producer. Each consumer has a private pinned proxy and a unique KV endpoint."""
+    import run
+
+    result = {"prefiller": run.services(a, "S")["prefiller"]}
+    for i, device in enumerate(a.devices):
+        template = run.services(a, "S")
+        d = template["decoder"][0]
+        port = a.port + 2 + 2 * i
+        d[d.index("--port") + 1] = str(port)
+        j = d.index("--kv-transfer-config") + 1
+        kv = json.loads(d[j])
+        kv.update(engine_id=str(i + 1), kv_port=a.kv_port + (i + 1) * 100)
+        d[j] = json.dumps(kv)
+        d.extend(["--worker-cls", "g5_worker.G5Worker"])
+        result[f"d{device}"] = (d, device, f"http://{run.HOST}:{port}/health")
+        proxy = template["proxy"][0]
+        proxy[proxy.index("--port") + 1] = str(proxy_port(a, device))
+        proxy[proxy.index("--decoder-ports") + 1] = str(port)
+        result[f"proxy{device}"] = (proxy, None, f"http://{run.HOST}:{proxy_port(a, device)}/healthcheck")
+    return result
+
+
+async def wake(a, trial, device, folder):
+    """Give the isolated helper D a local step boundary. It must finish its own request after helping."""
+    import httpx
+    from bench import read_stream
+
+    rid = wake_id(vars(a), trial, device)
+    rng = random.Random(rid)
+    row = dict(request_id=rid, role="bg", arm="S", chunks=[], first_ns=None, done_ns=None, final_route=None)
+    payload = dict(
+        model=a.served_name,
+        prompt=[rng.randrange(1000, 30000) for _ in range(256)],
+        cache_salt=rid,
+        temperature=0,
+        ignore_eos=True,
+        n=1,
+        return_token_ids=True,
+        add_special_tokens=False,
+        stream=True,
+        stream_options={"include_usage": True},
+        max_tokens=8,
+    )
+    url = f"http://127.0.0.1:{proxy_port(a, device)}"
+    async with httpx.AsyncClient(base_url=url, trust_env=False, timeout=a.timeout * 4) as client:
+        await read_stream(client, payload, {"X-Request-Id": rid}, row, [])
+    save(folder / f"wake-{device}.json", {k: row[k] for k in ("request_id", "response_id", "n_tokens", "final_route")})
+
+
+async def execute_trial(a, trial, route, folder):
+    save(a.out / "current.json", dict(index=trial["index"]))
+    jobs = {d: asyncio.create_task(wake(a, trial, d, folder)) for d in route.order[1:]}
+
+    async def owner():
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + a.timeout
+        while pending := [d for d in jobs if not (folder / f"join-{d}.json").is_file()]:
+            if loop.time() >= deadline:
+                raise TimeoutError(f"Missing G5 helper joins from devices {pending}")
+            for device, job in jobs.items():
+                if job.done():
+                    job.result()
+                    raise RuntimeError(f"D{device} completed the wake request without joining PCP")
+            await asyncio.sleep(0.01)
+        client = Namespace(**vars(a))
+        client.port = proxy_port(a, route.owner)
+        client.link_port = trial["port"]
+        return await g2_client.benchmark(
+            client, trial["mode"], folder, cache_salt=cache_salt(a.nonce, trial["index"]), suffix=route.tokens
+        )
+
+    task = asyncio.create_task(owner())
+    tasks = [task, *jobs.values()]
+    try:
+        await asyncio.wait_for(asyncio.gather(*tasks), timeout=a.timeout * 5)
+        return task.result()
+    finally:
+        for job in tasks:
+            if not job.done():
+                job.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+def run_matrix(a, sequence, pool):
+    from g5_verify import verify, verify_trial
+    from report import read_shadow
+
+    for trial in sequence:
+        route = resolve(pool, trial, trial["suffix"])
+        folder = trial_dir(a.out, trial)
+        folder.mkdir()
+        print(f"{folder.name} group={route.members} order={route.order} local={route.shard}", flush=True)
+        rows = asyncio.run(execute_trial(a, trial, route, folder))
+        save(folder / "shadow.json", read_shadow(a.out / f"d{route.owner}.log", rows))
+        record, _ = verify_trial(a.out, vars(a), trial)
+        save(folder / "checked.json", record)
+    return verify(a.out)
+
+
+def main(argv=None):
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    a = parse(argv)
+    import run
+
+    spec = vars(a)
+    pool = topology(spec)
+    sequence = trials(spec)
+    commands = services(a)
+    for width in sorted(set(pool.rules.values())):
+        print(f"PCP{width} {pool.groups(width)}")
+    for t in sequence:
+        route = resolve(pool, t, t["suffix"])
+        print(f"{trial_dir(a.out, t).name} order={route.order} shard={route.shard}")
+    if a.dry_run:
+        for name, (cmd, device, _) in commands.items():
+            print(f"{name} device={device} {shlex.join(cmd)}")
+        return 0
+
+    launch_g1.create_output(a)
+    save(a.out / "plan.json", spec)
+    save(a.out / "commands.json", commands)
+    processes, stage = {}, "preflight"
+    try:
+        launch_g1.preflight(a)
+        stage = "ports"
+        for port in ports(a, sequence):
+            with socket.socket() as sock:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                sock.bind(("0.0.0.0", port))
+        for name, (cmd, device, url) in commands.items():
+            stage = f"startup/{name}"
+            cwd = a.out
+            env = run.environment(device)
+            if name.startswith("d"):
+                cwd = a.out / name
+                cwd.mkdir()
+                env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(launch_g1.HERE), env.get("PYTHONPATH")]))
+            with (a.out / f"{name}.log").open("wb") as log:
+                processes[name] = subprocess.Popen(
+                    cmd, cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True
+                )
+            save(a.out / "pids.json", {k: v.pid for k, v in processes.items()})
+            run.wait_ready(processes, name, url, a.startup_timeout, a.out)
+        stage = "matrix"
+        summary = run_matrix(a, sequence, pool)
+    except (Exception, SystemExit, KeyboardInterrupt) as exc:
+        current = a.out / "current.json"
+        report = dict(status="G5_FAIL", stage=stage, error_type=type(exc).__name__)
+        if current.exists():
+            trial = sequence[json.loads(current.read_text())["index"]]
+            folder = trial_dir(a.out, trial)
+            report.update(current=trial, joined=[p.stem for p in sorted(folder.glob("join-*.json"))])
+        save(a.out / "summary.json", report)
+        # HTTP errors can include request data. Keep the detailed diagnostic on the experiment host.
+        save(a.out / "failure.json", dict(**report, error=str(exc)))
+        raise
+    finally:
+        run.shutdown(processes)
+    save(a.out / "summary.json", summary)
+    print(summary["status"], a.out / "summary.json")
+    return 0 if summary["status"] == "G5_PASS" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

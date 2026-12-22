@@ -94,7 +94,7 @@ def _check_shadow(shadow, turns, *, suffix=4096):
             8192,
             suffix,
             len(turns["bg"]),
-            suffix // 2 if candidate else suffix,
+            suffix // 256 * 128 if candidate else suffix,
             "candidate" if candidate else "short",
         ),
         ("reuse", 8192 + suffix, 128, 0, 128, "short"),

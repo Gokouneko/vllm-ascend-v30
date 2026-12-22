@@ -50,7 +50,7 @@ def _check_ids(row, expected_prompt, n):
 
 def validate_rows(rows, config, mode, *, suffix=4096):
     """Rebuild the pinned history and both seeded input streams irrespective of log order."""
-    validate_suffix(suffix)
+    validate_suffix(suffix, config.get("experiment"))
     append_length = 8192 + suffix
     seed, count, n = config["seed"], config["background"], config["bg_output"]
     ready = ready_tokens(config.get("experiment"))

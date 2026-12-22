@@ -1,0 +1,222 @@
+# SPDX-License-Identifier: Apache-2.0
+"""G5 opt-in PR #19884 decoder. A D may own this trial and help on the next."""
+
+from __future__ import annotations
+
+import os
+import time
+from contextlib import ExitStack, contextmanager
+from dataclasses import replace
+from pathlib import Path
+
+import torch
+from g1_split import G1, attention_layers, temporary_method
+from g1_verify import digest, require
+from g1_worker import owner_state, save
+from g2_bootstrap import engine
+from g2_transport import counters, warm_owner
+from g2_worker import G2Worker, MixedAppend, admit, layout_checks, read
+from g5_link import group_link
+from g5_plan import details, resolve, topology, trial_dir, trials, wake_id
+from vllm.config import set_current_vllm_config
+from vllm.forward_context import set_forward_context
+
+from vllm_ascend.ops.rotary_embedding import update_cos_sin
+from vllm_ascend.worker.worker import NPUWorker
+
+execution = engine("group_execution")
+padded_projection = engine("projection").padded_projection
+
+
+def wait_record(folder, name, timeout):
+    deadline = time.monotonic() + timeout
+    while not (folder / f"{name}.json").is_file():
+        if (folder / "skipped.json").exists() or any(folder.glob("failed-*.json")):
+            raise RuntimeError(f"Group aborted before {name}")
+        if time.monotonic() >= deadline:
+            raise TimeoutError(f"No {name} in {folder}")
+        time.sleep(0.01)
+    return read(folder, name)
+
+
+@contextmanager
+def projections(model, spec, route, rank):
+    """Optional accuracy control. Preserve native dense heights and offsets, never pad attention or KV."""
+    n = spec["background"]
+    with ExitStack() as stack:
+        if spec["pad_projections"] and route.width > 1:
+            offset = n + rank * route.shard if rank else 0
+            rows = route.shard if rank else n + route.shard
+            for layer in model.model.layers:
+                for module in (layer.self_attn.qkv_proj, layer.self_attn.o_proj, layer.mlp):
+
+                    def aligned(x, original=module.forward):
+                        require(len(x) == rows, "Unexpected local projection rows")
+                        return padded_projection(original, x, n + route.tokens, offset)
+
+                    stack.enter_context(temporary_method(module, "forward", aligned))
+        yield
+
+
+class GroupAppend(MixedAppend):
+    def make_forward(self, batch):
+        return execution.GroupForward(batch, self.channel, self.layout, self.record["width"])
+
+    def projection_rows(self):
+        return self.n + self.record["shard"]
+
+
+class G5Worker(G2Worker):
+    """Single-host, serialized group experiment. Only the owner schedules the append."""
+
+    def _select(self):
+        root = Path.cwd().parent
+        if not (root / "current.json").is_file():
+            return False
+        index = read(root, "current")["index"]
+        if getattr(self, "_index", None) == index:
+            return not self._g2_done
+        if not hasattr(self, "_spec"):
+            self._spec = read(root, "plan")
+            self._trials = trials(self._spec)
+            self._pool = topology(self._spec)
+            self._device = int(os.environ["ASCEND_RT_VISIBLE_DEVICES"])
+            require(Path.cwd().name == f"d{self._device}", "Wrong D working directory")
+        require(getattr(self, "_g2_done", True) and 0 <= index < len(self._trials), "Overlapping G5 trials")
+        trial = self._trials[index]
+        self._index = index
+        self._route = resolve(self._pool, trial, trial["suffix"])
+        self._g2_done = self._device not in self._route.members
+        if self._g2_done:
+            return False
+        self._rank = self._route.rank(self._device)
+        self._cfg = replace(G1, half=trial["suffix"] // 2)
+        self._g2_folder = self._g2_root = trial_dir(root, trial)
+        self._g2_stack = ExitStack()
+        self._g2_step = self._g2_channel = self._wire = None
+        self._g21_label = ""
+        if hasattr(self, "_g2_prefix"):
+            del self._g2_prefix
+        self._g2_plan = dict(
+            mode=trial["mode"], port=trial["port"], model=self._spec["model"], background=self._spec["background"]
+        )
+        return True
+
+    def _warm(self, folder, plan, model, request, metadata):
+        route, cfg = self._route, self._cfg
+        state = owner_state(self, plan["model"])
+        layers = attention_layers(model, cfg)
+        pages = layout_checks.check_prime(metadata, layers, cfg)
+        if route.width > 1:
+            for device in route.order[1:]:
+                peer = read(folder, f"join-{device}")
+                require(
+                    peer["visible"] == str(device)
+                    and peer["model"] == state["model"]
+                    and peer["route"] == details(route),
+                    "Unexpected helper D",
+                )
+            save(folder / "open.json", dict(request=request, route=details(route)))
+            self._wire = self._g2_stack.enter_context(group_link(route, self._device, plan["port"], cfg))
+            signature = self._wire.warm_owner(layers, pages)
+            for device in route.order[1:]:
+                peer = wait_record(folder, f"warm-{device}", self._spec["timeout"])
+                require(peer["prefix_sha256"] == signature and peer["request"] == request, "Warm prefix mismatch")
+            self._g2_channel = self._wire.hot
+        else:
+            signature = warm_owner(None, layers, pages, cfg)
+        self._g2_state = state
+        self._g2_prefix = pages.clone()
+        save(folder / "warm.json", dict(**state, request=request, prefix_sha256=signature))
+
+    def _mixed(self, call, output, folder, plan):
+        armed = read(folder, "armed")
+        require(all(armed.get(k) == v for k, v in plan.items()), "G5 armed config changed")
+        req, peers = admit(output, armed, self._cfg)
+        route = resolve(self._pool, self._trials[self._index], output.num_scheduled_tokens[req.req_id])
+        require(route == self._route and route.owner == self._device, "Actual append changed groups")
+        require(self._g2_state == owner_state(self, plan["model"]), "Owner changed since prime")
+        step = GroupAppend(folder, self.model_runner.get_model(), armed, req, self._g2_state, layout=self._cfg)
+        step.prepare(peers, self._g2_prefix, self._g2_channel)
+        hashes = [digest(step.tokens[j : j + route.shard]) for j in range(0, route.tokens, route.shard)]
+        step.record.pop("suffix_ids_sha256")
+        step.record.update(
+            route=details(route),
+            width=route.width,
+            shard=route.shard,
+            shard_hashes=hashes,
+            pad_projections=self._spec["pad_projections"] and step.split,
+        )
+        with step.model_step(), step.sampler(), projections(step.model, self._spec, route, 0):
+            result = call()
+        self._g2_step = step
+        step.channel = None
+        if self._wire is not None:
+            self._wire.finish()
+        self._close_link(step)
+        self._wire = None
+        return result
+
+    @torch.inference_mode()
+    def _help(self, local_request):
+        route, rank, device, cfg = self._route, self._rank, self._device, self._cfg
+        folder, plan = self._g2_folder, self._g2_plan
+        state = owner_state(self, plan["model"])
+        model = self.model_runner.get_model()
+        require(type(model).__name__ == "Qwen3ForCausalLM", "Unexpected helper model")
+        save(folder / f"join-{device}.json", dict(**state, route=details(route), local_request=local_request))
+        opened = wait_record(folder, "open", self._spec["timeout"])
+        require(opened["route"] == details(route), "Owner opened a different group")
+        with group_link(route, device, plan["port"], cfg) as wire:
+            prefixes, signature = wire.warm_helper()
+            save(folder / f"warm-{device}.json", dict(request=opened["request"], prefix_sha256=signature))
+            entry = wait_record(folder, "entry", self._spec["timeout"])
+            require(entry["route"] == details(route) and entry["mode"] == "C", "Unexpected group entry")
+            start = counters(wire.hot)
+            with ExitStack() as stack:
+                stack.enter_context(set_current_vllm_config(self.vllm_config))
+                stack.enter_context(set_forward_context(None, self.vllm_config, num_tokens=route.shard))
+                stack.enter_context(projections(model, self._spec, route, rank))
+                ids, counts = execution.helper_forward(
+                    model, wire.hot, cfg, route.width, rank, prefixes, update_cos_sin
+                )
+            wire.finish()
+            traffic = counters(wire.hot, start)
+            token_hash = digest(ids.cpu().tolist())
+            require(token_hash == entry["shard_hashes"][rank], "Wrong helper shard")
+        require(owner_state(self, plan["model"]) == state, "Helper default group changed")
+        save(
+            folder / f"helper-{device}.json",
+            dict(
+                **state,
+                **traffic,
+                route=details(route),
+                rank=rank,
+                counts=counts,
+                request=entry["request"],
+                shard_sha256=token_hash,
+                prefix_sha256=signature,
+            ),
+        )
+        self._g2_done = True
+
+    def execute_model(self, scheduler_output, *args, **kwargs):
+        if self._select():
+            if self._rank == 0:
+                return super().execute_model(scheduler_output, *args, **kwargs)
+            sizes = scheduler_output.num_scheduled_tokens
+            # Only an isolated, cached one-token wake request runs on this D during the test.
+            # Run on the worker thread before the runner prepares its own decode step and RoPE.
+            ticket = wake_id(self._spec, self._trials[self._index], self._device)
+            if (
+                len(sizes) == 1
+                and 1 in sizes.values()
+                and not scheduler_output.scheduled_new_reqs
+                and ticket in next(iter(sizes))
+            ):
+                try:
+                    self._help(next(iter(sizes)))
+                except Exception as exc:
+                    save(self._g2_folder / f"failed-{self._device}.json", dict(error=str(exc)))
+                    raise
+        return NPUWorker.execute_model(self, scheduler_output, *args, **kwargs)

@@ -1,0 +1,187 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Reconstruct each fixed group from the plan and audit on-disk G5 evidence without vLLM."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from g1_verify import LAYERS, digest, require
+from g2_audit import compare_rows, validate_rows
+from g2_verify import (
+    KV_BYTES_PER_TOKEN,
+    LOCAL,
+    _background,
+    _check_shadow,
+    _counts,
+    _device,
+    _identity,
+    _read,
+    _traffic,
+)
+from g5_plan import details, resolve, topology, trial_dir, trials, wake_id
+from g22_plan import cache_salt
+
+
+def _hot(route, rank):
+    """Transfer counts each broadcast buffer once per rank regardless of fan-out."""
+    if route.width == 1:
+        return LOCAL
+    ids, hidden = 8 * route.tokens, 2 * 2048
+    kv = route.shard * KV_BYTES_PER_TOKEN
+    sent = kv + (ids if rank == 0 else hidden if rank == route.width - 1 else 0)
+    return 2 + route.width * LAYERS, sent, route.width * kv + ids + hidden - sent
+
+
+def _helpers(folder, spec, trial, route, warm, worker):
+    devices = route.order[1:]
+    for name in ("join", "warm", "helper", "wake"):
+        require(
+            set(folder.glob(f"{name}-*.json")) == {folder / f"{name}-{d}.json" for d in devices},
+            f"Missing or unexpected G5 {name} participant",
+        )
+    require((folder / "open.json").is_file() == bool(devices), "Wrong group opening")
+    if devices:
+        opened = _read(folder / "open.json")
+        require(opened["request"] == warm["request"] and opened["route"] == worker["route"], "Wrong open request")
+    pids = {worker["pid"]}
+    for rank, device in enumerate(devices, 1):
+        join = _read(folder / f"join-{device}.json")
+        wake = _read(folder / f"wake-{device}.json")
+        prefix = _read(folder / f"warm-{device}.json")
+        helper = _read(folder / f"helper-{device}.json")
+        _device(join, helper, str(spec["model"]), device)
+        _traffic(helper, _hot(route, rank))
+        _counts(helper, route.shard)
+        require(
+            wake["request_id"] == wake_id(spec, trial, device)
+            and isinstance(wake["response_id"], str)
+            and wake["response_id"].strip()
+            and wake["n_tokens"] == 8
+            and wake["final_route"] == "pd"
+            and _identity(join["local_request"], wake),
+            f"D{device} wake request mismatch",
+        )
+        require(
+            helper["pid"] not in pids
+            and join["route"] == helper["route"] == worker["route"]
+            and helper["rank"] == rank
+            and helper["request"] == worker["request"]
+            and prefix["request"] == warm["request"]
+            and prefix["prefix_sha256"] == helper["prefix_sha256"] == warm["prefix_sha256"]
+            and helper["shard_sha256"] == worker["shard_hashes"][rank],
+            f"D{device} helper identity, prefix or shard mismatch",
+        )
+        pids.add(helper["pid"])
+
+
+def verify_trial(root, spec, trial):
+    folder = trial_dir(root, trial)
+    require(not (folder / "skipped.json").exists() and not any(folder.glob("failed-*.json")), "Aborted G5 trial")
+    rows = [json.loads(line) for line in (folder / "requests.jsonl").read_text().splitlines() if line.strip()]
+    salt = cache_salt(spec["nonce"], trial["index"])
+    require(all(r["cache_salt"] == salt for r in rows), "Wrong trial cache salt")
+    mode, suffix, n = trial["mode"], trial["suffix"], spec["background"]
+    turns = validate_rows(rows, spec, mode, suffix=suffix)
+    _check_shadow(_read(folder / "shadow.json"), turns, suffix=suffix)
+    warm = _read(folder / "warm.json")
+    worker = _read(folder / "worker.json")
+    armed = _read(folder / "armed.json")
+    entry = _read(folder / "entry.json")
+    route = resolve(topology(spec), trial, worker["scheduled"] - n)
+    _device(warm, worker, str(spec["model"]), route.owner)
+    _traffic(worker, _hot(route, 0), "mixed_ms", "teardown_ms")
+    _counts(worker, n + route.shard)
+    _background(worker, turns)
+    append = turns["append"]
+    split = route.width > 1
+    require(
+        armed["port"] == trial["port"]
+        and armed["model"] == str(spec["model"])
+        and armed["background"] == n
+        and armed.get("suffix", 4096) == suffix
+        and armed["mode"] == worker["mode"] == mode
+        and _identity(warm["request"], turns["prime"])
+        and _identity(worker["request"], append)
+        and _identity(worker["reuse_request"], turns["reuse"])
+        and armed["prompt_sha256"] == worker["prompt_sha256"] == append["prompt_sha256"],
+        "Mismatched G5 requests or session",
+    )
+    prefix = warm["prefix_sha256"]
+    require(len(prefix) == 64 and len(bytes.fromhex(prefix)) == 32, "Bad prefix digest")
+    ids = append["prompt_ids"][8192:]
+    hashes = [digest(ids[i : i + route.shard]) for i in range(0, suffix, route.shard)]
+    require(
+        worker["route"] == details(route)
+        and worker["width"] == route.width
+        and worker["shard"] == route.shard
+        and worker["shard_hashes"] == hashes
+        and worker["pad_projections"] is (split and spec["pad_projections"])
+        and all(
+            entry[k] == worker[k]
+            for k in ("mode", "request", "route", "shard_hashes", "prompt_sha256", "pad_projections")
+        ),
+        "G5 route, projection padding or shard mismatch",
+    )
+    require(
+        worker["reuse_hit"] == 8192 + suffix
+        and worker["committed"] is True
+        and worker["warm_pages_match"] is True
+        and worker["kv_checked"] is split,
+        "Missing G5 commit, warm residency or reuse evidence",
+    )
+    require(
+        type(worker["vocab_size"]) is int
+        and all(max(r["prompt_ids"] + r["output_ids"]) < worker["vocab_size"] for r in rows),
+        "Token outside model vocabulary",
+    )
+    _helpers(folder, spec, trial, route, warm, worker)
+    record = dict(
+        **details(route),
+        index=trial["index"],
+        mode=mode,
+        pad_projections=worker["pad_projections"],
+        owner_rows=n + route.shard,
+        helper_rows=[route.shard] * (route.width - 1),
+        hot_calls=worker["calls"],
+        kv_checked=worker["kv_checked"],
+        reuse_hit=worker["reuse_hit"],
+        prefix_sha256=prefix,
+        vocab_size=worker["vocab_size"],
+    )
+    return record, turns
+
+
+def verify(root):
+    spec = _read(root / "plan.json")
+    require(spec["experiment"] == "G5" and type(spec["pad_projections"]) is bool, "Invalid G5 plan")
+    records, pairs = [], []
+    status = "G5_PASS"
+    for trial in trials(spec):
+        record, turns = verify_trial(root, spec, trial)
+        records.append(record)
+        if trial["mode"] == "B1":
+            baseline, native = record, turns
+            continue
+        # trials() puts the same owner's B1 immediately before each C.
+        require(baseline["vocab_size"] == record["vocab_size"], "Different model vocabularies")
+        result = compare_rows(native, turns)
+        result["same_warm_prefix"] = baseline["prefix_sha256"] == record["prefix_sha256"]
+        if result["mismatches"] or not result["same_warm_prefix"]:
+            status = "G5_REVIEW"
+        result["mismatches"] = [
+            dict(turn=m["turn"], index=m["index"], field=m["field"], position=m["position"])
+            for m in result["mismatches"]
+        ]
+        pairs.append(dict(owner=trial["owner"], suffix=trial["suffix"], width=record["width"], **result))
+    fields = ("devices", "owners", "lengths", "rules", "background", "pad_projections")
+    return dict(status=status, pcp_trials=len(pairs), trials=records, pairs=pairs, **{k: spec[k] for k in fields})
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    summary = verify(parser.parse_args().root)
+    print(json.dumps(summary, indent=2))
+    raise SystemExit(0 if summary["status"] == "G5_PASS" else 1)
