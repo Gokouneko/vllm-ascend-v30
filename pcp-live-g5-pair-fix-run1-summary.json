@@ -1,0 +1,227 @@
+{
+  "status": "G5_PASS",
+  "pcp_trials": 2,
+  "trials": [
+    {
+      "owner": 9,
+      "members": [
+        9
+      ],
+      "order": [
+        9
+      ],
+      "width": 1,
+      "suffix": 2048,
+      "shard": 2048,
+      "index": 0,
+      "mode": "B1",
+      "pad_projections": false,
+      "owner_rows": 2056,
+      "helper_rows": [],
+      "hot_calls": 0,
+      "kv_checked": false,
+      "reuse_hit": 10240,
+      "prefix_sha256": "b1e66f2fb63e08abd10d5f1e23b8c4c56ffaacfd0f1b233c65101cc7d2e12755",
+      "vocab_size": 151936
+    },
+    {
+      "owner": 9,
+      "members": [
+        9,
+        10
+      ],
+      "order": [
+        9,
+        10
+      ],
+      "width": 2,
+      "suffix": 2048,
+      "shard": 1024,
+      "index": 1,
+      "mode": "C",
+      "pad_projections": false,
+      "owner_rows": 1032,
+      "helper_rows": [
+        1024
+      ],
+      "hot_calls": 58,
+      "kv_checked": true,
+      "reuse_hit": 10240,
+      "prefix_sha256": "b1e66f2fb63e08abd10d5f1e23b8c4c56ffaacfd0f1b233c65101cc7d2e12755",
+      "vocab_size": 151936
+    },
+    {
+      "owner": 9,
+      "members": [
+        9
+      ],
+      "order": [
+        9
+      ],
+      "width": 1,
+      "suffix": 3072,
+      "shard": 3072,
+      "index": 2,
+      "mode": "B1",
+      "pad_projections": false,
+      "owner_rows": 3080,
+      "helper_rows": [],
+      "hot_calls": 0,
+      "kv_checked": false,
+      "reuse_hit": 11264,
+      "prefix_sha256": "b1e66f2fb63e08abd10d5f1e23b8c4c56ffaacfd0f1b233c65101cc7d2e12755",
+      "vocab_size": 151936
+    },
+    {
+      "owner": 9,
+      "members": [
+        9
+      ],
+      "order": [
+        9
+      ],
+      "width": 1,
+      "suffix": 4096,
+      "shard": 4096,
+      "index": 3,
+      "mode": "B1",
+      "pad_projections": false,
+      "owner_rows": 4104,
+      "helper_rows": [],
+      "hot_calls": 0,
+      "kv_checked": false,
+      "reuse_hit": 12288,
+      "prefix_sha256": "b1e66f2fb63e08abd10d5f1e23b8c4c56ffaacfd0f1b233c65101cc7d2e12755",
+      "vocab_size": 151936
+    },
+    {
+      "owner": 10,
+      "members": [
+        10
+      ],
+      "order": [
+        10
+      ],
+      "width": 1,
+      "suffix": 2048,
+      "shard": 2048,
+      "index": 4,
+      "mode": "B1",
+      "pad_projections": false,
+      "owner_rows": 2056,
+      "helper_rows": [],
+      "hot_calls": 0,
+      "kv_checked": false,
+      "reuse_hit": 10240,
+      "prefix_sha256": "b1e66f2fb63e08abd10d5f1e23b8c4c56ffaacfd0f1b233c65101cc7d2e12755",
+      "vocab_size": 151936
+    },
+    {
+      "owner": 10,
+      "members": [
+        9,
+        10
+      ],
+      "order": [
+        10,
+        9
+      ],
+      "width": 2,
+      "suffix": 2048,
+      "shard": 1024,
+      "index": 5,
+      "mode": "C",
+      "pad_projections": false,
+      "owner_rows": 1032,
+      "helper_rows": [
+        1024
+      ],
+      "hot_calls": 58,
+      "kv_checked": true,
+      "reuse_hit": 10240,
+      "prefix_sha256": "b1e66f2fb63e08abd10d5f1e23b8c4c56ffaacfd0f1b233c65101cc7d2e12755",
+      "vocab_size": 151936
+    },
+    {
+      "owner": 10,
+      "members": [
+        10
+      ],
+      "order": [
+        10
+      ],
+      "width": 1,
+      "suffix": 3072,
+      "shard": 3072,
+      "index": 6,
+      "mode": "B1",
+      "pad_projections": false,
+      "owner_rows": 3080,
+      "helper_rows": [],
+      "hot_calls": 0,
+      "kv_checked": false,
+      "reuse_hit": 11264,
+      "prefix_sha256": "b1e66f2fb63e08abd10d5f1e23b8c4c56ffaacfd0f1b233c65101cc7d2e12755",
+      "vocab_size": 151936
+    },
+    {
+      "owner": 10,
+      "members": [
+        10
+      ],
+      "order": [
+        10
+      ],
+      "width": 1,
+      "suffix": 4096,
+      "shard": 4096,
+      "index": 7,
+      "mode": "B1",
+      "pad_projections": false,
+      "owner_rows": 4104,
+      "helper_rows": [],
+      "hot_calls": 0,
+      "kv_checked": false,
+      "reuse_hit": 12288,
+      "prefix_sha256": "b1e66f2fb63e08abd10d5f1e23b8c4c56ffaacfd0f1b233c65101cc7d2e12755",
+      "vocab_size": 151936
+    }
+  ],
+  "pairs": [
+    {
+      "owner": 9,
+      "suffix": 2048,
+      "width": 2,
+      "same_prompts": true,
+      "same_outputs": true,
+      "mismatches": [],
+      "same_warm_prefix": true
+    },
+    {
+      "owner": 10,
+      "suffix": 2048,
+      "width": 2,
+      "same_prompts": true,
+      "same_outputs": true,
+      "mismatches": [],
+      "same_warm_prefix": true
+    }
+  ],
+  "devices": [
+    9,
+    10
+  ],
+  "owners": [
+    9,
+    10
+  ],
+  "lengths": [
+    2048,
+    3072,
+    4096
+  ],
+  "rules": "2048:2",
+  "background": 8,
+  "pad_projections": false,
+  "wake_match": "prompt_then_engine_id"
+}
