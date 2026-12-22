@@ -1,6 +1,8 @@
 # PR #19884 · Decoder 本地续写的真实 PCP 实验
 
-**当前实验为 [G4H 按混步实际负载选择 PCP](G4H.md)。** 使用 `pack_g2.py --g4h` 打包，运行 [run_g4h.sh](run_g4h.sh)，带回 `summary.json`。本轮在两套新输入上比较动态选择、强制双卡和两次原生混步。
+**当前只需 [G4H 第 1 轮离线复核](G4H-run1.md)。** 在原目录旁运行 [review_g4h.py](review_g4h.py)，带回 `pcp-live-g4h-run1-review.json`。无需重新启动服务。
+
+[G4H 按混步实际负载选择 PCP](G4H.md) 使用两套新输入比较动态选择、强制双卡和两次原生混步。4096 两档双卡都能缩短停顿，整段 TPOT 仍有波动。
 
 [G4F 离线复核与 G4G 第 1 轮](G4G-run1.md) 表明 4096 两档的最长停顿都缩短了约 11 ms，整段 TPOT 仍随顺序和时段波动。[G4G 实验方法](G4G.md) 包含 G4F 离线复核命令。
 

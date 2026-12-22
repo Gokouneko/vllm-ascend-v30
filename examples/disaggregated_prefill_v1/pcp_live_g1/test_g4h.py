@@ -12,6 +12,7 @@ from types import SimpleNamespace as NS
 import g4h_runtime
 import g4h_verify
 import launch_g4h
+import review_g4h
 from g1_verify import digest
 from g4_runtime import ticket
 from g22_plan import trial_dir
@@ -93,6 +94,12 @@ class TestG4H(AutoFixture):
             self.assertEqual([x["groups"] for x in auto["by_e_slot"]], [4] * 4)
         self.assertEqual(read(out / "summary.json"), g4h_verify.compact(report))
         self.assertEqual(report, json.loads(json.dumps(g4h_verify.verify(out))))
+        review = review_g4h.review(out)
+        self.assertEqual(review["status"], "G4H_REVIEW", review)
+        self.assertTrue(review["summary_verified"])
+        self.assertEqual(review["changed_streams"], 1)
+        case = review["cases"][0]
+        self.assertEqual((case["arm"], case["mode"], case["streams"][0]["first_output"]), ("A", "C", 68))
         for cell, file in ((0, "accepted"), (1, "entry")):
             trial = next(t for t in self.sequence if t["cell"] == cell and t["g4f_arm"] == "A")
             path = trial_dir(self.root, trial) / f"{file}.json"
