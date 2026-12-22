@@ -23,7 +23,7 @@
 | 打包 | `pack_g2.py --g4f`，`REVISION=c8b3f2a1c…` |
 | 单元测试 | **258 tests：255 通过，3 个 `test_launch_g2` 在全量发现顺序下失败；单独运行通过** |
 | dry-run | `6 cells, 324 trials`，1 组预热 + 8 组计时/负载 |
-| 运行规模 | 72 次预热 + 288 次计时；6 臂 B1/R/L/E/H0/U |
+| 运行规模 | 36 次预热 + 288 次计时；6 臂 B1/R/L/E/H0/U |
 | PCP 证据 | 216 次双卡分片、12557 次广播、前缀只传 1 次 |
 | 结束状态 | `G4F_REVIEW`，`errors={}` |
 | 结果规模 | summary 150 KB / report 1.4 MB（无 `g4d-values`） |
