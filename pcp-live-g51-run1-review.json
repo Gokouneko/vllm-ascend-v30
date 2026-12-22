@@ -1,0 +1,817 @@
+{
+  "summary_verified": true,
+  "default_status": "G51_REVIEW",
+  "padded_status": "G51_PASS",
+  "seed": 19885,
+  "groups": 16,
+  "background": 8,
+  "bg_output": 128,
+  "native_trials": 32,
+  "changed_stream_pairs": {
+    "default": 4,
+    "padded": 0,
+    "native_repeat": 0,
+    "pcp_repeat": 4,
+    "default_vs_padded": 0,
+    "second_vs_split": 4
+  },
+  "target_changes": [],
+  "prefix_changes": [],
+  "cases": [
+    {
+      "owner": 0,
+      "suffix": 3072,
+      "stream": 6,
+      "mixed": {
+        "native": [
+          {
+            "slot": 5,
+            "position": 33
+          }
+        ],
+        "split": [
+          {
+            "slot": 7,
+            "position": 33
+          }
+        ],
+        "native_second": [
+          {
+            "slot": 7,
+            "position": 33
+          }
+        ],
+        "split_padded": [
+          {
+            "slot": 5,
+            "position": 33
+          }
+        ]
+      },
+      "context": {
+        "default": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            3,
+            6
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        },
+        "padded": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            3,
+            6
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        },
+        "native_repeat": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            3,
+            6
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        },
+        "pcp_repeat": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            3,
+            6
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        },
+        "default_vs_padded": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            3
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        },
+        "second_vs_split": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        }
+      },
+      "native_controls": {
+        "same_suffix": {
+          "checked": 8,
+          "matches": 0,
+          "same_position": 8,
+          "same_position_matches": 0,
+          "same_position_and_slot": 4,
+          "same_position_and_slot_matches": 0,
+          "aligned_batches": 0,
+          "aligned_matches": 0,
+          "matching_trials": []
+        },
+        "other_suffix": {
+          "checked": 24,
+          "matches": 0,
+          "same_position": 24,
+          "same_position_matches": 0,
+          "same_position_and_slot": 8,
+          "same_position_and_slot_matches": 0,
+          "aligned_batches": 0,
+          "aligned_matches": 0,
+          "matching_trials": []
+        }
+      },
+      "default": {
+        "first": 58,
+        "last": 127,
+        "changed": 70,
+        "first_vs_mixed": {
+          "native": "after",
+          "split": "after"
+        }
+      },
+      "padded": {
+        "first": null,
+        "last": null,
+        "changed": 0
+      },
+      "native_repeat": {
+        "first": null,
+        "last": null,
+        "changed": 0
+      },
+      "pcp_repeat": {
+        "first": 58,
+        "last": 127,
+        "changed": 70,
+        "first_vs_mixed": {
+          "split": "after",
+          "split_padded": "after"
+        }
+      },
+      "default_vs_padded": {
+        "first": null,
+        "last": null,
+        "changed": 0
+      },
+      "second_vs_split": {
+        "first": 58,
+        "last": 127,
+        "changed": 70,
+        "first_vs_mixed": {
+          "native_second": "after",
+          "split": "after"
+        }
+      }
+    },
+    {
+      "owner": 1,
+      "suffix": 3072,
+      "stream": 6,
+      "mixed": {
+        "native": [
+          {
+            "slot": 5,
+            "position": 33
+          }
+        ],
+        "split": [
+          {
+            "slot": 7,
+            "position": 33
+          }
+        ],
+        "native_second": [
+          {
+            "slot": 7,
+            "position": 33
+          }
+        ],
+        "split_padded": [
+          {
+            "slot": 5,
+            "position": 33
+          }
+        ]
+      },
+      "context": {
+        "default": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            3,
+            6
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        },
+        "padded": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [
+            0
+          ],
+          "shifted_slots": [
+            3,
+            6
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        },
+        "native_repeat": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            3,
+            6
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        },
+        "pcp_repeat": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [
+            0
+          ],
+          "shifted_slots": [
+            3,
+            6
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        },
+        "default_vs_padded": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [
+            0
+          ],
+          "shifted_slots": [],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        },
+        "second_vs_split": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            3
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        }
+      },
+      "native_controls": {
+        "same_suffix": {
+          "checked": 8,
+          "matches": 0,
+          "same_position": 8,
+          "same_position_matches": 0,
+          "same_position_and_slot": 4,
+          "same_position_and_slot_matches": 0,
+          "aligned_batches": 0,
+          "aligned_matches": 0,
+          "matching_trials": []
+        },
+        "other_suffix": {
+          "checked": 24,
+          "matches": 0,
+          "same_position": 24,
+          "same_position_matches": 0,
+          "same_position_and_slot": 8,
+          "same_position_and_slot_matches": 0,
+          "aligned_batches": 0,
+          "aligned_matches": 0,
+          "matching_trials": []
+        }
+      },
+      "default": {
+        "first": 58,
+        "last": 127,
+        "changed": 70,
+        "first_vs_mixed": {
+          "native": "after",
+          "split": "after"
+        }
+      },
+      "padded": {
+        "first": null,
+        "last": null,
+        "changed": 0
+      },
+      "native_repeat": {
+        "first": null,
+        "last": null,
+        "changed": 0
+      },
+      "pcp_repeat": {
+        "first": 58,
+        "last": 127,
+        "changed": 70,
+        "first_vs_mixed": {
+          "split": "after",
+          "split_padded": "after"
+        }
+      },
+      "default_vs_padded": {
+        "first": null,
+        "last": null,
+        "changed": 0
+      },
+      "second_vs_split": {
+        "first": 58,
+        "last": 127,
+        "changed": 70,
+        "first_vs_mixed": {
+          "native_second": "after",
+          "split": "after"
+        }
+      }
+    },
+    {
+      "owner": 2,
+      "suffix": 3072,
+      "stream": 6,
+      "mixed": {
+        "native": [
+          {
+            "slot": 7,
+            "position": 33
+          }
+        ],
+        "split": [
+          {
+            "slot": 5,
+            "position": 33
+          }
+        ],
+        "native_second": [
+          {
+            "slot": 5,
+            "position": 33
+          }
+        ],
+        "split_padded": [
+          {
+            "slot": 5,
+            "position": 33
+          }
+        ]
+      },
+      "context": {
+        "default": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [
+            0
+          ],
+          "shifted_slots": [
+            3,
+            6
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        },
+        "padded": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        },
+        "native_repeat": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            3,
+            6
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        },
+        "pcp_repeat": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [
+            0
+          ],
+          "shifted_slots": [],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        },
+        "default_vs_padded": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            3,
+            6
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        },
+        "second_vs_split": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [
+            0
+          ],
+          "shifted_slots": [],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        }
+      },
+      "native_controls": {
+        "same_suffix": {
+          "checked": 8,
+          "matches": 0,
+          "same_position": 8,
+          "same_position_matches": 0,
+          "same_position_and_slot": 3,
+          "same_position_and_slot_matches": 0,
+          "aligned_batches": 0,
+          "aligned_matches": 0,
+          "matching_trials": []
+        },
+        "other_suffix": {
+          "checked": 24,
+          "matches": 0,
+          "same_position": 24,
+          "same_position_matches": 0,
+          "same_position_and_slot": 8,
+          "same_position_and_slot_matches": 0,
+          "aligned_batches": 0,
+          "aligned_matches": 0,
+          "matching_trials": []
+        }
+      },
+      "default": {
+        "first": 58,
+        "last": 127,
+        "changed": 70,
+        "first_vs_mixed": {
+          "native": "after",
+          "split": "after"
+        }
+      },
+      "padded": {
+        "first": null,
+        "last": null,
+        "changed": 0
+      },
+      "native_repeat": {
+        "first": null,
+        "last": null,
+        "changed": 0
+      },
+      "pcp_repeat": {
+        "first": 58,
+        "last": 127,
+        "changed": 70,
+        "first_vs_mixed": {
+          "split": "after",
+          "split_padded": "after"
+        }
+      },
+      "default_vs_padded": {
+        "first": null,
+        "last": null,
+        "changed": 0
+      },
+      "second_vs_split": {
+        "first": 58,
+        "last": 127,
+        "changed": 70,
+        "first_vs_mixed": {
+          "native_second": "after",
+          "split": "after"
+        }
+      }
+    },
+    {
+      "owner": 3,
+      "suffix": 3072,
+      "stream": 6,
+      "mixed": {
+        "native": [
+          {
+            "slot": 4,
+            "position": 33
+          }
+        ],
+        "split": [
+          {
+            "slot": 5,
+            "position": 33
+          }
+        ],
+        "native_second": [
+          {
+            "slot": 7,
+            "position": 33
+          }
+        ],
+        "split_padded": [
+          {
+            "slot": 5,
+            "position": 33
+          }
+        ]
+      },
+      "context": {
+        "default": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            3,
+            6
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        },
+        "padded": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            3,
+            6
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        },
+        "native_repeat": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            6
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        },
+        "pcp_repeat": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        },
+        "default_vs_padded": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            3,
+            6
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        },
+        "second_vs_split": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            3,
+            6
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            5,
+            7
+          ],
+          "aligned": false
+        }
+      },
+      "native_controls": {
+        "same_suffix": {
+          "checked": 8,
+          "matches": 0,
+          "same_position": 8,
+          "same_position_matches": 0,
+          "same_position_and_slot": 3,
+          "same_position_and_slot_matches": 0,
+          "aligned_batches": 0,
+          "aligned_matches": 0,
+          "matching_trials": []
+        },
+        "other_suffix": {
+          "checked": 24,
+          "matches": 0,
+          "same_position": 24,
+          "same_position_matches": 0,
+          "same_position_and_slot": 8,
+          "same_position_and_slot_matches": 0,
+          "aligned_batches": 0,
+          "aligned_matches": 0,
+          "matching_trials": []
+        }
+      },
+      "default": {
+        "first": 58,
+        "last": 127,
+        "changed": 70,
+        "first_vs_mixed": {
+          "native": "after",
+          "split": "after"
+        }
+      },
+      "padded": {
+        "first": null,
+        "last": null,
+        "changed": 0
+      },
+      "native_repeat": {
+        "first": null,
+        "last": null,
+        "changed": 0
+      },
+      "pcp_repeat": {
+        "first": 58,
+        "last": 127,
+        "changed": 70,
+        "first_vs_mixed": {
+          "split": "after",
+          "split_padded": "after"
+        }
+      },
+      "default_vs_padded": {
+        "first": null,
+        "last": null,
+        "changed": 0
+      },
+      "second_vs_split": {
+        "first": 58,
+        "last": 127,
+        "changed": 70,
+        "first_vs_mixed": {
+          "native_second": "after",
+          "split": "after"
+        }
+      }
+    }
+  ]
+}
