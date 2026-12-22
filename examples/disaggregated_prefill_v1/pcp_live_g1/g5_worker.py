@@ -12,12 +12,12 @@ from pathlib import Path
 import torch
 from g1_split import G1, attention_layers, temporary_method
 from g1_verify import digest, require
-from g1_worker import owner_state, save
+from g1_worker import owner_state, prefill_tokens, save
 from g2_bootstrap import engine
 from g2_transport import counters, warm_owner
 from g2_worker import G2Worker, MixedAppend, admit, layout_checks, read
 from g5_link import group_link
-from g5_plan import details, resolve, topology, trial_dir, trials, wake_id
+from g5_plan import details, resolve, topology, trial_dir, trials, wake_id, wake_prompt
 from vllm.config import set_current_vllm_config
 from vllm.forward_context import set_forward_context
 
@@ -84,6 +84,8 @@ class G5Worker(G2Worker):
             require(Path.cwd().name == f"d{self._device}", "Wrong D working directory")
         require(getattr(self, "_g2_done", True) and 0 <= index < len(self._trials), "Overlapping G5 trials")
         trial = self._trials[index]
+        self._wake_request = None
+        self._wake_digest = None
         self._index = index
         self._route = resolve(self._pool, trial, trial["suffix"])
         self._g2_done = self._device not in self._route.members
@@ -110,11 +112,13 @@ class G5Worker(G2Worker):
         if route.width > 1:
             for device in route.order[1:]:
                 peer = read(folder, f"join-{device}")
+                ticket = wake_id(self._spec, self._trials[self._index], device)
                 require(
                     peer["visible"] == str(device)
                     and peer["model"] == state["model"]
+                    and peer.get("wake_prompt_sha256") == digest(wake_prompt(ticket))
                     and peer["route"] == details(route),
-                    "Unexpected helper D",
+                    f"Unexpected helper or wake prompt on D{device}",
                 )
             save(folder / "open.json", dict(request=request, route=details(route)))
             self._wire = self._g2_stack.enter_context(group_link(route, self._device, plan["port"], cfg))
@@ -164,7 +168,10 @@ class G5Worker(G2Worker):
         state = owner_state(self, plan["model"])
         model = self.model_runner.get_model()
         require(type(model).__name__ == "Qwen3ForCausalLM", "Unexpected helper model")
-        save(folder / f"join-{device}.json", dict(**state, route=details(route), local_request=local_request))
+        save(
+            folder / f"join-{device}.json",
+            dict(**state, route=details(route), local_request=local_request, wake_prompt_sha256=self._wake_digest),
+        )
         opened = wait_record(folder, "open", self._spec["timeout"])
         require(opened["route"] == details(route), "Owner opened a different group")
         with group_link(route, device, plan["port"], cfg) as wire:
@@ -200,23 +207,39 @@ class G5Worker(G2Worker):
         )
         self._g2_done = True
 
+    def _wake_decode(self, output):
+        """Bind an exact wake prompt at admission, then wait for that engine request's cached decode."""
+        sizes = output.num_scheduled_tokens
+        if self._wake_request in (getattr(output, "finished_req_ids", None) or ()):
+            self._wake_request = self._wake_digest = None
+        if output.scheduled_new_reqs:
+            ticket = wake_id(self._spec, self._trials[self._index], self._device)
+            expected = wake_prompt(ticket)
+            for req in output.scheduled_new_reqs:
+                ids = prefill_tokens(req)
+                if ids is None or len(ids) != len(expected) or list(ids) != expected:
+                    continue
+                require(self._wake_request is None, "Ambiguous G5 wake requests")
+                self._wake_request = req.req_id
+                self._wake_digest = digest(list(ids))
+            return False
+        return (
+            self._wake_request is not None
+            and sizes == {self._wake_request: 1}
+            and list(output.scheduled_cached_reqs.req_ids) == [self._wake_request]
+        )
+
     def execute_model(self, scheduler_output, *args, **kwargs):
         if self._select():
             if self._rank == 0:
                 return super().execute_model(scheduler_output, *args, **kwargs)
-            sizes = scheduler_output.num_scheduled_tokens
             # Only an isolated, cached one-token wake request runs on this D during the test.
             # Run on the worker thread before the runner prepares its own decode step and RoPE.
-            ticket = wake_id(self._spec, self._trials[self._index], self._device)
-            if (
-                len(sizes) == 1
-                and 1 in sizes.values()
-                and not scheduler_output.scheduled_new_reqs
-                and ticket in next(iter(sizes))
-            ):
-                try:
-                    self._help(next(iter(sizes)))
-                except Exception as exc:
-                    save(self._g2_folder / f"failed-{self._device}.json", dict(error=str(exc)))
-                    raise
+            try:
+                if self._wake_decode(scheduler_output):
+                    self._help(self._wake_request)
+                    self._wake_request = self._wake_digest = None
+            except Exception as exc:
+                save(self._g2_folder / f"failed-{self._device}.json", dict(error=str(exc)))
+                raise
         return NPUWorker.execute_model(self, scheduler_output, *args, **kwargs)

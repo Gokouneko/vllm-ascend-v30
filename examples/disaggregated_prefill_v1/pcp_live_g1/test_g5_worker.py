@@ -42,6 +42,44 @@ def instrument(model):
 
 
 class TestG5Worker(WorkerFixture):
+    def test_wake_rejects_unrelated_or_expired_decode(self):
+        g5 = importlib.import_module("g5_worker")
+        worker = g5.G5Worker()
+        worker._spec, worker._device, worker._index = dict(nonce="test"), 10, 0
+        worker._trials = [dict(index=0)]
+        worker._wake_request = worker._wake_digest = None
+        ticket = g5.wake_id(worker._spec, worker._trials[0], 10)
+        expected = g5.wake_prompt(ticket)
+        original = "cmpl-" + ticket
+
+        def new(name, prompt):
+            req = NS(req_id=name, prompt_token_ids=prompt)
+            return NS(num_scheduled_tokens={name: 1}, scheduled_new_reqs=[req])
+
+        def cached(name, **kwargs):
+            return NS(
+                num_scheduled_tokens={name: 1},
+                scheduled_new_reqs=[],
+                scheduled_cached_reqs=NS(req_ids=[name]),
+                **kwargs,
+            )
+
+        self.assertFalse(worker._wake_decode(new(original, expected[:-1] + [0])))
+        self.assertFalse(worker._wake_decode(cached(original)))
+        self.assertFalse(worker._wake_decode(new("cmpl-uuid", expected)))
+        self.assertFalse(worker._wake_decode(cached("cmpl-uuid-other")))
+        wrong = cached("cmpl-uuid")
+        wrong.scheduled_cached_reqs.req_ids = ["other"]
+        self.assertFalse(worker._wake_decode(wrong))
+        mixed = cached("cmpl-uuid")
+        mixed.num_scheduled_tokens["other"] = 1
+        self.assertFalse(worker._wake_decode(mixed))
+        self.assertTrue(worker._wake_decode(cached("cmpl-uuid")))
+        with self.assertRaisesRegex(ValueError, "Ambiguous"):
+            worker._wake_decode(new("cmpl-duplicate", expected))
+        self.assertFalse(worker._wake_decode(cached("cmpl-uuid", finished_req_ids={"cmpl-uuid"})))
+        self.assertIsNone(worker._wake_request)
+
     def test_pair(self):
         self.exercise(256, 2, pad=False)
 
@@ -126,12 +164,27 @@ class TestG5Worker(WorkerFixture):
             for device, worker in zip(route.order[1:], workers[1:]):
                 worker.execute_model(NS(num_scheduled_tokens={"other": 1}, scheduled_new_reqs=[]))
                 self.assertFalse((folder / f"join-{device}.json").exists())
-                ticket = "cmpl-" + g5.wake_id(spec, trial, device)
-                wake = NS(num_scheduled_tokens={ticket: 1}, scheduled_new_reqs=[])
+                ticket = g5.wake_id(spec, trial, device)
+                # The site rewrites X-Request-Id. Only the scheduled prompt identifies this engine request.
+                engine_id = f"cmpl-random-{device}"
+                request = NS(req_id=engine_id, prompt_token_ids=g5.wake_prompt(ticket))
+                if pad:
+                    request.prefill_token_ids, request.prompt_token_ids = request.prompt_token_ids, None
+                worker.execute_model(NS(num_scheduled_tokens={engine_id: 1}, scheduled_new_reqs=[request]))
+                self.assertFalse((folder / f"join-{device}.json").exists())
+                wake = NS(
+                    num_scheduled_tokens={engine_id: 1},
+                    scheduled_new_reqs=[],
+                    scheduled_cached_reqs=NS(req_ids=[engine_id]),
+                )
                 tasks.append(pool.submit(worker.execute_model, wake))
             try:
                 for device in route.order[1:]:
-                    g5.wait_record(folder, f"join-{device}", 5)
+                    join = g5.wait_record(folder, f"join-{device}", 5)
+                    self.assertEqual(join["local_request"], f"cmpl-random-{device}")
+                    self.assertEqual(
+                        join["wake_prompt_sha256"], digest(g5.wake_prompt(g5.wake_id(spec, trial, device)))
+                    )
                 prime = NS(num_scheduled_tokens={"prime": 1}, inputs=(torch.tensor([7]), torch.tensor([7])))
                 with (
                     patch.dict(self.metadata, dict.fromkeys(self.metadata, prime_md)),
@@ -194,3 +247,4 @@ class TestG5Worker(WorkerFixture):
             self.assertEqual(worker._rank == 0, worker._device == 4)
             self.assertFalse(hasattr(worker, "_g2_prefix"))
             self.assertIsNone(worker._g2_step)
+            self.assertIsNone(worker._wake_request)

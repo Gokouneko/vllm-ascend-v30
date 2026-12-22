@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import random
 
 from g1_verify import require
 from g2_bootstrap import engine
@@ -11,6 +12,7 @@ from g2_client import validate_suffix
 from g22_plan import cache_salt
 
 groups = engine("groups")
+WAKE_MATCH = "prompt_then_engine_id"
 
 
 def topology(spec):
@@ -21,9 +23,10 @@ def resolve(pool, trial, actual_tokens):
     """Recompute from the complete scheduler allocation. Never reinterpret a partial chunk."""
     require(actual_tokens == trial["suffix"], "Unexpected or chunked append")
     require(trial["mode"] in ("B1", "C"), "Unknown G5 mode")
-    if trial["mode"] == "B1":
-        pool = groups.FixedGroups(pool.devices, {actual_tokens: 1})
     route = pool.route(trial["owner"], actual_tokens)
+    if trial["mode"] == "B1" and route.width > 1:
+        # Override only the paired control. Unlisted lengths keep the table's actual local route.
+        route = groups.FixedGroups(pool.devices, {}).route(trial["owner"], actual_tokens)
     require((trial["mode"] == "C") == (route.width > 1), "Plan and length table disagree")
     return route
 
@@ -61,6 +64,12 @@ def trial_dir(root, trial):
 
 def wake_id(spec, trial, device):
     return f"g5-{cache_salt(spec['nonce'], trial['index'])[:20]}-d{device}"
+
+
+def wake_prompt(ticket):
+    """Preserve the original 256-token client input even when the engine rewrites the HTTP ID."""
+    rng = random.Random(ticket)
+    return [rng.randrange(1000, 30000) for _ in range(256)]
 
 
 def save(path, data):

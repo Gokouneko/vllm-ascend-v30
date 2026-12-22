@@ -16,7 +16,8 @@ from unittest.mock import AsyncMock, patch
 
 import launch_g1
 import launch_g5 as launcher
-from g5_plan import resolve, topology, trial_dir, trials, wake_id
+from g1_verify import digest
+from g5_plan import WAKE_MATCH, resolve, topology, trial_dir, trials, wake_id, wake_prompt
 from test_launch_g1 import SHADOW
 
 
@@ -82,6 +83,14 @@ class TestLaunchG5(unittest.TestCase):
             with self.subTest(key=key, value=value), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 launcher.parse([*self.args, key, value])
 
+    def test_unlisted_suffix_keeps_configured_local_route(self):
+        a = launcher.parse([*self.args, "--owners", "6", "--lengths", "3072"])
+        (trial,) = trials(vars(a))
+        pool = topology(vars(a))
+        with patch.object(pool, "route", wraps=pool.route) as lookup:
+            self.assertEqual(resolve(pool, trial, 3072).members, (6,))
+            lookup.assert_called_once_with(6, 3072)
+
     def test_helpers_join_before_owner(self):
         a = launcher.parse([*self.args, "--owners", "6"])
         t = trials(vars(a))[-1]
@@ -126,6 +135,7 @@ class TestLaunchG5(unittest.TestCase):
         trial = trials(vars(a))[-1]
         self.out.mkdir()
         ticket = wake_id(vars(a), trial, 5)
+        self.assertEqual(a.wake_match, WAKE_MATCH)
 
         import httpx
 
@@ -134,9 +144,10 @@ class TestLaunchG5(unittest.TestCase):
             self.assertEqual(request.headers["X-Request-Id"], ticket)
             payload = json.loads(request.content)
             self.assertEqual((payload["max_tokens"], payload["cache_salt"]), (8, ticket))
+            self.assertEqual(payload["prompt"], wake_prompt(ticket))
             self.assertTrue(payload["ignore_eos"])
             event = dict(
-                id=f"cmpl-{ticket}",
+                id="cmpl-rewritten",
                 choices=[dict(token_ids=list(range(8)))],
                 proxy_metrics=dict(initial_route="pd", final_route="pd", admission_fallback=False),
             )
@@ -147,6 +158,8 @@ class TestLaunchG5(unittest.TestCase):
             asyncio.run(launcher.wake(a, trial, 5, self.out))
         record = json.loads((self.out / "wake-5.json").read_text())
         self.assertEqual(record["request_id"], ticket)
+        self.assertEqual(record["response_id"], "cmpl-rewritten")
+        self.assertEqual(record["prompt_sha256"], digest(wake_prompt(ticket)))
         self.assertEqual(record["n_tokens"], 8)
 
     def test_failure_collects_diagnostics_and_stops_all_services(self):

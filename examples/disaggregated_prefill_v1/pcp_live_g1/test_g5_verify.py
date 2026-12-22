@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from g1_verify import digest
-from g5_plan import details, resolve, topology, trial_dir, trials, wake_id
+from g5_plan import WAKE_MATCH, details, resolve, topology, trial_dir, trials, wake_id, wake_prompt
 from g5_verify import verify, verify_trial
 from g22_plan import cache_salt
 from test_g2_verify import save
@@ -58,14 +58,16 @@ def _capture(root, spec, trial):
         save(folder / "open.json", dict(request=warm["request"], route=details(route)))
         for rank, device in enumerate(route.order[1:], 1):
             wake = wake_id(spec, trial, device)
-            save(
-                folder / f"wake-{device}.json",
-                dict(request_id=wake, response_id="resp-" + wake, n_tokens=8, final_route="pd"),
-            )
+            response = f"cmpl-uuid-{device}"
+            receipt = dict(request_id=wake, response_id=response, n_tokens=8, final_route="pd")
             state = dict(
                 model=spec["model"], pid=50 + device, group_id=200 + device, visible=str(device), route=details(route)
             )
-            save(folder / f"join-{device}.json", dict(**state, local_request="cmpl-" + wake))
+            join = dict(**state, local_request=response + "-0")
+            if "wake_match" in spec:
+                join["wake_prompt_sha256"] = receipt["prompt_sha256"] = digest(wake_prompt(wake))
+            save(folder / f"wake-{device}.json", receipt)
+            save(folder / f"join-{device}.json", join)
             save(folder / f"warm-{device}.json", dict(request=warm["request"], prefix_sha256=warm["prefix_sha256"]))
             save(
                 folder / f"helper-{device}.json",
@@ -94,6 +96,7 @@ class TestG5Verify(unittest.TestCase):
         self.root = Path(tmp.name)
         self.spec = dict(
             experiment="G5",
+            wake_match=WAKE_MATCH,
             seed=19884,
             background=2,
             bg_output=64,
@@ -120,6 +123,7 @@ class TestG5Verify(unittest.TestCase):
         self.capture()
         summary = verify(self.root)
         self.assertEqual(summary["status"], "G5_PASS")
+        self.assertEqual(summary["wake_match"], WAKE_MATCH)
         self.assertEqual(summary["pcp_trials"], 2)
         self.assertEqual([r["width"] for r in summary["trials"]], [1, 1, 2, 1, 4])
         last = summary["trials"][-1]
@@ -128,6 +132,24 @@ class TestG5Verify(unittest.TestCase):
         self.assertNotIn("/m", json.dumps(summary))
         record, _ = verify_trial(self.root, dict(self.spec, model=Path("/m")), self.trial)
         self.assertEqual(record, last)
+
+    def test_old_wake_receipts_remain_verifiable(self):
+        del self.spec["wake_match"]
+        self.capture()
+        summary = verify(self.root)
+        self.assertEqual(summary["status"], "G5_PASS")
+        self.assertNotIn("wake_match", summary)
+
+    def test_reject_partial_or_forged_wake_proof(self):
+        self.capture()
+        legacy = {k: v for k, v in self.spec.items() if k != "wake_match"}
+        with self.assertRaisesRegex(ValueError, "Missing G5 wake protocol"):
+            verify_trial(self.root, legacy, self.trial)
+        for name, key in (("wake-4", "prompt_sha256"), ("join-4", "wake_prompt_sha256")):
+            path = self.folder / f"{name}.json"
+            save(path, dict(_load(path), **{key: "0" * 64}))
+            with self.assertRaisesRegex(ValueError, "wake prompt mismatch"):
+                verify_trial(self.root, self.spec, self.trial)
 
     def test_unmatched_odd_block_count_uses_scheduler_rounding(self):
         self.spec["lengths"] = [2176]
@@ -153,6 +175,8 @@ class TestG5Verify(unittest.TestCase):
             ("helper-4", dict(rank=1)),
             ("helper-4", dict(counts=[2048] * 28)),
             ("join-4", dict(local_request="wrong")),
+            ("join-4", dict(wake_prompt_sha256=None)),
+            ("wake-4", dict(prompt_sha256=None)),
             ("wake-7", dict(n_tokens=0)),
             ("warm-5", dict(prefix_sha256="b" * 64)),
             ("entry", dict(route={})),

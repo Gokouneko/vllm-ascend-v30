@@ -7,7 +7,6 @@ import argparse
 import asyncio
 import json
 import os
-import random
 import shlex
 import signal
 import socket
@@ -19,8 +18,8 @@ from pathlib import Path
 
 import g2_client
 import launch_g1
-from g1_verify import require
-from g5_plan import cache_salt, groups, resolve, save, topology, trial_dir, trials, wake_id
+from g1_verify import digest, require
+from g5_plan import WAKE_MATCH, cache_salt, groups, resolve, save, topology, trial_dir, trials, wake_id, wake_prompt
 
 
 def numbers(text):
@@ -47,7 +46,7 @@ def parse(argv=None):
     p.add_argument("--startup-timeout", type=int, default=900)
     p.add_argument("--timeout", type=int, default=600)
     p.add_argument("--dry-run", action="store_true")
-    p.set_defaults(experiment="G5", served_name="qwen", async_scheduling=False, connector="v1")
+    p.set_defaults(experiment="G5", served_name="qwen", async_scheduling=False, connector="v1", wake_match=WAKE_MATCH)
     a = p.parse_args(argv)
     a.model = a.model.expanduser().resolve()
     a.out = a.out.expanduser().resolve()
@@ -122,11 +121,10 @@ async def wake(a, trial, device, folder):
     from bench import read_stream
 
     rid = wake_id(vars(a), trial, device)
-    rng = random.Random(rid)
     row = dict(request_id=rid, role="bg", arm="S", chunks=[], first_ns=None, done_ns=None, final_route=None)
     payload = dict(
         model=a.served_name,
-        prompt=[rng.randrange(1000, 30000) for _ in range(256)],
+        prompt=wake_prompt(rid),
         cache_salt=rid,
         temperature=0,
         ignore_eos=True,
@@ -140,7 +138,8 @@ async def wake(a, trial, device, folder):
     url = f"http://127.0.0.1:{proxy_port(a, device)}"
     async with httpx.AsyncClient(base_url=url, trust_env=False, timeout=a.timeout * 4) as client:
         await read_stream(client, payload, {"X-Request-Id": rid}, row, [])
-    save(folder / f"wake-{device}.json", {k: row[k] for k in ("request_id", "response_id", "n_tokens", "final_route")})
+    receipt = {k: row[k] for k in ("request_id", "response_id", "n_tokens", "final_route")}
+    save(folder / f"wake-{device}.json", dict(**receipt, prompt_sha256=digest(payload["prompt"])))
 
 
 async def execute_trial(a, trial, route, folder):

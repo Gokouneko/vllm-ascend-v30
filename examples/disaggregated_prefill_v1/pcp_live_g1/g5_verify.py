@@ -20,7 +20,7 @@ from g2_verify import (
     _read,
     _traffic,
 )
-from g5_plan import details, resolve, topology, trial_dir, trials, wake_id
+from g5_plan import WAKE_MATCH, details, resolve, topology, trial_dir, trials, wake_id, wake_prompt
 from g22_plan import cache_salt
 
 
@@ -54,6 +54,16 @@ def _helpers(folder, spec, trial, route, warm, worker):
         _device(join, helper, str(spec["model"]), device)
         _traffic(helper, _hot(route, rank))
         _counts(helper, route.shard)
+        if "wake_match" in spec:
+            expected = digest(wake_prompt(wake_id(spec, trial, device)))
+            require(
+                spec["wake_match"] == WAKE_MATCH
+                and wake.get("prompt_sha256") == join.get("wake_prompt_sha256") == expected,
+                f"D{device} wake prompt mismatch",
+            )
+        else:
+            # Retain offline support for the first G5 archives, without silently downgrading a new run.
+            require("prompt_sha256" not in wake and "wake_prompt_sha256" not in join, "Missing G5 wake protocol")
         require(
             wake["request_id"] == wake_id(spec, trial, device)
             and isinstance(wake["response_id"], str)
@@ -176,7 +186,11 @@ def verify(root):
         ]
         pairs.append(dict(owner=trial["owner"], suffix=trial["suffix"], width=record["width"], **result))
     fields = ("devices", "owners", "lengths", "rules", "background", "pad_projections")
-    return dict(status=status, pcp_trials=len(pairs), trials=records, pairs=pairs, **{k: spec[k] for k in fields})
+    summary = dict(status=status, pcp_trials=len(pairs), trials=records, pairs=pairs, **{k: spec[k] for k in fields})
+    if "wake_match" in spec:
+        require(spec["wake_match"] == WAKE_MATCH, "Unknown G5 wake protocol")
+        summary["wake_match"] = spec["wake_match"]
+    return summary
 
 
 if __name__ == "__main__":
