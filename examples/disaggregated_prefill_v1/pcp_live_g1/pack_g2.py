@@ -38,6 +38,9 @@ def main():
     variants.add_argument("--g51", action="store_const", const="g51", dest="version", help="Bundle G5.1")
     variants.add_argument("--g52", action="store_const", const="g52", dest="version", help="Bundle G5.2")
     variants.add_argument(
+        "--g52-review", action="store_const", const="g52-review", dest="version", help="Bundle offline G5.2 review"
+    )
+    variants.add_argument(
         "--g51-review", action="store_const", const="g51-review", dest="version", help="Bundle offline G5.1 review"
     )
     variants.add_argument("--g4j", action="store_const", const="g4j", dest="version", help="Bundle G4J")
