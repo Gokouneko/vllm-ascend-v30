@@ -90,3 +90,15 @@ python3 -BS g4j_verify.py "$OUT" > g4j-recheck.json
 2. `all` 统计全部 8 对计时。部署内的 `matched` 只保留目标及背景输出、目标输入和各步混步位置一致且核心计时齐全的样本。看 `pairs`、`inputs`、`orders` 和各指标 `valid`，再比较 `median_ms`、`mean_ms` 和改善对数 `lower`。SSE 合并多个 token 会导致部分间隔无法观测，`null` 不能当作 0。
 3. 跨部署在不同时间运行，`first_step_matched` 只能对齐首步位置，第二步没有单步对应项。结合 `cells[].samples` 的 `positions`、`steps_ms` 和发送前间隔检查漂移。跨部署数据仅供观察，无法单独确定动态切换阈值。
 4. 检查 `warmup`、`exclusions` 和 `rows`。背景首差的 `vs_steps` 给出相对双方每次混步的位置。先区分混步前、当步和混步后，再查 `shifted_by_step`。预热差异也会触发复核。输出相同仍无法证明内部 logits 或 KV 逐位相同。
+
+## 复核批内行号
+
+[G4I](G4I-run1.md) 中有 5 条记录在三次执行的本流历史和混步位置相同时发生输出分叉，涉及流 4 和 12。G4J 从已有的执行记录提取 D 卡每步的批内行号，不改变推理、计时或 `matched` 的判定。**已经用 `ff3e4c645` 跑完的实验只需使用新版实验包离线复核原目录**，无需重新启动服务。请将 `OUT` 设为原结果根目录，保留原摘要。
+
+```bash
+python3 -BS g4j_verify.py "$OUT" > g4j-recheck.json
+```
+
+在 `cells[].samples[].slots[步][流]` 读取实际行号，按客户端流下标索引。每对的 `shifted_slots_by_step` 列出每步行号变化的流，`background_changes[].slots` 分别记录左右两次执行的各步行号。这里的行号指模型输入中的背景行，与 KV 缓存的物理槽无关。
+
+同一部署下的 `comparisons.*.slot_review` 只统计正式计时。每个计时对的每条背景流计一次，两步也只计一次。先单列任一步位置不同的 `shifted_position`，再单列首次混步前已有输出差异的 `changed_before_mix`。其余按每步行号都相同或至少一步不同分为 `same_slots` 和 `different_slots`，每组给出分母 `streams`、完整输出一致数 `unchanged`、首次差异在首步至末步之间（含两端）的 `at_or_between` 和末步之后的 `after_last`。跨部署缺少对应的第二步，`slot_review` 为 `null`。这项分组用于定位，不能证明行号变化导致输出差异。

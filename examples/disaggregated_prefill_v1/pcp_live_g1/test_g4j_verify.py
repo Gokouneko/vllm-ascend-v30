@@ -128,14 +128,22 @@ class TestG4JVerify(unittest.TestCase):
     def test_full_plan_and_missing_deployment(self):
         _deploy(self.out, "single", 1, "both")
         self.assertEqual(verify(self.out)["status"], "G4J_FAIL")
-        _deploy(self.out, "chunked", 2, "both")
+        root = _deploy(self.out, "chunked", 2, "both")
+        # Only the second step changes runner order. A three-cycle distinguishes it from its inverse.
+        path = root / "00/C/chunk-1/worker.json"
+        worker = read(path)
+        order = worker["g4"]["order"]
+        order[:3] = order[1:3] + order[:1]
+        save(path, worker)
         result = verify(self.out)
         self.assertEqual(result["status"], "G4J_PASS", result)
         self.assertEqual(len(result["comparisons"]), 5)
         self.assertEqual([d["trials"] for d in result["deployments"].values()], [36, 18])
         for value in result["deployments"].values():
             self.assertEqual((value["steps"], value["splits"], value["calls"]), (36, 18, 29 + 18 * 58))
-        self.assertEqual(result["cells"][-1]["samples"][0]["positions"], [[32] * 16, [33] * 16])
+        sample = result["cells"][-1]["samples"][0]
+        self.assertEqual(sample["positions"], [[32] * 16, [33] * 16])
+        self.assertEqual(sample["slots"], [list(range(16)), [2, 0, 1, *range(3, 16)]])
         self.assertNotRegex(json.dumps(result, allow_nan=False), "sha256|prompt_ids|output_ids|request|/private/")
 
     def test_changed_output_needs_review_but_keeps_all_pairs(self):

@@ -26,6 +26,11 @@ def _sample(record):
         "Background order or mixed-step count changed",
     )
     positions = [list(step["positions"]) for step in steps]
+    slots = [list(step["slots"]) for step in steps]
+    require(
+        all(all(type(i) is int for i in order) and sorted(order) == list(range(n)) for order in slots),
+        "Invalid mixed runner row permutation",
+    )
     times = [step["mixed_ms"] for step in steps]
     require(
         all(type(t) in (float, int) and isfinite(t) and t >= 0 for t in times)
@@ -48,6 +53,7 @@ def _sample(record):
         phase=trial["phase"],
         steps_ms=times,
         positions=positions,
+        slots=slots,
         before_send=[r["tokens_before_send"] for r in timing["background"]],
         metrics=metrics,
     )
@@ -92,6 +98,7 @@ def _events(left, right):
                 stream=stream,
                 first_output=first,
                 positions=positions,
+                slots=[[step[stream] for step in arm[0]["slots"]] for arm in (left, right)],
                 before_send=[first < arm[0]["before_send"][stream] for arm in (left, right)],
                 vs_steps=[
                     ["before" if first < p else "at" if first == p else "after" for p in pos] for pos in positions
@@ -107,6 +114,7 @@ def _pair(left, right, cross):
     targets, background = _events(left, right)
     # Across deployments the second step has no counterpart. Keep both raw position vectors in the samples.
     shifted = [[i for i, (p, q) in enumerate(zip(x, y)) if p != q] for x, y in zip(a["positions"], b["positions"])]
+    shifted_slots = [[i for i, (p, q) in enumerate(zip(x, y)) if p != q] for x, y in zip(a["slots"], b["slots"])]
     delta = {}
     for field in FIELDS:
         x, y = a["metrics"][field], b["metrics"][field]
@@ -128,6 +136,7 @@ def _pair(left, right, cross):
         delta_ms=delta,
         excluded=reasons,
         shifted_by_step=shifted,
+        shifted_slots_by_step=shifted_slots,
         target_changes=targets,
         background_changes=background,
     )
@@ -154,7 +163,36 @@ def _stats(rows):
     )
 
 
-def _contrast(pairs, *, cross=False):
+def _slot_review(rows, streams):
+    """Compare runner rows without filtering on eventual output equality or changing timing eligibility."""
+    counts = dict(streams=len(rows) * streams, shifted_position=0, changed_before_mix=0)
+    for label in ("same_slots", "different_slots"):
+        counts[label] = dict(streams=0, unchanged=0, at_or_between=0, after_last=0)
+    for row in rows:
+        moved = set().union(*row["shifted_by_step"])
+        reordered = set().union(*row["shifted_slots_by_step"])
+        changed = {event["stream"]: event for event in row["background_changes"]}
+        counts["shifted_position"] += len(moved)
+        for stream in range(streams):
+            if stream in moved:
+                continue
+            event = changed.get(stream)
+            # All step positions agree for this stream, so either side supplies the same boundaries.
+            if event and event["first_output"] < event["positions"][0][0]:
+                counts["changed_before_mix"] += 1
+                continue
+            group = counts["different_slots" if stream in reordered else "same_slots"]
+            group["streams"] += 1
+            if not event:
+                group["unchanged"] += 1
+            elif event["first_output"] > event["positions"][0][-1]:
+                group["after_last"] += 1
+            else:
+                group["at_or_between"] += 1
+    return counts
+
+
+def _contrast(pairs, *, streams, cross=False):
     warmup, *rows = [_pair(a, b, cross) for a, b in pairs]
     matched = [r for r in rows if not r["excluded"]]
     # A changed append output can also change the reuse prompt. Report these separately.
@@ -171,6 +209,7 @@ def _contrast(pairs, *, cross=False):
         target_input_changes=targets["input"],
         target_output_changes=targets["output"],
         background_changes=sum(len(r["background_changes"]) for r in rows),
+        slot_review=None if cross else _slot_review(rows, streams),
         review=bool(warmup["excluded"] or len(matched) != len(rows)),
     )
 
@@ -187,11 +226,11 @@ def summarize(deployments):
             cells.append(
                 dict(deployment=name, cell=cell, background=n, chunks=chunks, suffix=g4j_plan.SUFFIX, samples=samples)
             )
-            comparisons[f"{name}_{n}_B1_vs_C"] = _contrast((g["B1"], g["C"]) for g in groups)
+            comparisons[f"{name}_{n}_B1_vs_C"] = _contrast(((g["B1"], g["C"]) for g in groups), streams=n)
             if n == 16:
                 heavy[name] = groups
     if len(heavy) == 2:
         for mode in ("B1", "C"):
             pairs = ((a[mode], b[mode]) for a, b in zip(heavy["single"], heavy["chunked"]))
-            comparisons[f"{mode}_16_single_vs_chunked"] = _contrast(pairs, cross=True)
+            comparisons[f"{mode}_16_single_vs_chunked"] = _contrast(pairs, streams=16, cross=True)
     return dict(review=any(c["review"] for c in comparisons.values()), cells=cells, comparisons=comparisons)

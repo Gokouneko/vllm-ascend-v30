@@ -193,8 +193,10 @@ class Audit(g4f_verify.Audit):
         self._observe_execution(turns, worker, step)
         mixed = self.observed.pop()["mixed"]
         positions = [item["mixed_positions"][0] for item in mixed]
+        # _observe_execution mapped the actual runner rows back to client stream order.
+        slots = [item["slots"][0] for item in mixed]
         self.arms.append(dict(warm=warm, worker=worker, helper=helper))
-        return dict(mixed_ms=worker["mixed_ms"], positions=positions)
+        return dict(mixed_ms=worker["mixed_ms"], positions=positions, slots=slots)
 
     def add(self, trial):
         folder = trial_dir(self.root, trial)

@@ -33,7 +33,10 @@ def _records(chunks):
             append=_row("append", [first, first + 1]),
             reuse=_row("reuse", [600, 601]),
         )
-        steps = [dict(mixed_ms=v, positions=[33 + i] * n, debug="private-step") for i, v in enumerate(costs)]
+        steps = [
+            dict(mixed_ms=v, positions=[33 + i] * n, slots=list(range(n)), debug="private-step")
+            for i, v in enumerate(costs)
+        ]
         records.append(dict(trial=t, turns=turns, steps=steps))
     return records
 
@@ -94,9 +97,44 @@ class TestG4JMetrics(unittest.TestCase):
         )
         self.assertEqual(row["background_changes"][0]["before_send"], [True, True])
         self.assertEqual(row["background_changes"][2]["vs_steps"], [["after", "at"], ["after", "before"]])
+        review = within["slot_review"]
+        self.assertEqual((review["streams"], review["shifted_position"], review["changed_before_mix"]), (128, 1, 1))
+        self.assertEqual(review["same_slots"], dict(streams=126, unchanged=124, at_or_between=1, after_last=1))
         serialized = json.dumps(result, allow_nan=False)
         for text in ("900001", "900002", "900003", "900004", "private-", "sha256", "request_id", "output_ids"):
             self.assertNotIn(text, serialized)
+
+    def test_runner_order_is_diagnostic_only_and_uses_both_steps(self):
+        records = _records(2)
+        candidate = next(r for r in records if r["trial"]["pair"] == 1 and r["trial"]["mode"] == "C")
+        order = candidate["steps"][1]["slots"]
+        order[4], order[12] = order[12], order[4]
+        # A reordered warmup must not enter the timing denominator.
+        records[0]["steps"][0]["slots"].reverse()
+        result = summarize(dict(single=_records(1), chunked=records))
+        self.assertFalse(result["review"])
+        within = result["comparisons"]["chunked_16_B1_vs_C"]
+        self.assertEqual(within["matched"]["pairs"], 8)
+        self.assertEqual(within["rows"][0]["shifted_slots_by_step"], [[], [4, 12]])
+        self.assertEqual(within["slot_review"]["different_slots"]["unchanged"], 2)
+        cross = result["comparisons"]["C_16_single_vs_chunked"]
+        self.assertIsNone(cross["slot_review"])
+        self.assertEqual(cross["rows"][0]["shifted_slots_by_step"], [[]])
+        candidate["turns"]["bg"][4]["output_ids"][61] = 900003
+        candidate["turns"]["bg"][12]["output_ids"][34] = 900003
+        within = summarize(dict(chunked=records))["comparisons"]["chunked_16_B1_vs_C"]
+        self.assertEqual(within["rows"][0]["background_changes"][0]["slots"], [[4, 4], [4, 12]])
+        self.assertEqual(within["slot_review"]["same_slots"]["streams"], 126)
+        self.assertEqual(
+            within["slot_review"]["different_slots"], dict(streams=2, unchanged=0, at_or_between=1, after_last=1)
+        )
+
+    def test_reject_invalid_runner_rows(self):
+        records = _records(2)
+        for slots in ([0] * 16, list(range(15)), list(range(1, 17)), [False, *range(1, 16)]):
+            records[0]["steps"][1]["slots"] = slots
+            with self.subTest(slots=slots), self.assertRaises(ValueError):
+                summarize(dict(chunked=records))
 
     def test_merged_chunks_do_not_hide_missing_gaps(self):
         records = _records(1)
