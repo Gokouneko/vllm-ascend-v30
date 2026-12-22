@@ -196,6 +196,12 @@ def verify(root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
-    summary = verify(parser.parse_args().root)
+    root = parser.parse_args().root
+    if _read(root / "plan.json").get("g51"):
+        from g51_verify import verify as verify_four_owners
+
+        summary = verify_four_owners(root)
+    else:
+        summary = verify(root)
     print(json.dumps(summary, indent=2))
-    raise SystemExit(0 if summary["status"] == "G5_PASS" else 1)
+    raise SystemExit(0 if summary["status"] in ("G5_PASS", "G51_PASS") else 1)

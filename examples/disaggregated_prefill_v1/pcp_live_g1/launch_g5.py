@@ -28,13 +28,14 @@ def numbers(text):
 
 def parse(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--g51", action="store_true", help="Cover all four owners and three shard sizes in one deployment")
     p.add_argument("--exp-dir", type=Path, help="Working pcp_shadow directory")
     p.add_argument("--model", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--p-device", type=int, default=8)
-    p.add_argument("--devices", type=numbers, default="0,1,2,3,4,5,6,7", help="Ordered physical D devices")
+    p.add_argument("--devices", type=numbers, help="Ordered physical D devices (G5 0..7, G5.1 0..3)")
     p.add_argument("--owners", default="all", help="Comma-separated physical initiators, default all")
-    p.add_argument("--rules", default="2048:2,4096:4", help="Exact new tokens:PCP width table")
+    p.add_argument("--rules", help="Exact new tokens:PCP width table (G5 default 2048:2,4096:4)")
     p.add_argument("--lengths", type=numbers, help="New tokens to test, default all rule keys")
     p.add_argument("--background", type=int, default=8)
     p.add_argument("--bg-output", type=int, default=128)
@@ -42,12 +43,21 @@ def parse(argv=None):
     p.add_argument("--port", type=int, default=19000)
     p.add_argument("--kv-port", type=int, default=36000)
     p.add_argument("--link-port", type=int, default=29587)
-    p.add_argument("--seed", type=int, default=19884)
+    p.add_argument("--seed", type=int, help="Input seed (G5 19884, G5.1 19885)")
     p.add_argument("--startup-timeout", type=int, default=900)
     p.add_argument("--timeout", type=int, default=600)
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(experiment="G5", served_name="qwen", async_scheduling=False, connector="v1", wake_match=WAKE_MATCH)
     a = p.parse_args(argv)
+    if a.g51:
+        import g51_verify
+
+    if a.devices is None:
+        a.devices = list(range(4 if a.g51 else 8))
+    if a.rules is None:
+        a.rules = g51_verify.RULES if a.g51 else "2048:2,4096:4"
+    if a.seed is None:
+        a.seed = 19885 if a.g51 else 19884
     a.model = a.model.expanduser().resolve()
     a.out = a.out.expanduser().resolve()
     here = launch_g1.HERE.parent / "pcp_shadow"
@@ -64,6 +74,8 @@ def parse(argv=None):
         require(min(a.startup_timeout, a.timeout, a.seed) > 0, "Timeouts and seed must be positive")
         require(1 <= a.background <= 16 and 32 < a.bg_output <= 24320, "Invalid background or bg-output")
         sequence = trials(vars(a))
+        if a.g51:
+            g51_verify.check_plan(vars(a))
         ports(a, sequence)
     except ValueError as exc:
         p.error(str(exc))
@@ -177,8 +189,13 @@ async def execute_trial(a, trial, route, folder):
 
 
 def run_matrix(a, sequence, pool):
-    from g5_verify import verify, verify_trial
+    from g5_verify import verify_trial
     from report import read_shadow
+
+    if a.g51:
+        from g51_verify import verify
+    else:
+        from g5_verify import verify
 
     for trial in sequence:
         route = resolve(pool, trial, trial["suffix"])
@@ -201,6 +218,8 @@ def main(argv=None):
     pool = topology(spec)
     sequence = trials(spec)
     commands = services(a)
+    label = "G51" if a.g51 else "G5"
+    print(f"{label} seed={a.seed} trials={len(sequence)} rules={a.rules}", flush=True)
     for width in sorted(set(pool.rules.values())):
         print(f"PCP{width} {pool.groups(width)}")
     for t in sequence:
@@ -240,7 +259,7 @@ def main(argv=None):
         summary = run_matrix(a, sequence, pool)
     except (Exception, SystemExit, KeyboardInterrupt) as exc:
         current = a.out / "current.json"
-        report = dict(status="G5_FAIL", stage=stage, error_type=type(exc).__name__)
+        report = dict(status=f"{label}_FAIL", stage=stage, error_type=type(exc).__name__)
         if current.exists():
             trial = sequence[json.loads(current.read_text())["index"]]
             folder = trial_dir(a.out, trial)
@@ -253,7 +272,7 @@ def main(argv=None):
         run.shutdown(processes)
     save(a.out / "summary.json", summary)
     print(summary["status"], a.out / "summary.json")
-    return 0 if summary["status"] == "G5_PASS" else 1
+    return 0 if summary["status"] == f"{label}_PASS" else 1
 
 
 if __name__ == "__main__":
