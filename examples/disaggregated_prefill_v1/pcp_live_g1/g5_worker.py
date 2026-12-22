@@ -9,6 +9,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 from pathlib import Path
 
+import g52_plan
 import torch
 from g1_split import G1, attention_layers, temporary_method
 from g1_verify import digest, require
@@ -67,21 +68,36 @@ class GroupAppend(MixedAppend):
 
 
 class G5Worker(G2Worker):
-    """Single-host, serialized group experiment. Only the owner schedules the append."""
+    """Single-host experiment. Each worker can take part in at most one append per wave."""
 
     def _select(self):
         root = Path.cwd().parent
         if not (root / "current.json").is_file():
             return False
-        index = read(root, "current")["index"]
-        if getattr(self, "_index", None) == index:
-            return not self._g2_done
+        current = read(root, "current")
         if not hasattr(self, "_spec"):
             self._spec = read(root, "plan")
             self._trials = trials(self._spec)
             self._pool = topology(self._spec)
             self._device = int(os.environ["ASCEND_RT_VISIBLE_DEVICES"])
             require(Path.cwd().name == f"d{self._device}", "Wrong D working directory")
+            if self._spec.get("g52"):
+                self._waves = g52_plan.waves(self._spec)
+        if self._spec.get("g52"):
+            number = current["wave"]
+            if getattr(self, "_wave_number", None) != number:
+                require(type(number) is int and 0 <= number < len(self._waves), "Invalid G5.2 wave")
+                require(getattr(self, "_g2_done", True), "G5.2 wave changed during a trial")
+                require(current == g52_plan.selection(number, self._waves[number], self._pool), "Wrong G5.2 membership")
+                self._wave_number = number
+                self._assigned = current["by_device"].get(str(self._device))
+            index = self._assigned
+            if index is None:
+                return False
+        else:
+            index = current["index"]
+        if getattr(self, "_index", None) == index:
+            return not self._g2_done
         require(getattr(self, "_g2_done", True) and 0 <= index < len(self._trials), "Overlapping G5 trials")
         trial = self._trials[index]
         self._wake_request = None
@@ -151,8 +167,16 @@ class G5Worker(G2Worker):
             shard_hashes=hashes,
             pad_projections=self._spec["pad_projections"] and step.split,
         )
+        if self._spec.get("g52"):
+            number = self._wave_number
+            ready = g52_plan.rendezvous(
+                folder.parent, number, self._waves[number], self._trials[self._index], self._spec["timeout"]
+            )
+            step.record.update(g52_wave=number, g52_ready_ns=ready)
         with step.model_step(), step.sampler(), projections(step.model, self._spec, route, 0):
             result = call()
+        if self._spec.get("g52"):
+            step.record["mixed_start_ns"] = step.model_start
         self._g2_step = step
         step.channel = None
         if self._wire is not None:

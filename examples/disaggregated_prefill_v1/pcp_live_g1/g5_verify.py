@@ -93,6 +93,10 @@ def verify_trial(root, spec, trial):
     salt = cache_salt(spec["nonce"], trial["index"])
     require(all(r["cache_salt"] == salt for r in rows), "Wrong trial cache salt")
     mode, suffix, n = trial["mode"], trial["suffix"], spec["background"]
+    if spec.get("g52"):
+        from g52_plan import seed_for
+
+        spec = dict(spec, seed=seed_for(spec, trial))
     turns = validate_rows(rows, spec, mode, suffix=suffix)
     _check_shadow(_read(folder / "shadow.json"), turns, suffix=suffix)
     warm = _read(folder / "warm.json")
@@ -197,11 +201,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     root = parser.parse_args().root
-    if _read(root / "plan.json").get("g51"):
+    plan = _read(root / "plan.json")
+    if plan.get("g52"):
+        from g52_verify import verify as verify_concurrent
+
+        summary = verify_concurrent(root)
+    elif plan.get("g51"):
         from g51_verify import verify as verify_four_owners
 
         summary = verify_four_owners(root)
     else:
         summary = verify(root)
     print(json.dumps(summary, indent=2))
-    raise SystemExit(0 if summary["status"] in ("G5_PASS", "G51_PASS") else 1)
+    raise SystemExit(0 if summary["status"] in ("G5_PASS", "G51_PASS", "G52_PASS") else 1)

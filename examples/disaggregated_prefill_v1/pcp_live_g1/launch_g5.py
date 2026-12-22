@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Exercise fixed-width PCP on resident, interchangeable decoder devices, one group at a time."""
+"""Exercise fixed-width PCP on resident decoders, sequentially or in disjoint G5.2 groups."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from argparse import Namespace
 from pathlib import Path
 
 import g2_client
+import g52_plan
 import launch_g1
 from g1_verify import digest, require
 from g5_plan import WAKE_MATCH, cache_salt, groups, resolve, save, topology, trial_dir, trials, wake_id, wake_prompt
@@ -28,7 +29,9 @@ def numbers(text):
 
 def parse(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--g51", action="store_true", help="Cover all four owners and three shard sizes in one deployment")
+    variants = p.add_mutually_exclusive_group()
+    variants.add_argument("--g51", action="store_true", help="Cover all four owners and three shard sizes")
+    variants.add_argument("--g52", action="store_true", help="Run disjoint groups concurrently on 8 or 4 decoders")
     p.add_argument("--exp-dir", type=Path, help="Working pcp_shadow directory")
     p.add_argument("--model", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
@@ -43,7 +46,7 @@ def parse(argv=None):
     p.add_argument("--port", type=int, default=19000)
     p.add_argument("--kv-port", type=int, default=36000)
     p.add_argument("--link-port", type=int, default=29587)
-    p.add_argument("--seed", type=int, help="Input seed (G5 19884, G5.1 19885)")
+    p.add_argument("--seed", type=int, help="Input seed (G5 19884, G5.1 19885, G5.2 base 19886)")
     p.add_argument("--startup-timeout", type=int, default=900)
     p.add_argument("--timeout", type=int, default=600)
     p.add_argument("--dry-run", action="store_true")
@@ -55,9 +58,9 @@ def parse(argv=None):
     if a.devices is None:
         a.devices = list(range(4 if a.g51 else 8))
     if a.rules is None:
-        a.rules = g51_verify.RULES if a.g51 else "2048:2,4096:4"
+        a.rules = g51_verify.RULES if a.g51 else g52_plan.RULES
     if a.seed is None:
-        a.seed = 19885 if a.g51 else 19884
+        a.seed = 19886 if a.g52 else 19885 if a.g51 else 19884
     a.model = a.model.expanduser().resolve()
     a.out = a.out.expanduser().resolve()
     here = launch_g1.HERE.parent / "pcp_shadow"
@@ -67,7 +70,7 @@ def parse(argv=None):
         rules = groups.parse_rules(a.rules)
         for length in rules:
             g2_client.validate_suffix(length, "G5")
-        a.lengths = a.lengths or list(rules)
+        a.lengths = a.lengths or ([2048] if a.g52 and len(a.devices) == 4 else list(rules))
         a.budget = max(8192, max(a.lengths) + 128)
         a.nonce = uuid.uuid4().hex
         a.d_device = a.devices[0]
@@ -76,6 +79,8 @@ def parse(argv=None):
         sequence = trials(vars(a))
         if a.g51:
             g51_verify.check_plan(vars(a))
+        if a.g52:
+            g52_plan.waves(vars(a))
         ports(a, sequence)
     except ValueError as exc:
         p.error(str(exc))
@@ -155,7 +160,8 @@ async def wake(a, trial, device, folder):
 
 
 async def execute_trial(a, trial, route, folder):
-    save(a.out / "current.json", dict(index=trial["index"]))
+    if not a.g52:
+        save(a.out / "current.json", dict(index=trial["index"]))
     jobs = {d: asyncio.create_task(wake(a, trial, d, folder)) for d in route.order[1:]}
 
     async def owner():
@@ -170,6 +176,8 @@ async def execute_trial(a, trial, route, folder):
                     raise RuntimeError(f"D{device} completed the wake request without joining PCP")
             await asyncio.sleep(0.01)
         client = Namespace(**vars(a))
+        if a.g52:
+            client.seed = g52_plan.seed_for(vars(a), trial)
         client.port = proxy_port(a, route.owner)
         client.link_port = trial["port"]
         return await g2_client.benchmark(
@@ -188,24 +196,44 @@ async def execute_trial(a, trial, route, folder):
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
+async def execute_wave(a, jobs):
+    tasks = [asyncio.create_task(execute_trial(a, *job)) for job in jobs]
+    try:
+        return await asyncio.gather(*tasks)
+    finally:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
 def run_matrix(a, sequence, pool):
     from g5_verify import verify_trial
     from report import read_shadow
 
-    if a.g51:
+    if a.g52:
+        from g52_verify import verify
+    elif a.g51:
         from g51_verify import verify
     else:
         from g5_verify import verify
 
-    for trial in sequence:
-        route = resolve(pool, trial, trial["suffix"])
-        folder = trial_dir(a.out, trial)
-        folder.mkdir()
-        print(f"{folder.name} group={route.members} order={route.order} local={route.shard}", flush=True)
-        rows = asyncio.run(execute_trial(a, trial, route, folder))
-        save(folder / "shadow.json", read_shadow(a.out / f"d{route.owner}.log", rows))
-        record, _ = verify_trial(a.out, vars(a), trial)
-        save(folder / "checked.json", record)
+    batches = g52_plan.waves(vars(a)) if a.g52 else [[trial] for trial in sequence]
+    for number, wave in enumerate(batches):
+        jobs = []
+        for trial in wave:
+            route = resolve(pool, trial, trial["suffix"])
+            folder = trial_dir(a.out, trial)
+            folder.mkdir()
+            print(f"{folder.name} group={route.members} order={route.order} local={route.shard}", flush=True)
+            jobs.append((trial, route, folder))
+        if a.g52:
+            save(a.out / "current.json", g52_plan.selection(number, wave, pool))
+        results = asyncio.run(execute_wave(a, jobs))
+        for (trial, route, folder), rows in zip(jobs, results):
+            save(folder / "shadow.json", read_shadow(a.out / f"d{route.owner}.log", rows))
+            record, _ = verify_trial(a.out, vars(a), trial)
+            save(folder / "checked.json", record)
     return verify(a.out)
 
 
@@ -218,10 +246,13 @@ def main(argv=None):
     pool = topology(spec)
     sequence = trials(spec)
     commands = services(a)
-    label = "G51" if a.g51 else "G5"
+    label = "G52" if a.g52 else "G51" if a.g51 else "G5"
     print(f"{label} seed={a.seed} trials={len(sequence)} rules={a.rules}", flush=True)
     for width in sorted(set(pool.rules.values())):
         print(f"PCP{width} {pool.groups(width)}")
+    if a.g52:
+        for number, wave in enumerate(g52_plan.waves(spec)):
+            print(f"wave={number} {wave[0]['mode']} suffix={wave[0]['suffix']} owners={[t['owner'] for t in wave]}")
     for t in sequence:
         route = resolve(pool, t, t["suffix"])
         print(f"{trial_dir(a.out, t).name} order={route.order} shard={route.shard}")
@@ -261,9 +292,21 @@ def main(argv=None):
         current = a.out / "current.json"
         report = dict(status=f"{label}_FAIL", stage=stage, error_type=type(exc).__name__)
         if current.exists():
-            trial = sequence[json.loads(current.read_text())["index"]]
-            folder = trial_dir(a.out, trial)
-            report.update(current=trial, joined=[p.stem for p in sorted(folder.glob("join-*.json"))])
+            marker = json.loads(current.read_text())
+            if a.g52:
+                report["wave"] = marker["wave"]
+                report["participants"] = [
+                    dict(
+                        **t,
+                        joined=[p.stem for p in sorted(trial_dir(a.out, t).glob("join-*.json"))],
+                        ready=(trial_dir(a.out, t) / "g52-ready.json").is_file(),
+                    )
+                    for t in g52_plan.waves(spec)[marker["wave"]]
+                ]
+            else:
+                trial = sequence[marker["index"]]
+                folder = trial_dir(a.out, trial)
+                report.update(current=trial, joined=[p.stem for p in sorted(folder.glob("join-*.json"))])
         save(a.out / "summary.json", report)
         # HTTP errors can include request data. Keep the detailed diagnostic on the experiment host.
         save(a.out / "failure.json", dict(**report, error=str(exc)))

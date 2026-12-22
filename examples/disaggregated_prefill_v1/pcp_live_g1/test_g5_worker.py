@@ -13,6 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import patch
 
+import g52_plan
 import torch
 from g1_verify import digest
 from test_g2_execution import cpu_mixed
@@ -86,7 +87,10 @@ class TestG5Worker(WorkerFixture):
     def test_four_way_padded_projections(self):
         self.exercise(512, 4, pad=True)
 
-    def exercise(self, suffix, width, *, pad):
+    def test_second_pair_owner_in_parallel_wave(self):
+        self.exercise(2048, 2, pad=False, concurrent=True)
+
+    def exercise(self, suffix, width, *, pad, concurrent=False):
         g5 = importlib.import_module("g5_worker")
         cfg = extend_mixed(self, half=suffix // 2)
         self.prompt[cfg.prefix :] = self.ids[2:].tolist()
@@ -108,11 +112,27 @@ class TestG5Worker(WorkerFixture):
             timeout=5,
             pad_projections=pad,
         )
-        trial = next(t for t in g5.trials(spec) if t["mode"] == "C" and t["suffix"] == suffix)
+        if concurrent:
+            spec.update(
+                g52=True,
+                experiment="G5",
+                wake_match=g52_plan.WAKE_MATCH,
+                owners=spec["devices"],
+                lengths=[2048, 4096],
+                rules=g52_plan.RULES,
+                seed=19886,
+            )
+            waves = g52_plan.waves(spec)
+            wave = waves[3]
+            trial = wave[2]  # D5 initiates on [4, 5], while D1, D3 and D7 initiate in their own pairs.
+            marker = g52_plan.selection(3, wave, g5.topology(spec))
+        else:
+            trial = next(t for t in g5.trials(spec) if t["mode"] == "C" and t["suffix"] == suffix)
+            marker = dict(index=trial["index"])
         folder = g5.trial_dir(root, trial)
         folder.mkdir()
         g5.save(root / "plan.json", spec)
-        g5.save(root / "current.json", dict(index=trial["index"]))
+        g5.save(root / "current.json", marker)
         route = g5.resolve(g5.topology(spec), trial, suffix)
         self.assertEqual((route.width, route.owner), (width, 5))
         wires = cpu_wires(route, cfg)
@@ -193,7 +213,17 @@ class TestG5Worker(WorkerFixture):
                     owner.execute_model(prime)
                 armed = dict(self.armed, port=trial["port"], prompt_sha256=digest(self.prompt))
                 g5.save(folder / "armed.json", armed)
-                owner.execute_model(self.output)
+                if concurrent:
+                    with ThreadPoolExecutor(max_workers=len(wave) - 1) as peers:
+                        arrivals = []
+                        for other in wave:
+                            if other != trial:
+                                g5.trial_dir(root, other).mkdir()
+                                arrivals.append(peers.submit(g52_plan.rendezvous, root, 3, wave, other, 5))
+                        owner.execute_model(self.output)
+                        self.assertTrue(all(f.result() <= owner._g2_step.model_start for f in arrivals))
+                else:
+                    owner.execute_model(self.output)
                 self.assertFalse(owner._g2_step.sampled)
                 logits = owner.sample_tokens()
                 self.assertTrue(torch.equal(logits, 2 * expected[[0, 1, -1]].float()))
@@ -221,6 +251,10 @@ class TestG5Worker(WorkerFixture):
         self.assertEqual(record["visible"], "5")
         self.assertEqual(record["route"], g5.details(route))
         self.assertEqual(record["pad_projections"], pad)
+        if concurrent:
+            self.assertEqual(record["g52_wave"], 3)
+            self.assertEqual(record["g52_ready_ns"], g5.read(folder, "g52-ready")["ready_ns"])
+            self.assertLessEqual(record["g52_ready_ns"], record["mixed_start_ns"])
         self.assertEqual(record["counts"], [2 + route.shard] * cfg.layers)
         for rank, device in enumerate(route.order):
             self.assertTrue(workers[rank]._g2_done)
@@ -237,6 +271,24 @@ class TestG5Worker(WorkerFixture):
             for projection in projections[rank]:
                 self.assertNotIn("forward", vars(projection))
                 self.assertTrue(torch.equal(projection.active, active))
+
+        if concurrent:
+            # D5 is idle for the native control, then helps D4 as part of a wider group.
+            g5.save(root / "current.json", g52_plan.selection(4, waves[4], g5.topology(spec)))
+            self.assertFalse(owner._select())
+            current = g52_plan.selection(5, waves[5], g5.topology(spec))
+            bad = deepcopy(current)
+            bad["by_device"]["5"] = bad["by_device"]["0"]
+            g5.save(root / "current.json", bad)
+            with self.assertRaisesRegex(ValueError, "membership"):
+                owner._select()
+            g5.save(root / "current.json", current)
+            self.assertTrue(owner._select())
+            self.assertEqual((owner._route.members, owner._rank), ((4, 5, 6, 7), 1))
+            g5.save(root / "current.json", g52_plan.selection(6, waves[6], g5.topology(spec)))
+            with self.assertRaisesRegex(ValueError, "during a trial"):
+                owner._select()
+            return
 
         # D4 may initiate the next append in exactly the same physical group.
         next_trial = next(t for t in g5.trials(spec) if t["mode"] == "C" and t["suffix"] == suffix and t["owner"] == 4)
