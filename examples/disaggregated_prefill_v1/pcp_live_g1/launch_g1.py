@@ -81,6 +81,9 @@ def service_plan(a, mode, folder, *, worker_cls=None):
 
     services = run.services(a, "S")
     services["decoder"][0].extend(["--worker-cls", worker_cls or "g1_worker.G1Worker"])
+    if getattr(a, "experiment", None) == "G4J" and a.long_prefill_token_threshold:
+        # Limit each D prefill independently of the active decode rows. P still primes the full request.
+        services["decoder"][0].extend(["--long-prefill-token-threshold", str(a.long_prefill_token_threshold)])
     if mode == "C":
         cmd = [
             sys.executable,

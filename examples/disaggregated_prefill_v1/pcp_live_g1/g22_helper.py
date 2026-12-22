@@ -46,8 +46,18 @@ def run_helper(worker, request, port, worker_state):
     seen = set()
     start = time.monotonic_ns()
     with torch.inference_mode(), link(1, port, suite_wire(G1, sequence)) as transfer:
-        prefixes, warm = prepare_helper(worker, model, transfer, layout_for(G1, sequence[0]), rehearse=True)
+        chunk_helper = None
+        if plan.get("g4j"):
+            import g4j_plan
+            from g4j_helper import ChunkHelper
+
+            rehearsal = g4j_plan.layout(G1, sequence[0], 0)
+        else:
+            rehearsal = layout_for(G1, sequence[0])
+        prefixes, warm = prepare_helper(worker, model, transfer, rehearsal, rehearse=True)
         signature = warm["prefix_sha256"]
+        if plan.get("g4j"):
+            chunk_helper = ChunkHelper(worker, worker_state, model, transfer, prefixes, signature, G1)
         save(
             root / "warm_helper.json",
             dict(
@@ -61,6 +71,9 @@ def run_helper(worker, request, port, worker_state):
         table = None
         for trial in sequence:
             if trial["mode"] == "B1":
+                continue
+            if chunk_helper is not None:
+                chunk_helper.run(root, trial, deadline)
                 continue
             folder = trial_dir(root, trial)
             entry = _wait(root, folder / "entry.json", deadline)

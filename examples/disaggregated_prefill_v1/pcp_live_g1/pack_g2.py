@@ -34,6 +34,7 @@ def main():
     variants.add_argument("--g4g", action="store_const", const="g4g", dest="version", help="Bundle G4G")
     variants.add_argument("--g4h", action="store_const", const="g4h", dest="version", help="Bundle G4H")
     variants.add_argument("--g4i", action="store_const", const="g4i", dest="version", help="Bundle G4I")
+    variants.add_argument("--g4j", action="store_const", const="g4j", dest="version", help="Bundle G4J")
     variants.add_argument("--g4c", action="store_const", const="g4c", dest="version", help="Bundle G4C")
     variants.add_argument(
         "--native", action="store_const", const="native", dest="version", help="Bundle native PCP accuracy control"

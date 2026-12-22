@@ -47,6 +47,10 @@ def trials(plan):
 
 
 def suite_trials(plan):
+    if plan.get("g4j"):
+        import g4j_plan
+
+        return g4j_plan.trials(plan)
     if plan.get("g4i"):
         import g4i_plan
 
@@ -126,5 +130,11 @@ def suite_wire(cfg, sequence):
             dynamic = True
         if trial["mode"] == "C":
             require(not dynamic, "Cannot reserve a fixed PCP exchange after AUTO")
-            messages.extend(wire(layout_for(cfg, trial))[prefix:])
+            if "chunks" in trial:
+                import g4j_plan
+
+                for j in range(trial["chunks"]):
+                    messages.extend(wire(g4j_plan.layout(cfg, trial, j))[prefix:])
+            else:
+                messages.extend(wire(layout_for(cfg, trial))[prefix:])
     return messages

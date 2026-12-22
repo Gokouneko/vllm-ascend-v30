@@ -89,7 +89,7 @@ def prepare_helper(worker, model, transfer, cfg, *, rehearse):
     return prefixes, dict(**rehearsal, prefix_sha256=checksum.hexdigest())
 
 
-def helper_append(worker, model, transfer, prefixes, cfg, entry, ids):
+def helper_append(worker, model, transfer, prefixes, cfg, entry, ids, *, history=None):
     """Evaluate a single suffix with fresh history cursors and the prepared prefix."""
     import torch
     from g1_split import helper_forward
@@ -100,7 +100,8 @@ def helper_append(worker, model, transfer, prefixes, cfg, entry, ids):
 
     token_hash = digest(ids.cpu().tolist())
     require(entry["suffix_ids_sha256"] == token_hash and entry["mode"] == "C", "H append IDs disagree")
-    history = WarmHistory(transfer, prefixes, cfg, paired=entry.get("layout") == "Z")
+    if history is None:
+        history = WarmHistory(transfer, prefixes, cfg, paired=entry.get("layout") == "Z")
     positions = torch.arange(history.start, history.start + cfg.half, dtype=torch.int64, device=ids.device)
     with (
         set_current_vllm_config(worker.vllm_config),

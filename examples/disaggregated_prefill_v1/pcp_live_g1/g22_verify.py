@@ -72,14 +72,14 @@ def _read_trial(root, trial, config, plan, resident):
     return turns, arm, summary
 
 
-def _finish(root, config, arms, last, resident):
+def _finish(root, config, arms, last, resident, *, step_size=None):
     first = arms[0]["warm"]
     release = _read(root / "release.json")
     reuse = arms[-1]["worker"]["reuse_request"]
     require(release == dict(request=first["request"], reuse_request=reuse), "Wrong terminal release")
     split = [a for a in arms if a["helper"] is not None]
-    # The audited reuse hit is the end of this trial's full logical append.
-    traffic = [mixed_traffic(a["worker"]["reuse_hit"] - 8192) for a in split]
+    # G4J supplies one arm per mixed step. Reuse always names the end of the full logical append.
+    traffic = [mixed_traffic(a["worker"]["reuse_hit"] - 8192 if step_size is None else step_size) for a in split]
     expected = tuple(map(sum, zip(WARM, *traffic)))
     info = dict(
         calls=expected[0],

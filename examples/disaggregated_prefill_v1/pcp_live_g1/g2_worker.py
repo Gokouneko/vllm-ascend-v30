@@ -30,7 +30,7 @@ def read(folder, name):
     return json.loads((folder / f"{name}.json").read_text())
 
 
-def admit(output, armed, layout=None):
+def admit(output, armed, layout=None, *, prompt_end=None):
     layout = G1 if layout is None else layout
     n = armed["background"]
     suffix = 2 * layout.half
@@ -52,14 +52,14 @@ def admit(output, armed, layout=None):
         sizes.get(req.req_id) == suffix
         and req.num_computed_tokens == layout.prefix
         and prompt is not None
-        and len(prompt) == layout.end
+        and len(prompt) == (layout.end if prompt_end is None else prompt_end)
         and digest(list(prompt)) == armed["prompt_sha256"]
         and getattr(getattr(req, "sampling_params", None), "prompt_logprobs", None) is None,
         f"New request is not the armed {layout.prefix} + {suffix} append",
     )
     peers = [k for k in sizes if k != req.req_id]
     require(
-        set(peers) == set(cached.req_ids) and all(sizes[k] == 1 for k in peers),
+        len(cached.req_ids) == n and set(peers) == set(cached.req_ids) and all(sizes[k] == 1 for k in peers),
         "Expected exactly one scheduled token per cached peer",
     )
     matched = []
@@ -73,6 +73,10 @@ def admit(output, armed, layout=None):
 
 
 class MixedAppend(Append):
+    @property
+    def intermediate(self):
+        return self.record.get("chunks") == 2 and self.record.get("chunk_index") == 0
+
     def prepare(self, peers, pages, channel):
         self.n = len(peers)
         self.tail = None
@@ -149,12 +153,16 @@ class MixedAppend(Append):
         original = self.model.compute_logits
 
         def logits(hidden_states, *args, **kwargs):
+            # Some runners drop the non-final prefill row before computing logits.
+            selected = self.last
+            if self.intermediate and len(hidden_states) == self.n and selected is not None:
+                selected = selected[: self.n]
             require(
-                not self.sampled and self.last is not None and torch.equal(self.last, hidden_states),
+                not self.sampled and selected is not None and torch.equal(selected, hidden_states),
                 "Sampler did not select all decode rows and the final append row",
             )
             result = original(hidden_states, *args, **kwargs)
-            require(result.ndim == 2 and len(result) == self.n + 1, "Wrong sampler output rows")
+            require(result.ndim == 2 and len(result) == len(selected), "Wrong sampler output rows")
             # Preserve the native logits. Only copy this small greedy trace to the CPU.
             self.record.update(vocab_size=result.shape[-1], top1=result.argmax(dim=-1).cpu().tolist())
             if self.record.get("g4d") or self.record.get("g4e"):
@@ -181,12 +189,15 @@ class MixedAppend(Append):
         )
         if release is not None:
             release(self, req.req_id)
+        self.check_commit()
+        self.record.update(reuse_request=req.req_id, reuse_hit=req.num_computed_tokens)
+        self.finish()
+
+    def check_commit(self):
         if self.split:
             execution.verify_append(self.layers, self.pages, self.written, self.layout)
             self.written = None
             self.record["kv_checked"] = True
-        self.record.update(reuse_request=req.req_id, reuse_hit=req.num_computed_tokens)
-        self.finish()
 
 
 class G2Worker(NPUWorker):
@@ -277,14 +288,16 @@ class G2Worker(NPUWorker):
         self._g2_channel = None
         require(owner_state(self, self._g2_plan["model"]) == self._g2_state, "Default decoder group changed")
 
-    def _forward_mixed(self, call, output, folder, plan, *, trace, extra, layout=None):
+    def _forward_mixed(
+        self, call, output, folder, plan, *, trace, extra, layout=None, admission=admit, armed_folder=None
+    ):
         layout = G1 if layout is None else layout
-        armed = read(folder, "armed")
+        armed = read(folder if armed_folder is None else armed_folder, "armed")
         frozen = "g4c_stream" in plan
         if frozen:
             require(type(armed.get("g4c_stream")) is int, "Invalid armed G4C input stream")
         require(all(armed.get(k) == v for k, v in plan.items()), "Armed config changed")
-        req, peers = admit(output, armed, layout)
+        req, peers = admission(output, armed, layout)
         require(self._g2_state == owner_state(self, plan["model"]), "Owner state changed since prime")
         if extra.pop("g4", False):
             if armed["mode"] == "AUTO":
@@ -404,6 +417,8 @@ class G2Worker(NPUWorker):
             step = getattr(self, "_g2_step", None)
             if step is not None:
                 require(step.sampled, "Another step arrived before synchronous mixed sampling")
+                if step.intermediate:
+                    return self._mixed(call, scheduler_output, folder, plan)
                 if step.tail is not None and step.tail.request in sizes:
                     return step.tail.follow(call, sizes)
                 if len(sizes) == 1 and G1.block in sizes.values() and len(scheduler_output.scheduled_new_reqs) == 1:
