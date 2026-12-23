@@ -29,6 +29,14 @@ execution = engine("group_execution")
 padded_projection = engine("projection").padded_projection
 
 
+def _projection_probes(spec):
+    return spec.get("g54") or spec.get("g55") or spec.get("g58")
+
+
+def _reuse_probe(spec):
+    return spec.get("g53") or _projection_probes(spec)
+
+
 def wait_record(folder, name, timeout):
     deadline = time.monotonic() + timeout
     while not (folder / f"{name}.json").is_file():
@@ -70,10 +78,12 @@ def projections(model, spec, route, rank):
                         return padded_projection(original, x, n + route.tokens, offset)
 
                     stack.enter_context(temporary_method(module, "forward", aligned))
-        if spec.get("g55"):
+        if spec.get("g55") or spec.get("g58"):
             from g55_ops import operators
 
-            evidence["g55"] = stack.enter_context(operators(model, trial, spec["linear_backend"], rows))
+            evidence["g55"] = stack.enter_context(
+                operators(model, trial, spec["linear_backend"], rows, g58=spec.get("g58", False))
+            )
         if trial:
             from g54_probe import layer_zero
 
@@ -140,10 +150,10 @@ class G5Worker(G2Worker):
             return False
         self._rank = self._route.rank(self._device)
         self._active_spec = self._spec
-        if self._spec.get("g53") or self._spec.get("g54") or self._spec.get("g55"):
+        if _reuse_probe(self._spec):
             require(getattr(self, "_g53_pending", None) is None, "Incomplete G5.3 reuse sampler")
             self._active_spec = dict(self._spec, pad_projections=trial["pad_projections"])
-            if self._spec.get("g54") or self._spec.get("g55"):
+            if _projection_probes(self._spec):
                 self._active_spec.update(g54_trial=trial, g54_width=self._pool.rules[trial["suffix"]])
         self._cfg = replace(G1, half=trial["suffix"] // 2)
         self._g2_folder = self._g2_root = trial_dir(root, trial)
@@ -204,7 +214,7 @@ class G5Worker(G2Worker):
             shard_hashes=hashes,
             pad_projections=self._active_spec["pad_projections"] and step.split,
         )
-        if self._spec.get("g53") or self._spec.get("g54") or self._spec.get("g55"):
+        if _reuse_probe(self._spec):
             step.record["g53_arm"] = self._trials[self._index]["arm"]
         if self._spec.get("g52"):
             number = self._wave_number
@@ -232,7 +242,7 @@ class G5Worker(G2Worker):
         if self._spec.get("g56"):
             # Run after the serving forward and outside all hooks, including the mixed row counter.
             step.record["g56"] = snapshot.replay(step.n, self._trials[self._index], self._spec["tile_k"])
-        if self._spec.get("g54") or self._spec.get("g55"):
+        if _projection_probes(self._spec):
             if "g55" in evidence:
                 step.record["g55"] = evidence.pop("g55")
             step.record["g54"] = evidence
@@ -274,7 +284,7 @@ class G5Worker(G2Worker):
                 )
             wire.finish()
             traffic = counters(wire.hot, start)
-            if self._spec.get("g54") or self._spec.get("g55"):
+            if _projection_probes(self._spec):
                 if "g55" in evidence:
                     traffic["g55"] = evidence.pop("g55")
                 traffic["g54"] = evidence
@@ -346,7 +356,7 @@ class G5Worker(G2Worker):
             if self._rank == 0:
                 step = self._g2_step
                 if (
-                    (self._spec.get("g53") or self._spec.get("g54") or self._spec.get("g55"))
+                    _reuse_probe(self._spec)
                     and step is not None
                     and len(scheduler_output.scheduled_new_reqs) == 1
                     and list(scheduler_output.num_scheduled_tokens.values()) == [step.layout.block]

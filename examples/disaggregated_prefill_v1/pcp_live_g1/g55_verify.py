@@ -28,6 +28,7 @@ def _receipts(root, spec, trial, pool):
             isinstance(evidence, dict)
             and evidence.get("backend") == spec["linear_backend"]
             and evidence.get("operators") == selected
+            and (not spec.get("g58") or evidence.get("gate_impl") == trial["gate_impl"])
             and evidence.get("rows") == route.shard + (0 if rank else spec["background"])
             and evidence.get("counts") == counts,
             f"Wrong G5.5 operator evidence on D{device}",

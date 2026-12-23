@@ -20,7 +20,7 @@ def accuracy_trials(spec, cases, arms, version):
     devices = spec["devices"]
     require(
         spec.get(version) is True
-        and sum(bool(spec.get(name)) for name in ("g53", "g54", "g55")) == 1
+        and sum(bool(spec.get(name)) for name in ("g53", "g54", "g55", "g58")) == 1
         and not spec.get("g51")
         and not spec.get("g52")
         and spec["experiment"] == "G5"

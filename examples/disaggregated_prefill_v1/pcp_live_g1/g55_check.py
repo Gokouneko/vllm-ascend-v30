@@ -48,14 +48,29 @@ def exercise(linear, config, device, heights=(1024, 1032, 2056, 4104), *, only=N
                 del y
 
 
+def check_g58(config):
+    from g57_linear import N_WIDTHS, linear_for
+
+    require(config["intermediate_size"] == N_WIDTHS["n6144"], "G5.8 needs two 6144-channel gate_up halves")
+    linear = load_backend("triton")
+    for key in ("qkv", "out", "gate"):
+        exercise(linear, config, "npu:0", only=key)
+    print("Checking G5.8 gate n6144", flush=True)
+    exercise(linear_for("n6144"), config, "npu:0", only="gate")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", required=True, type=Path)
     parser.add_argument("--linear-backend", choices=("triton", "ascendc"), default="triton")
-    parser.add_argument("--tile-k", type=int, nargs="+", choices=(64, 128, 256))
-    parser.add_argument("--g57", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--tile-k", type=int, nargs="+", choices=(64, 128, 256))
+    variants.add_argument("--g57", action="store_true")
+    variants.add_argument("--g58", action="store_true")
     parser.add_argument("--no-split-k", action="store_true")
     args = parser.parse_args()
+    if args.g58 and (args.linear_backend != "triton" or args.no_split_k):
+        parser.error("G5.8 requires Triton and does not support split-K flags")
     import torch
     import torch_npu  # noqa: F401
     import vllm.envs as envs
@@ -63,6 +78,10 @@ def main():
     require(not envs.VLLM_BATCH_INVARIANT, "Disable global batch invariance to preserve the original baseline")
     torch.npu.set_device(0)
     config = json.loads((args.model / "config.json").read_text())
+    if args.g58:
+        check_g58(config)
+        print("G5.8 preflight passed")
+        return
     if args.g57:
         from g57_linear import linear_for
         from g57_plan import PROJECTIONS, candidates
