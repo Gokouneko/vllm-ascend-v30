@@ -1,0 +1,2435 @@
+{
+  "summary_verified": true,
+  "status": "G55_CANDIDATE",
+  "linear_backend": "triton",
+  "cases": [
+    {
+      "source": 7,
+      "owner": 7,
+      "suffix": 4096,
+      "stream": null,
+      "controls_exact": true,
+      "consistent": true,
+      "compatible": false,
+      "comparisons": {
+        "native_vs_candidate": {
+          "k_equal": false,
+          "changed_k_layers": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "v_equal": false,
+          "changed_v_layers": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.5625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "different_values": 89586,
+            "max_abs": 0.09375,
+            "relative_l2": 0.004115446052534524
+          },
+          "reuse": {
+            "logits_equal": false,
+            "output_match": false,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 2,
+              "margin": 0.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.125,
+              "other_winner_rank": 2,
+              "other_winner_gap": 0.125,
+              "other_winner_is_max": false
+            },
+            "different_values": 147766,
+            "max_abs": 0.21875,
+            "relative_l2": 0.032879682544939746
+          },
+          "focus": null,
+          "trials": [
+            0,
+            7
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              3,
+              6
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              1,
+              2,
+              4,
+              5
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": 0,
+              "last": 0,
+              "changed": 1
+            }
+          },
+          "background": [],
+          "same_outputs": false,
+          "same_target_prompts": true,
+          "changed_kv_tensors": 54,
+          "target_tensors_equal": false,
+          "layer_zero_shards": [
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            }
+          ],
+          "focus_layer_zero": null,
+          "incomparable_decode_streams": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "changed_comparable_decode_logits": [],
+          "exact": false
+        },
+        "split_vs_candidate": {
+          "k_equal": false,
+          "changed_k_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "v_equal": false,
+          "changed_v_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.5625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.5625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "different_values": 101167,
+            "max_abs": 0.125,
+            "relative_l2": 0.004838759165762934
+          },
+          "reuse": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "different_values": 150012,
+            "max_abs": 0.2109375,
+            "relative_l2": 0.035983714745919416
+          },
+          "focus": null,
+          "trials": [
+            1,
+            7
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              3,
+              6
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              1,
+              2,
+              4,
+              5
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [],
+          "same_outputs": true,
+          "same_target_prompts": true,
+          "changed_kv_tensors": 56,
+          "target_tensors_equal": false,
+          "layer_zero_shards": [
+            {
+              "qkv_in": true,
+              "qkv_out": false,
+              "k": false,
+              "v": false
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": false,
+              "k": false,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": false,
+              "k": false,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": false,
+              "k": false,
+              "v": true
+            }
+          ],
+          "focus_layer_zero": null,
+          "incomparable_decode_streams": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "changed_comparable_decode_logits": [],
+          "exact": false
+        },
+        "qkv_out_gate_vs_candidate": {
+          "k_equal": true,
+          "changed_k_layers": [],
+          "v_equal": true,
+          "changed_v_layers": [],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.5625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.5625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "different_values": 0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          "reuse": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "different_values": 0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          "focus": null,
+          "trials": [
+            5,
+            7
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              3,
+              6,
+              7
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              1,
+              2,
+              4,
+              5
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [],
+          "same_outputs": true,
+          "same_target_prompts": true,
+          "changed_kv_tensors": 0,
+          "target_tensors_equal": true,
+          "layer_zero_shards": [
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            }
+          ],
+          "focus_layer_zero": null,
+          "incomparable_decode_streams": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "changed_comparable_decode_logits": [],
+          "exact": true
+        },
+        "qkv_vs_candidate": {
+          "k_equal": false,
+          "changed_k_layers": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "v_equal": false,
+          "changed_v_layers": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.5625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.5625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "different_values": 66581,
+            "max_abs": 0.125,
+            "relative_l2": 0.0035138442425945247
+          },
+          "reuse": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "different_values": 142344,
+            "max_abs": 0.1728515625,
+            "relative_l2": 0.020524469764103707
+          },
+          "focus": null,
+          "trials": [
+            3,
+            7
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              3,
+              6
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              1,
+              2,
+              4,
+              5
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [],
+          "same_outputs": true,
+          "same_target_prompts": true,
+          "changed_kv_tensors": 54,
+          "target_tensors_equal": false,
+          "layer_zero_shards": [
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            }
+          ],
+          "focus_layer_zero": null,
+          "incomparable_decode_streams": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "changed_comparable_decode_logits": [],
+          "exact": false
+        },
+        "out_mlp_vs_candidate": {
+          "k_equal": false,
+          "changed_k_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "v_equal": false,
+          "changed_v_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.5625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.5625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "different_values": 92228,
+            "max_abs": 0.125,
+            "relative_l2": 0.0045421040417966945
+          },
+          "reuse": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "different_values": 131995,
+            "max_abs": 0.13671875,
+            "relative_l2": 0.013683900752220975
+          },
+          "focus": null,
+          "trials": [
+            4,
+            7
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              3,
+              6
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              1,
+              2,
+              4,
+              5
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [],
+          "same_outputs": true,
+          "same_target_prompts": true,
+          "changed_kv_tensors": 56,
+          "target_tensors_equal": false,
+          "layer_zero_shards": [
+            {
+              "qkv_in": true,
+              "qkv_out": false,
+              "k": false,
+              "v": false
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": false,
+              "k": false,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": false,
+              "k": false,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": false,
+              "k": false,
+              "v": true
+            }
+          ],
+          "focus_layer_zero": null,
+          "incomparable_decode_streams": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "changed_comparable_decode_logits": [],
+          "exact": false
+        },
+        "native_vs_split": {
+          "k_equal": false,
+          "changed_k_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "v_equal": false,
+          "changed_v_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.5625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "different_values": 137342,
+            "max_abs": 0.125,
+            "relative_l2": 0.007278431891924596
+          },
+          "reuse": {
+            "logits_equal": false,
+            "output_match": false,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 2,
+              "margin": 0.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.125,
+              "other_winner_rank": 2,
+              "other_winner_gap": 0.125,
+              "other_winner_is_max": false
+            },
+            "different_values": 128249,
+            "max_abs": 0.125,
+            "relative_l2": 0.010684780071742464
+          },
+          "focus": null,
+          "trials": [
+            0,
+            1
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              1,
+              2,
+              4,
+              5
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": 0,
+              "last": 0,
+              "changed": 1
+            }
+          },
+          "background": [],
+          "same_outputs": false,
+          "same_target_prompts": true,
+          "changed_kv_tensors": 56,
+          "target_tensors_equal": false,
+          "layer_zero_shards": [
+            {
+              "qkv_in": true,
+              "qkv_out": false,
+              "k": false,
+              "v": false
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": false,
+              "k": false,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": false,
+              "k": false,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": false,
+              "k": false,
+              "v": true
+            }
+          ],
+          "focus_layer_zero": null,
+          "incomparable_decode_streams": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "changed_comparable_decode_logits": [],
+          "exact": false
+        }
+      }
+    },
+    {
+      "source": 5,
+      "owner": 5,
+      "suffix": 2048,
+      "stream": 0,
+      "controls_exact": true,
+      "consistent": true,
+      "compatible": false,
+      "comparisons": {
+        "native_vs_candidate": {
+          "k_equal": false,
+          "changed_k_layers": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "v_equal": false,
+          "changed_v_layers": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.1875,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "different_values": 71653,
+            "max_abs": 0.125,
+            "relative_l2": 0.0038288496812749757
+          },
+          "reuse": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 1.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 1.0625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "different_values": 60311,
+            "max_abs": 0.09375,
+            "relative_l2": 0.0034248651171157837
+          },
+          "focus": {
+            "logits_equal": false,
+            "output_match": false,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.125,
+              "other_winner_rank": 2,
+              "other_winner_gap": 0.125,
+              "other_winner_is_max": false
+            },
+            "right": {
+              "top_count": 2,
+              "margin": 0.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "position": 37,
+            "slots": [
+              0,
+              0
+            ],
+            "different_values": 140606,
+            "max_abs": 0.22265625,
+            "relative_l2": 0.020141738211223312
+          },
+          "trials": [
+            10,
+            17
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              3
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              2,
+              4,
+              6,
+              7
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [
+            {
+              "stream": 0,
+              "mixed": {
+                "left": [
+                  {
+                    "slot": 0,
+                    "position": 37
+                  }
+                ],
+                "right": [
+                  {
+                    "slot": 0,
+                    "position": 37
+                  }
+                ]
+              },
+              "first_vs_mixed": {
+                "left": "at",
+                "right": "at"
+              },
+              "received_before_append": [
+                36,
+                36
+              ],
+              "first_received_before_both_appends": false,
+              "first": 37,
+              "last": 127,
+              "changed": 87
+            }
+          ],
+          "same_outputs": false,
+          "same_target_prompts": true,
+          "changed_kv_tensors": 54,
+          "target_tensors_equal": false,
+          "layer_zero_shards": [
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            }
+          ],
+          "focus_layer_zero": {
+            "qkv_in": true,
+            "qkv_out": true,
+            "k": true,
+            "v": true,
+            "logits_equal": false
+          },
+          "incomparable_decode_streams": [
+            2,
+            4,
+            6,
+            7
+          ],
+          "changed_comparable_decode_logits": [
+            0,
+            1,
+            3,
+            5
+          ],
+          "exact": false
+        },
+        "split_vs_candidate": {
+          "k_equal": false,
+          "changed_k_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "v_equal": false,
+          "changed_v_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.1875,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "different_values": 105710,
+            "max_abs": 0.125,
+            "relative_l2": 0.005481394416678304
+          },
+          "reuse": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 1.0625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 1.0625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "different_values": 114361,
+            "max_abs": 0.125,
+            "relative_l2": 0.005406053543602117
+          },
+          "focus": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 2,
+            "left": {
+              "top_count": 2,
+              "margin": 0.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 2,
+              "margin": 0.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "position": 37,
+            "slots": [
+              0,
+              0
+            ],
+            "different_values": 0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          "trials": [
+            11,
+            17
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              3,
+              5
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              2,
+              4,
+              6,
+              7
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [],
+          "same_outputs": true,
+          "same_target_prompts": true,
+          "changed_kv_tensors": 56,
+          "target_tensors_equal": false,
+          "layer_zero_shards": [
+            {
+              "qkv_in": true,
+              "qkv_out": false,
+              "k": false,
+              "v": false
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": false,
+              "k": false,
+              "v": true
+            }
+          ],
+          "focus_layer_zero": {
+            "qkv_in": true,
+            "qkv_out": true,
+            "k": true,
+            "v": true,
+            "logits_equal": true
+          },
+          "incomparable_decode_streams": [
+            2,
+            4,
+            6,
+            7
+          ],
+          "changed_comparable_decode_logits": [],
+          "exact": false
+        },
+        "qkv_out_gate_vs_candidate": {
+          "k_equal": true,
+          "changed_k_layers": [],
+          "v_equal": true,
+          "changed_v_layers": [],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.1875,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.1875,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "different_values": 0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          "reuse": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 1.0625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 1.0625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "different_values": 0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          "focus": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 2,
+            "left": {
+              "top_count": 2,
+              "margin": 0.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 2,
+              "margin": 0.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "position": 37,
+            "slots": [
+              0,
+              0
+            ],
+            "different_values": 0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          "trials": [
+            15,
+            17
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              2,
+              4,
+              6,
+              7
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [],
+          "same_outputs": true,
+          "same_target_prompts": true,
+          "changed_kv_tensors": 0,
+          "target_tensors_equal": true,
+          "layer_zero_shards": [
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            }
+          ],
+          "focus_layer_zero": {
+            "qkv_in": true,
+            "qkv_out": true,
+            "k": true,
+            "v": true,
+            "logits_equal": true
+          },
+          "incomparable_decode_streams": [
+            2,
+            4,
+            6,
+            7
+          ],
+          "changed_comparable_decode_logits": [],
+          "exact": true
+        },
+        "qkv_vs_candidate": {
+          "k_equal": false,
+          "changed_k_layers": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "v_equal": false,
+          "changed_v_layers": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.1875,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.1875,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "different_values": 81367,
+            "max_abs": 0.125,
+            "relative_l2": 0.004244339482648626
+          },
+          "reuse": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 1.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 1.0625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "different_values": 57836,
+            "max_abs": 0.0625,
+            "relative_l2": 0.0033099782884375172
+          },
+          "focus": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 2,
+            "left": {
+              "top_count": 2,
+              "margin": 0.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 2,
+              "margin": 0.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "position": 37,
+            "slots": [
+              0,
+              0
+            ],
+            "different_values": 0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          "trials": [
+            13,
+            17
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              2,
+              4,
+              6,
+              7
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [],
+          "same_outputs": true,
+          "same_target_prompts": true,
+          "changed_kv_tensors": 54,
+          "target_tensors_equal": false,
+          "layer_zero_shards": [
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            }
+          ],
+          "focus_layer_zero": {
+            "qkv_in": true,
+            "qkv_out": true,
+            "k": true,
+            "v": true,
+            "logits_equal": true
+          },
+          "incomparable_decode_streams": [
+            2,
+            4,
+            6,
+            7
+          ],
+          "changed_comparable_decode_logits": [],
+          "exact": false
+        },
+        "out_mlp_vs_candidate": {
+          "k_equal": false,
+          "changed_k_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "v_equal": false,
+          "changed_v_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.1875,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.1875,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "different_values": 69818,
+            "max_abs": 0.125,
+            "relative_l2": 0.003743781995375091
+          },
+          "reuse": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 1.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 1.0625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "different_values": 120503,
+            "max_abs": 0.125,
+            "relative_l2": 0.005998393853971166
+          },
+          "focus": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 2,
+            "left": {
+              "top_count": 2,
+              "margin": 0.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 2,
+              "margin": 0.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "position": 37,
+            "slots": [
+              0,
+              0
+            ],
+            "different_values": 0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          "trials": [
+            14,
+            17
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              2,
+              4,
+              6,
+              7
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [],
+          "same_outputs": true,
+          "same_target_prompts": true,
+          "changed_kv_tensors": 56,
+          "target_tensors_equal": false,
+          "layer_zero_shards": [
+            {
+              "qkv_in": true,
+              "qkv_out": false,
+              "k": false,
+              "v": false
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": false,
+              "k": false,
+              "v": true
+            }
+          ],
+          "focus_layer_zero": {
+            "qkv_in": true,
+            "qkv_out": true,
+            "k": true,
+            "v": true,
+            "logits_equal": true
+          },
+          "incomparable_decode_streams": [
+            2,
+            4,
+            6,
+            7
+          ],
+          "changed_comparable_decode_logits": [],
+          "exact": false
+        },
+        "native_vs_split": {
+          "k_equal": false,
+          "changed_k_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "v_equal": false,
+          "changed_v_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "different_values": 82892,
+            "max_abs": 0.125,
+            "relative_l2": 0.004337319731405297
+          },
+          "reuse": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 1.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 1.0625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "different_values": 126092,
+            "max_abs": 0.125,
+            "relative_l2": 0.006125833328732742
+          },
+          "focus": {
+            "logits_equal": false,
+            "output_match": false,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.125,
+              "other_winner_rank": 2,
+              "other_winner_gap": 0.125,
+              "other_winner_is_max": false
+            },
+            "right": {
+              "top_count": 2,
+              "margin": 0.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "position": 37,
+            "slots": [
+              0,
+              0
+            ],
+            "different_values": 140606,
+            "max_abs": 0.22265625,
+            "relative_l2": 0.020141738211223312
+          },
+          "trials": [
+            10,
+            11
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              3,
+              5
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              2,
+              4,
+              6,
+              7
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [
+            {
+              "stream": 0,
+              "mixed": {
+                "left": [
+                  {
+                    "slot": 0,
+                    "position": 37
+                  }
+                ],
+                "right": [
+                  {
+                    "slot": 0,
+                    "position": 37
+                  }
+                ]
+              },
+              "first_vs_mixed": {
+                "left": "at",
+                "right": "at"
+              },
+              "received_before_append": [
+                36,
+                36
+              ],
+              "first_received_before_both_appends": false,
+              "first": 37,
+              "last": 127,
+              "changed": 87
+            }
+          ],
+          "same_outputs": false,
+          "same_target_prompts": true,
+          "changed_kv_tensors": 56,
+          "target_tensors_equal": false,
+          "layer_zero_shards": [
+            {
+              "qkv_in": true,
+              "qkv_out": false,
+              "k": false,
+              "v": false
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": false,
+              "k": false,
+              "v": true
+            }
+          ],
+          "focus_layer_zero": {
+            "qkv_in": true,
+            "qkv_out": true,
+            "k": true,
+            "v": true,
+            "logits_equal": false
+          },
+          "incomparable_decode_streams": [
+            2,
+            4,
+            6,
+            7
+          ],
+          "changed_comparable_decode_logits": [
+            0,
+            1,
+            3,
+            5
+          ],
+          "exact": false
+        }
+      }
+    }
+  ]
+}
