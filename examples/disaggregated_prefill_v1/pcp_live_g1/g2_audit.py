@@ -78,7 +78,7 @@ def validate_rows(rows, config, mode, *, suffix=4096):
             "Missing or mismatched G4C input stream",
         )
     task = None
-    if config.get("g59") or config.get("g510"):
+    if config.get("g59") or config.get("g510") or config.get("g511"):
         from g59_inputs import build
 
         task = build(config["model"], seed, suffix)

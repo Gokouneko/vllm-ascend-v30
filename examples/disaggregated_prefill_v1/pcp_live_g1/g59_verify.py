@@ -126,7 +126,7 @@ def _paired(cases, a, b):
         )
     timings = {}
     for key in rows[0][0]["timing"]:
-        turn = "reuse" if key in ("reuse_ttft_ms", "session_ms") else "append"
+        turn = "reuse" if key.startswith("reuse_") or key == "session_ms" else "append"
         values = []
         for left, right, pair in rows:
             x, y = left["timing"][key], right["timing"][key]

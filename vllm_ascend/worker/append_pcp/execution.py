@@ -152,3 +152,25 @@ def verify_append(layers, pages, written, cfg):
             stored = pool.index_select(0, blocks).flatten(0, 1)
             if not torch.equal(stored, expected):
                 raise RuntimeError(f"Layer {i} append KV readback mismatch")
+
+
+def verify_append_batched(layers, pages, written, cfg):
+    """Compare every appended K and V on device and read all verdicts in one host transfer."""
+    if len(written) != len(layers) or len(layers) != cfg.layers or not layers:
+        raise RuntimeError("Missing append K/V for verification")
+    blocks = pages[cfg.prefix // cfg.block :]
+    matches = []
+    for i, (layer, pair) in enumerate(zip(layers, written)):
+        if len(pair) != 2 or len(layer.kv_cache) != 2:
+            raise RuntimeError("Missing K or V during readback")
+        for pool, expected in zip(layer.kv_cache, pair):
+            if pool.device != blocks.device or pool.device != expected.device or pool.dtype != expected.dtype:
+                raise RuntimeError(f"Layer {i} append KV readback device or dtype mismatch")
+            stored = pool.index_select(0, blocks).flatten(0, 1)
+            # Elementwise equality permits broadcasting. An incomplete append must fail even for repeated rows.
+            if stored.shape != expected.shape:
+                raise RuntimeError(f"Layer {i} append KV readback shape mismatch")
+            matches.append(torch.eq(stored, expected).all())
+    for index, match in enumerate(torch.stack(matches).cpu().tolist()):
+        if not match:
+            raise RuntimeError(f"Layer {index // 2} append KV readback mismatch")

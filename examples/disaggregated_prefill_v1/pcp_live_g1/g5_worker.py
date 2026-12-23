@@ -17,6 +17,7 @@ from g1_worker import owner_state, prefill_tokens, save
 from g2_bootstrap import engine
 from g2_transport import counters, warm_owner
 from g2_worker import G2Worker, MixedAppend, admit, layout_checks, read
+from g2_worker import execution as append_execution
 from g5_link import group_link
 from g5_plan import details, resolve, topology, trial_dir, trials, wake_id, wake_prompt
 from vllm.config import set_current_vllm_config
@@ -38,7 +39,11 @@ def _reuse_probe(spec):
 
 
 def _retrieval(spec):
-    return spec.get("g59") or spec.get("g510")
+    return spec.get("g59") or _link_experiment(spec)
+
+
+def _link_experiment(spec):
+    return spec.get("g510") or spec.get("g511")
 
 
 def _record_projections(record, spec, evidence):
@@ -124,6 +129,22 @@ def projections(model, spec, route, rank):
 
 
 class GroupAppend(MixedAppend):
+    def check_commit(self):
+        audit = self.record.get("g511")
+        if audit is None:
+            return super().check_commit()
+        check = audit["check"]
+        require(check in (("serial", "batched") if self.split else ("native",)), "Wrong KV readback method")
+        start = time.monotonic_ns()
+        if check == "batched":
+            append_execution.verify_append_batched(self.layers, self.pages, self.written, self.layout)
+            self.written = None
+            self.record["kv_checked"] = True
+        else:
+            super().check_commit()
+        end = time.monotonic_ns()
+        audit.update(check_start_ns=start, check_end_ns=end, checked_tensors=2 * len(self.layers) if self.split else 0)
+
     def make_forward(self, batch):
         return execution.GroupForward(batch, self.channel, self.layout, self.record["width"])
 
@@ -197,7 +218,7 @@ class G5Worker(G2Worker):
         return True
 
     def _trial_link(self):
-        if not self._spec.get("g510"):
+        if not _link_experiment(self._spec):
             return group_link(self._route, self._device, self._g2_plan["port"], self._cfg)
         if not hasattr(self, "_g510_groups"):
             from g510_link import ResidentGroups
@@ -217,6 +238,8 @@ class G5Worker(G2Worker):
         state = owner_state(self, plan["model"])
         layers = attention_layers(model, cfg)
         pages = layout_checks.check_prime(metadata, layers, cfg)
+        if self._spec.get("g511"):
+            start = time.monotonic_ns()
         if route.width > 1:
             for device in route.order[1:]:
                 peer = read(folder, f"join-{device}")
@@ -237,6 +260,8 @@ class G5Worker(G2Worker):
             self._g2_channel = self._wire.hot
         else:
             signature = warm_owner(None, layers, pages, cfg)
+        if self._spec.get("g511"):
+            self._g511_warm = dict(warm_start_ns=start, warm_end_ns=time.monotonic_ns())
         self._g2_state = state
         self._g2_prefix = pages.clone()
         save(folder / "warm.json", dict(**state, request=request, prefix_sha256=signature))
@@ -250,6 +275,9 @@ class G5Worker(G2Worker):
         require(self._g2_state == owner_state(self, plan["model"]), "Owner changed since prime")
         step = GroupAppend(folder, self.model_runner.get_model(), armed, req, self._g2_state, layout=self._cfg)
         step.prepare(peers, self._g2_prefix, self._g2_channel)
+        if self._spec.get("g511"):
+            check = self._trials[self._index]["check"]
+            step.record["g511"] = dict(check="serial" if check == "drain" else check, **self._g511_warm)
         hashes = [digest(step.tokens[j : j + route.shard]) for j in range(0, route.tokens, route.shard)]
         step.record.pop("suffix_ids_sha256")
         step.record.update(
@@ -295,7 +323,7 @@ class G5Worker(G2Worker):
         if self._wire is not None:
             self._wire.finish()
         self._close_link(step)
-        if self._spec.get("g510") and self._wire is not None:
+        if _link_experiment(self._spec) and self._wire is not None:
             step.record["g510"] = self._wire.lifecycle
         self._wire = None
         return result
@@ -331,7 +359,7 @@ class G5Worker(G2Worker):
             _record_projections(traffic, self._spec, evidence)
             token_hash = digest(ids.cpu().tolist())
             require(token_hash == entry["shard_hashes"][rank], "Wrong helper shard")
-        if self._spec.get("g510"):
+        if _link_experiment(self._spec):
             traffic["g510"] = wire.lifecycle
         require(owner_state(self, plan["model"]) == state, "Helper default group changed")
         save(

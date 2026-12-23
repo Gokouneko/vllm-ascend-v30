@@ -39,6 +39,7 @@ def parse(argv=None):
     variants.add_argument("--g57", action="store_true", help="Replay output and gate_up projections on one D")
     variants.add_argument("--g58", action="store_true", help="Compare unpadded Triton and n6144 gates on live PCP")
     variants.add_argument("--g59", action="store_true", help="Run paired retrieval and latency checks on four D")
+    variants.add_argument("--g511", action="store_true", help="Compare per-tensor and batched full KV readback")
     variants.add_argument("--g510", action="store_true", help="Compare per-trial and resident HCCL links on four D")
     p.add_argument("--no-split-k", action="store_true", help="G5.7: omit explicit FP32 partial sums")
     p.add_argument("--tile-k", type=numbers, help="G5.6 K block sizes, default 64,128,256")
@@ -75,16 +76,16 @@ def parse(argv=None):
         a.rules = a.rules or g56_plan.RULES
     elif a.tile_k is not None:
         p.error("--tile-k requires --g56")
-    elif a.g55 or a.g58 or a.g59 or a.g510:
-        if (a.g58 or a.g59 or a.g510) and a.linear_backend == "ascendc":
-            p.error("G5.8 through G5.10 require the triton backend")
+    elif a.g55 or a.g58 or a.g59 or a.g510 or a.g511:
+        if (a.g58 or a.g59 or a.g510 or a.g511) and a.linear_backend == "ascendc":
+            p.error("G5.8 through G5.11 require the triton backend")
         a.linear_backend = a.linear_backend or "triton"
     elif a.linear_backend:
-        p.error("--linear-backend requires --g55, --g56, --g57, --g58, --g59 or --g510")
+        p.error("--linear-backend requires --g55, --g56, --g57, --g58, --g59, --g510 or --g511")
     if a.g51:
         import g51_verify
 
-    replay = a.g53 or a.g54 or a.g55 or a.g56 or a.g57 or a.g58 or a.g59 or a.g510
+    replay = a.g53 or a.g54 or a.g55 or a.g56 or a.g57 or a.g58 or a.g59 or a.g510 or a.g511
     if a.devices is None:
         a.devices = list(range(4, 8)) if replay else list(range(4 if a.g51 else 8))
     if a.rules is None:
@@ -243,7 +244,9 @@ def run_matrix(a, sequence, pool):
     from g5_verify import verify_trial
     from report import read_shadow
 
-    if a.g510:
+    if a.g511:
+        from g511_verify import verify
+    elif a.g510:
         from g510_verify import verify
     elif a.g59:
         from g59_verify import verify
@@ -295,7 +298,8 @@ def main(argv=None):
     sequence = trials(spec)
     commands = services(a)
     label = next(
-        (v.upper() for v in ("g51", "g52", "g53", "g54", "g55", "g56", "g57", "g58", "g59", "g510") if spec[v]), "G5"
+        (v.upper() for v in ("g51", "g52", "g53", "g54", "g55", "g56", "g57", "g58", "g59", "g510", "g511") if spec[v]),
+        "G5",
     )
     print(f"{label} seed={a.seed} trials={len(sequence)} rules={a.rules}", flush=True)
     for width in sorted(set(pool.rules.values())):
@@ -306,11 +310,15 @@ def main(argv=None):
     for t in sequence:
         route = resolve(pool, t, t["suffix"])
         detail = f" source=D{t['source']} seed={t['seed']} arm={t['arm']}" if "arm" in t else ""
-        if a.g510:
+        if a.g510 or a.g511:
             detail += f" variant={t['variant']}"
-        if a.g59 or a.g510:
+        if a.g511:
+            detail += f" check={t['check']}"
+        if a.g59 or a.g510 or a.g511:
             detail += f" iteration={t['iteration']} warmup={t['warmup']}"
         print(f"{trial_dir(a.out, t).name} order={route.order} shard={route.shard}{detail}")
+    if a.g511:
+        print("G5.11 full KV readback: 12 warm-up, 72 measured and 3 drain trials")
     if a.g510:
         print("G5.10 fixed HCCL groups: 12 warm-up, 72 measured and 3 drain trials")
     if a.g59:
@@ -334,14 +342,14 @@ def main(argv=None):
     processes, stage = {}, "preflight"
     try:
         launch_g1.preflight(a)
-        if a.g59 or a.g510:
+        if a.g59 or a.g510 or a.g511:
             from g59_inputs import build
 
             stage = "retrieval_preflight"
             for trial in sequence:
                 if trial["arm"] == "native" or trial.get("variant") == "drain":
                     build(a.model, trial["seed"], trial["suffix"])
-        if a.g55 or a.g56 or a.g57 or a.g58 or a.g59 or a.g510:
+        if a.g55 or a.g56 or a.g57 or a.g58 or a.g59 or a.g510 or a.g511:
             stage = "linear_preflight"
             with (a.out / "linear_preflight.log").open("wb") as log:
                 command = [
@@ -358,7 +366,7 @@ def main(argv=None):
                     command.append("--g57")
                     if a.no_split_k:
                         command.append("--no-split-k")
-                if a.g58 or a.g59 or a.g510:
+                if a.g58 or a.g59 or a.g510 or a.g511:
                     command.append("--g58")
                 check = subprocess.run(
                     command,

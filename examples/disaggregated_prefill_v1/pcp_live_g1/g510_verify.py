@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+from itertools import combinations
 from pathlib import Path
 
 import g59_inputs
@@ -74,16 +75,16 @@ def _observe(root, spec, pool, trial, residents, active, task):
     return (result, record, turns), (worker, turns)
 
 
-def _case(root, spec, pool, group, residents, active):
+def _case(root, spec, pool, group, residents, active, variants, observe):
     trial = group[0]
     task = g59_inputs.build(spec["model"], trial["seed"], trial["suffix"])
     data, traces, comparisons = {}, {}, {}
     for t in group:
-        key = t["variant"]
-        data[key], traces[key] = _observe(root, spec, pool, t, residents, active, task)
+        key = t.get("check", t["variant"])
+        data[key], traces[key] = observe(root, spec, pool, t, residents, active, task)
     if trial["variant"] != "drain":
-        require(set(data) == set(VARIANTS), "Missing G5.10 comparison arm")
-        for a, b in PAIRS:
+        require(set(data) == set(variants), "Missing fixed-group comparison arm")
+        for a, b in combinations(variants, 2):
             pair = g59_verify._compare(data[a], data[b])
             pair["background_changes"] = [
                 review_g59._change(traces[a], traces[b], diff) for diff in pair["first_changes"] if diff["turn"] == "bg"
@@ -101,12 +102,12 @@ def _case(root, spec, pool, group, residents, active):
     )
 
 
-def _report(cases):
+def _report(cases, *, label="G510", variants=VARIANTS):
     by_length, review = {}, set()
     compatible = True
     for suffix in (2048, 4096):
         block = [case for case in cases if case["suffix"] == suffix]
-        pairs = {f"{a}_vs_{b}": g59_verify._paired(block, a, b) for a, b in PAIRS}
+        pairs = {f"{a}_vs_{b}": g59_verify._paired(block, a, b) for a, b in combinations(variants, 2)}
         for key, pair in pairs.items():
             for turn, counts in pair["quality"].items():
                 if counts["lost"]:
@@ -120,15 +121,19 @@ def _report(cases):
                 review.add("different_inputs")
             if not pair["same_outputs"]:
                 compatible = False
-                if key == "inline_vs_resident":
-                    review.add("link_variant_trajectory_changed")
-    status = "G510_REVIEW" if review else "G510_PASS" if compatible else "G510_CANDIDATE"
+                if key == f"{variants[1]}_vs_{variants[2]}":
+                    review.add("link_variant_trajectory_changed" if label == "G510" else "readback_trajectory_changed")
+    status = f"{label}_REVIEW" if review else f"{label}_PASS" if compatible else f"{label}_CANDIDATE"
     return dict(status=status, review_reasons=sorted(review), by_length=by_length, cases=cases)
 
 
 def verify(root):
+    return verify_groups(root, "G510", VARIANTS, _observe)
+
+
+def verify_groups(root, label, variants, observe):
     spec = _read(root / "plan.json")
-    require(spec.get("g510") is True, "Expected a G5.10 archive")
+    require(spec.get(label.lower()) is True, f"Expected a {label} archive")
     sequence, pool = trials(spec), topology(spec)
     residents, active = {}, {}
     cases, warmup, drain = [], [], []
@@ -136,8 +141,8 @@ def verify(root):
     while start < len(sequence):
         first = sequence[start]
         closing = first["variant"] == "drain"
-        end = start + (1 if closing else len(VARIANTS))
-        case = _case(root, spec, pool, sequence[start:end], residents, active)
+        end = start + (1 if closing else len(variants))
+        case = _case(root, spec, pool, sequence[start:end], residents, active, variants, observe)
         if closing:
             drain.append(case)
         elif first["warmup"]:
@@ -151,13 +156,13 @@ def verify(root):
         devices=spec["devices"],
         trials=len(sequence),
         pcp_trials=sum(t["mode"] == "C" for t in sequence),
-        warmup_trials=len(warmup) * len(VARIANTS),
-        measured_trials=len(cases) * len(VARIANTS),
+        warmup_trials=len(warmup) * len(variants),
+        measured_trials=len(cases) * len(variants),
         drain_trials=len(drain),
         groups_closed=len(drain),
         warmup=warmup,
         drain=drain,
-        **_report(cases),
+        **_report(cases, label=label, variants=variants),
     )
 
 
