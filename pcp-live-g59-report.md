@@ -11,7 +11,7 @@
 
 - 120 trial（20 预热 + 100 计分），72 次真实 PCP；`by_length` 各 10 case，5 臂。
 - 正确率：2048/4096 两长度，`native/split/native_triton/triton/n6144` 的 append 与 reuse 各 **10/10**；8 对比较 `both_correct` 全中，`lost=gained=0`。
-- `review_reasons=["candidate_trajectory_changed","reuse_not_comparable"]`：2048 有 7/10、4096 有 2/10 的 case 出现某条完整序列变化（多数是背景流），D6/2048 与 D4/4096 各 1 个复用题因续写文本不同导致输入不可比而被排除（reuse n=9）。
+- `review_reasons=["candidate_trajectory_changed","reuse_not_comparable"]`：2048 有 7/10、4096 有 2/10 的 case 出现某条完整序列变化（多数是背景流）；D6/2048 iter1 与 D4/4096 iter5 的五条路径均 `reuse_leaked=true`（续写 32 token 中已提前输出第二题取件码）且复用输入不同，按规则排除该复用题（reuse n=9）。
 - 相对原生（中位数）：背景 TPOT +0.9～1.7 ms；混步窗口背景最长停顿 +90～135 ms；续写 TTFT +89～135 ms；`mixed_ms` 2048 升 7～12 ms、4096 **降 24～25 ms**。
 - 单独换算子（`native→native_triton`）：TPOT +0.3～0.4 ms、停顿 +3.6～4.5 ms、TTFT +3.3～4.9 ms，远小于分片本身。
 - `triton` vs `n6144`：各项中位差 |Δ|≤7 ms，基本等价。
@@ -46,7 +46,7 @@
 | 4096 | native / split / native_triton / triton / n6144 | 10/10 | 10/10 |
 
 - 8 对比较（`native_vs_split`、`native_vs_native_triton`、`native_vs_triton`、`native_vs_n6144`、`native_triton_vs_triton`、`triton_vs_n6144`、`split_vs_triton`、`split_vs_n6144`）两种长度均 `both_correct` 满、`lost=0`、`gained=0`。
-- 复用每对 `n=9`、`excluded=1`：D6/2048 iter1 与 D4/4096 iter5 的续写文本与原生不同，导致复用输入不可比，按规则排除，`reuse_leaked=false`。
+- 复用每对 `n=9`、`excluded=1`：D6/2048 iter1 与 D4/4096 iter5 的五条路径均 `reuse_leaked=true`，续写 32 token 中已出现第二题取件码，且部分路径复用输入不同，按规则排除该复用题。
 - 序列变化（非评分）分布：2048 有 7/10 case、4096 有 2/10 case 出现变化，多数在背景流；目标续写/复用也偶有首差（如 case3 append pos23、reuse pos8；case18 append pos28、reuse pos13），但取件码仍答对。
 
 ## 4. G5.8 离线复核
@@ -112,7 +112,7 @@ bash run_g58-review.sh /workspace/m0/pcp-results/g58-run1 pcp-live-g58-run1-revi
 ## 6. 判读
 
 1. **检索正确率不受分片或换算子影响**：五条路径 200 个计分题全对，8 对比较 `lost=gained=0`；这是 G5.9 相对 G5.8 随机输入的关键增量——已知答案下，新 PCP 与旧原生同样能把不同分片里的记录取回。
-2. **状态 REVIEW 来自轨迹而非正确率**：`candidate_trajectory_changed` 是完整序列有变化（多为背景流），`reuse_not_comparable` 是 2 个复用题因续写文本不同输入不可比；都未造成答错或泄题（`reuse_leaked=false`）。
+2. **状态 REVIEW 来自轨迹而非正确率**：`candidate_trajectory_changed` 是完整序列有变化（多为背景流）；`reuse_not_comparable` 来自 2 个复用题，五条路径均提前输出了第二题取件码（`reuse_leaked=true`）且输入不同；两者都未造成计分答错。
 3. **性能代价结构**：新旧 PCP 都有约 +90～135 ms 的背景最长停顿与续写 TTFT，这是混步分片阻塞解码的结构性开销；单独把投影换成 Triton 仅 +3～5 ms、TPOT +0.3～0.4 ms，说明算子本身不是主因。
 4. **4096 的 `mixed_ms` 反而下降**：四卡分片缩短混步前向约 24 ms，但用户可见的续写 TTFT 仍增加约 90 ms，二者不矛盾——前向变快，背景流在同一窗口被整段阻塞。
 5. **两套 gate 选择几乎等价**：`triton` 与 `n6144` 正确率相同、时延差在 ±7 ms 内，可任选其一；本轮未扫描动态开启阈值。
