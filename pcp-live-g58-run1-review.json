@@ -1,0 +1,903 @@
+{
+  "summary_verified": true,
+  "status": "G58_CANDIDATE",
+  "totals": {
+    "pairs": 28,
+    "observations": 224,
+    "decode_rows_equal_unordered": 26,
+    "equal": 124,
+    "different": 0,
+    "position_changed": 2,
+    "history_changed": 0,
+    "ambiguous_position": 0,
+    "ambiguous_logits": 98,
+    "previously_incomparable": 100,
+    "recovered_equal": 0,
+    "recovered_different": 0,
+    "unresolved": 100
+  },
+  "cases": [
+    {
+      "owner": 7,
+      "suffix": 4096,
+      "comparisons": {
+        "native_triton_vs_triton": {
+          "trials": [
+            2,
+            3
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            3,
+            6,
+            7
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            1,
+            2,
+            4,
+            5
+          ]
+        },
+        "triton_vs_triton_repeat": {
+          "trials": [
+            3,
+            4
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            3,
+            6,
+            7
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            1,
+            2,
+            4,
+            5
+          ]
+        },
+        "native_n6144_vs_n6144": {
+          "trials": [
+            5,
+            6
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            3,
+            6,
+            7
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            1,
+            2,
+            4,
+            5
+          ]
+        },
+        "n6144_vs_n6144_repeat": {
+          "trials": [
+            6,
+            7
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            3,
+            6,
+            7
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            1,
+            2,
+            4,
+            5
+          ]
+        },
+        "native_triton_vs_native_n6144": {
+          "trials": [
+            2,
+            5
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            3,
+            6,
+            7
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            1,
+            2,
+            4,
+            5
+          ]
+        },
+        "triton_vs_n6144": {
+          "trials": [
+            3,
+            6
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            3,
+            6,
+            7
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            1,
+            2,
+            4,
+            5
+          ]
+        },
+        "triton_repeat_vs_n6144_repeat": {
+          "trials": [
+            4,
+            7
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            3,
+            6,
+            7
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            1,
+            2,
+            4,
+            5
+          ]
+        }
+      }
+    },
+    {
+      "owner": 5,
+      "suffix": 2048,
+      "comparisons": {
+        "native_triton_vs_triton": {
+          "trials": [
+            11,
+            12
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            2,
+            4,
+            6,
+            7
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            1,
+            3,
+            5
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            2,
+            4,
+            6,
+            7
+          ]
+        },
+        "triton_vs_triton_repeat": {
+          "trials": [
+            12,
+            13
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            2,
+            4,
+            6,
+            7
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            1,
+            3,
+            5
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            2,
+            4,
+            6,
+            7
+          ]
+        },
+        "native_n6144_vs_n6144": {
+          "trials": [
+            14,
+            15
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            2,
+            4,
+            6,
+            7
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            1,
+            3,
+            5
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            2,
+            4,
+            6,
+            7
+          ]
+        },
+        "n6144_vs_n6144_repeat": {
+          "trials": [
+            15,
+            16
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            2,
+            4,
+            6,
+            7
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            1,
+            3,
+            5
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            2,
+            4,
+            6,
+            7
+          ]
+        },
+        "native_triton_vs_native_n6144": {
+          "trials": [
+            11,
+            14
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            2,
+            4,
+            6,
+            7
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            1,
+            3,
+            5
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            2,
+            4,
+            6,
+            7
+          ]
+        },
+        "triton_vs_n6144": {
+          "trials": [
+            12,
+            15
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            2,
+            4,
+            6,
+            7
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            1,
+            3,
+            5
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            2,
+            4,
+            6,
+            7
+          ]
+        },
+        "triton_repeat_vs_n6144_repeat": {
+          "trials": [
+            13,
+            16
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            2,
+            4,
+            6,
+            7
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            1,
+            3,
+            5
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            2,
+            4,
+            6,
+            7
+          ]
+        }
+      }
+    },
+    {
+      "owner": 4,
+      "suffix": 4096,
+      "comparisons": {
+        "native_triton_vs_triton": {
+          "trials": [
+            20,
+            21
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            4,
+            7
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            1,
+            2,
+            3,
+            5,
+            6
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            4,
+            7
+          ]
+        },
+        "triton_vs_triton_repeat": {
+          "trials": [
+            21,
+            22
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            4,
+            7
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            1,
+            2,
+            3,
+            5,
+            6
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            4,
+            7
+          ]
+        },
+        "native_n6144_vs_n6144": {
+          "trials": [
+            23,
+            24
+          ],
+          "decode_rows_equal_unordered": false,
+          "previously_incomparable": [
+            1,
+            4,
+            7
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            2,
+            3,
+            5,
+            6
+          ],
+          "different": [],
+          "position_changed": [
+            1
+          ],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            4,
+            7
+          ]
+        },
+        "n6144_vs_n6144_repeat": {
+          "trials": [
+            24,
+            25
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            4,
+            7
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            1,
+            2,
+            3,
+            5,
+            6
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            4,
+            7
+          ]
+        },
+        "native_triton_vs_native_n6144": {
+          "trials": [
+            20,
+            23
+          ],
+          "decode_rows_equal_unordered": false,
+          "previously_incomparable": [
+            1,
+            4,
+            7
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            2,
+            3,
+            5,
+            6
+          ],
+          "different": [],
+          "position_changed": [
+            1
+          ],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            4,
+            7
+          ]
+        },
+        "triton_vs_n6144": {
+          "trials": [
+            21,
+            24
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            4,
+            7
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            1,
+            2,
+            3,
+            5,
+            6
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            4,
+            7
+          ]
+        },
+        "triton_repeat_vs_n6144_repeat": {
+          "trials": [
+            22,
+            25
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            4,
+            7
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            1,
+            2,
+            3,
+            5,
+            6
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            4,
+            7
+          ]
+        }
+      }
+    },
+    {
+      "owner": 6,
+      "suffix": 2048,
+      "comparisons": {
+        "native_triton_vs_triton": {
+          "trials": [
+            29,
+            30
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            1,
+            3,
+            5,
+            6
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            2,
+            4,
+            7
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            1,
+            3,
+            5,
+            6
+          ]
+        },
+        "triton_vs_triton_repeat": {
+          "trials": [
+            30,
+            31
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            1,
+            3,
+            5,
+            6
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            2,
+            4,
+            7
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            1,
+            3,
+            5,
+            6
+          ]
+        },
+        "native_n6144_vs_n6144": {
+          "trials": [
+            32,
+            33
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            1,
+            3,
+            5,
+            6
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            2,
+            4,
+            7
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            1,
+            3,
+            5,
+            6
+          ]
+        },
+        "n6144_vs_n6144_repeat": {
+          "trials": [
+            33,
+            34
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            1,
+            3,
+            5,
+            6
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            2,
+            4,
+            7
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            1,
+            3,
+            5,
+            6
+          ]
+        },
+        "native_triton_vs_native_n6144": {
+          "trials": [
+            29,
+            32
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            1,
+            3,
+            5,
+            6
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            2,
+            4,
+            7
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            1,
+            3,
+            5,
+            6
+          ]
+        },
+        "triton_vs_n6144": {
+          "trials": [
+            30,
+            33
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            1,
+            3,
+            5,
+            6
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            2,
+            4,
+            7
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            1,
+            3,
+            5,
+            6
+          ]
+        },
+        "triton_repeat_vs_n6144_repeat": {
+          "trials": [
+            31,
+            34
+          ],
+          "decode_rows_equal_unordered": true,
+          "previously_incomparable": [
+            1,
+            3,
+            5,
+            6
+          ],
+          "recovered_equal": [],
+          "recovered_different": [],
+          "equal": [
+            0,
+            2,
+            4,
+            7
+          ],
+          "different": [],
+          "position_changed": [],
+          "history_changed": [],
+          "ambiguous_position": [],
+          "ambiguous_logits": [
+            1,
+            3,
+            5,
+            6
+          ]
+        }
+      }
+    }
+  ]
+}
