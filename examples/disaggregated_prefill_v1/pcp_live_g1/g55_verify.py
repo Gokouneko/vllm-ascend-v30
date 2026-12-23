@@ -16,7 +16,7 @@ from g5_plan import resolve, topology, trial_dir, trials
 from g55_plan import CASES, MASKS, MODULES
 
 
-def _receipts(root, spec, trial, pool):
+def _operator_receipts(root, spec, trial, pool):
     folder = trial_dir(root, trial)
     route = resolve(pool, trial, trial["suffix"])
     selected = trial["operators"]
@@ -28,11 +28,20 @@ def _receipts(root, spec, trial, pool):
             isinstance(evidence, dict)
             and evidence.get("backend") == spec["linear_backend"]
             and evidence.get("operators") == selected
-            and (not spec.get("g58") or evidence.get("gate_impl") == trial["gate_impl"])
+            and ("gate_impl" not in trial or evidence.get("gate_impl") == trial["gate_impl"])
             and evidence.get("rows") == route.shard + (0 if rank else spec["background"])
             and evidence.get("counts") == counts,
             f"Wrong G5.5 operator evidence on D{device}",
         )
+        if spec.get("g59"):
+            require(
+                record.get("g59_arm") == trial["arm"] and not ({"g53_arm", "g53_mixed_logits", "g54"} & record.keys()),
+                f"Unexpected G5.9 arm or probe on D{device}",
+            )
+
+
+def _receipts(root, spec, trial, pool):
+    _operator_receipts(root, spec, trial, pool)
     return g54_verify._receipts(root, spec, trial, pool)
 
 

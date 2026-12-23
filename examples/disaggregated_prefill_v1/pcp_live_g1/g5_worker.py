@@ -37,6 +37,15 @@ def _reuse_probe(spec):
     return spec.get("g53") or _projection_probes(spec)
 
 
+def _record_projections(record, spec, evidence):
+    if spec.get("g59"):
+        record.update(g59_arm=evidence["g59_arm"], g55=evidence["g55"])
+    elif _projection_probes(spec):
+        if "g55" in evidence:
+            record["g55"] = evidence.pop("g55")
+        record["g54"] = evidence
+
+
 def wait_record(folder, name, timeout):
     deadline = time.monotonic() + timeout
     while not (folder / f"{name}.json").is_file():
@@ -51,15 +60,25 @@ def wait_record(folder, name, timeout):
 @contextmanager
 def projections(model, spec, route, rank):
     """Control projection padding or local operators without padding attention or KV."""
+    n = spec["background"]
+    rows = route.shard if rank else n + route.shard
+    if spec.get("g59"):
+        from g55_ops import operators
+
+        # Bind the G5.8 operators without the layer-zero hooks or any tensor snapshots.
+        trial = spec["g59_trial"]
+        require(not spec["pad_projections"] and not trial["projections"], "Unexpected G5.9 projection padding")
+        with operators(model, trial, spec["linear_backend"], rows, g58=True) as receipt:
+            yield dict(g59_arm=trial["arm"], g55=receipt)
+        return
+
     from g54_plan import MODULES
 
-    n = spec["background"]
     active = spec["pad_projections"] and route.width > 1
     trial = spec.get("g54_trial")
     selected = trial["projections"] if trial else MODULES
     native_offset = n + rank * route.shard if rank else 0
     offset = native_offset if active and not (trial and trial["arm"] == "qkv_zero") else 0
-    rows = route.shard if rank else n + route.shard
     counts = dict.fromkeys(MODULES, 0)
     evidence = {}
     with ExitStack() as stack:
@@ -150,7 +169,13 @@ class G5Worker(G2Worker):
             return False
         self._rank = self._route.rank(self._device)
         self._active_spec = self._spec
-        if _reuse_probe(self._spec):
+        if self._spec.get("g59"):
+            require(
+                not (_reuse_probe(self._spec) or self._spec.get("g56") or self._spec.get("g57")),
+                "G5.9 must run without tensor probes",
+            )
+            self._active_spec = dict(self._spec, g59_trial=trial)
+        elif _reuse_probe(self._spec):
             require(getattr(self, "_g53_pending", None) is None, "Incomplete G5.3 reuse sampler")
             self._active_spec = dict(self._spec, pad_projections=trial["pad_projections"])
             if _projection_probes(self._spec):
@@ -242,10 +267,7 @@ class G5Worker(G2Worker):
         if self._spec.get("g56"):
             # Run after the serving forward and outside all hooks, including the mixed row counter.
             step.record["g56"] = snapshot.replay(step.n, self._trials[self._index], self._spec["tile_k"])
-        if _projection_probes(self._spec):
-            if "g55" in evidence:
-                step.record["g55"] = evidence.pop("g55")
-            step.record["g54"] = evidence
+        _record_projections(step.record, self._spec, evidence)
         if self._spec.get("g52"):
             step.record["mixed_start_ns"] = step.model_start
         self._g2_step = step
@@ -284,10 +306,7 @@ class G5Worker(G2Worker):
                 )
             wire.finish()
             traffic = counters(wire.hot, start)
-            if _projection_probes(self._spec):
-                if "g55" in evidence:
-                    traffic["g55"] = evidence.pop("g55")
-                traffic["g54"] = evidence
+            _record_projections(traffic, self._spec, evidence)
             token_hash = digest(ids.cpu().tolist())
             require(token_hash == entry["shard_hashes"][rank], "Wrong helper shard")
         require(owner_state(self, plan["model"]) == state, "Helper default group changed")

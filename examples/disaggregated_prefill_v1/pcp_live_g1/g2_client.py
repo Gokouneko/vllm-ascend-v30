@@ -76,6 +76,11 @@ async def turns(a, mode, folder, client, *, cache_salt=None, suffix=4096):
         raise ValueError("Expected a nonempty cache salt")
     stream = getattr(a, "g4c_stream", None)
     rngs = input_rngs(a.seed, stream, experiment)
+    task = None
+    if getattr(a, "g59", False):
+        from g59_inputs import build
+
+        task = build(a.model, a.seed, suffix)
     bg_rng = rngs["bg"]
     session = f"g2-{mode}-{uuid.uuid4().hex}"
     rows = []
@@ -157,6 +162,11 @@ async def turns(a, mode, folder, client, *, cache_salt=None, suffix=4096):
             log.flush()
 
     def target(turn, number, size, history):
+        if task is not None:
+            prompt = history + task[turn]
+            if len(prompt) != size:
+                raise ValueError(f"Invalid G5.9 {turn} token count")
+            return make_row(turn, number, prompt)
         rng = rngs[turn]
         prompt = history + [rng.randrange(1000, 30000) for _ in range(size - len(history))]
         return make_row(turn, number, prompt)

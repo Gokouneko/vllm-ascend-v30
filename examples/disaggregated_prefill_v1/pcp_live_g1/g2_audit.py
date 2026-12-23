@@ -77,6 +77,11 @@ def validate_rows(rows, config, mode, *, suffix=4096):
             all(type(row.get("g4c_stream")) is int and row["g4c_stream"] == stream for row in rows),
             "Missing or mismatched G4C input stream",
         )
+    task = None
+    if config.get("g59"):
+        from g59_inputs import build
+
+        task = build(config["model"], seed, suffix)
     history = []
     for turn, number, size in (
         ("prime", 1, 8161),
@@ -100,8 +105,12 @@ def validate_rows(rows, config, mode, *, suffix=4096):
             _check_route(row, "decoder_local" if role == "append" else "pd", owners)
             _stream(row)
             prefix = [] if is_bg else history
-            source = rngs[turn]
-            prompt = prefix + [source.randrange(1000, 30000) for _ in range(size - len(prefix))]
+            if task is not None and not is_bg:
+                prompt = prefix + task[turn]
+                require(len(prompt) == size, f"Invalid G5.9 {turn} token count")
+            else:
+                source = rngs[turn]
+                prompt = prefix + [source.randrange(1000, 30000) for _ in range(size - len(prefix))]
             _check_ids(row, prompt, n if is_bg else OUTPUT)
             if not is_bg:
                 history = prompt + row["output_ids"]
