@@ -13,7 +13,7 @@ def check_retrieval(spec, stage):
     devices = spec["devices"]
     require(
         spec.get(stage) is True
-        and sum(bool(spec.get(f"g5{i}")) for i in range(1, 13)) == 1
+        and sum(bool(spec.get(f"g5{i}")) for i in range(1, 14)) == 1
         and spec.get("experiment") == "G5"
         and spec.get("wake_match") == WAKE_MATCH
         and spec.get("linear_backend") == "triton"

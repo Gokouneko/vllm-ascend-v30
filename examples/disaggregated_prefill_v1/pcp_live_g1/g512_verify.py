@@ -43,12 +43,13 @@ def _timing(trial, worker, turns):
         "Invalid G5.12 readback or release interval",
     )
     prefix = trace.get("prefix")
+    diagnostic = trial.get("prefix_audit", True)
     require(
         isinstance(prefix, dict)
         and set(prefix) == set(PREFIX)
         and all(type(v) in (int, float) and isfinite(v) and v >= 0 for v in prefix.values())
-        and prefix["prefix_hash_ms"] > 0
-        and prefix["prefix_gather_ms"] > 0
+        and (prefix["prefix_hash_ms"] > 0) == diagnostic
+        and (prefix["prefix_gather_ms"] > 0) == (split or diagnostic)
         and (prefix["prefix_broadcast_ms"] > 0) == split
         and (prefix["prefix_ack_ms"] > 0) == split,
         "Invalid G5.12 prefix timing",

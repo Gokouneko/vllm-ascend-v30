@@ -40,12 +40,14 @@ class _GroupWire:
             + [(width - 1, (1, cfg.hidden), "bfloat16")],
         )
 
-    def _prefix(self, layers=None, pages=None, *, timing=None):
+    def _prefix(self, layers=None, pages=None, *, timing=None, prefix_audit=True):
         import torch
         from g1_split import gather
 
         measure = prefix_phases(timing)
-        checksum = hashlib.sha256()
+        if type(prefix_audit) is not bool:
+            raise ValueError("Expected an explicit Boolean prefix audit flag")
+        checksum = hashlib.sha256() if prefix_audit else None
         prefixes = []
         for i in range(self.cfg.layers):
             with measure("gather"):
@@ -54,8 +56,9 @@ class _GroupWire:
                 kv = self.warm(0, self.cfg.shape(self.cfg.prefix), payload)
             if self.rank != 0:
                 prefixes.append(kv)
-            with measure("hash"):
-                checksum.update(kv.cpu().view(torch.int16).numpy())
+            if checksum is not None:
+                with measure("hash"):
+                    checksum.update(kv.cpu().view(torch.int16).numpy())
         with measure("ack"):
             for rank in self.helpers:
                 ack = (
@@ -65,17 +68,17 @@ class _GroupWire:
                 )
                 if self.warm(rank, (1,), ack).item() != rank:
                     raise RuntimeError(f"Missing G5 prefix acknowledgement from rank {rank}")
-        return prefixes, checksum.hexdigest()
+        return prefixes, checksum.hexdigest() if checksum is not None else None
 
-    def warm_owner(self, layers, pages, *, timing=None):
+    def warm_owner(self, layers, pages, *, timing=None, prefix_audit=True):
         if self.rank != 0 or len(layers) != self.cfg.layers:
             raise ValueError("G5 prefix owner or layer count mismatch")
-        return self._prefix(layers, pages, timing=timing)[1]
+        return self._prefix(layers, pages, timing=timing, prefix_audit=prefix_audit)[1]
 
-    def warm_helper(self):
+    def warm_helper(self, *, prefix_audit=True):
         if self.rank == 0:
             raise ValueError("G5 owner cannot receive its own prefix")
-        return self._prefix()
+        return self._prefix(prefix_audit=prefix_audit)
 
     @property
     def hot(self):

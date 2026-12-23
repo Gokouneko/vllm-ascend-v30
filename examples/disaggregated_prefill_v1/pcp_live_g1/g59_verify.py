@@ -57,13 +57,20 @@ def _observe(root, spec, pool, trial, residents, task):
     return result, record, turns
 
 
-def _compare(left, right):
+def _compare(left, right, *, match_tokens=False):
     a, record, x = left
     b, other, y = right
     require(record["vocab_size"] == other["vocab_size"], "Mismatched vocabularies")
     diff = compare_rows(x, y)
-    same_prefix = record["prefix_sha256"] == other["prefix_sha256"]
-    same_inputs = {turn: same_prefix and x[turn]["prompt_ids"] == y[turn]["prompt_ids"] for turn in QUESTIONS}
+    if match_tokens:
+        # A missing diagnostic digest cannot certify KV equality. Compare the actual histories instead.
+        same_prefix = None
+        matched = all(x["prime"][key] == y["prime"][key] for key in ("prompt_ids", "output_ids"))
+        matched = matched and all(a["prompt_ids"] == b["prompt_ids"] for a, b in zip(x["bg"], y["bg"]))
+    else:
+        same_prefix = record["prefix_sha256"] is not None and record["prefix_sha256"] == other["prefix_sha256"]
+        matched = same_prefix
+    same_inputs = {turn: matched and x[turn]["prompt_ids"] == y[turn]["prompt_ids"] for turn in QUESTIONS}
     eligible = dict(
         append=same_inputs["append"], reuse=same_inputs["reuse"] and not (a["reuse_leaked"] or b["reuse_leaked"])
     )

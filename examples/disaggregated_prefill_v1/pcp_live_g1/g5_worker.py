@@ -43,7 +43,11 @@ def _retrieval(spec):
 
 
 def _link_experiment(spec):
-    return spec.get("g510") or spec.get("g511") or spec.get("g512")
+    return spec.get("g510") or spec.get("g511") or _readback_control(spec)
+
+
+def _readback_control(spec):
+    return spec.get("g512") or spec.get("g513")
 
 
 def _record_projections(record, spec, evidence):
@@ -153,12 +157,12 @@ class GroupAppend(MixedAppend):
 
 
 class ReadbackControl(GroupAppend):
-    """Only G5.12 may omit diagnostic KV reads. Retain the same tensors until the third request."""
+    """Keep identical tensor lifetimes when comparing full and disabled diagnostic KV reads."""
 
     def check_commit(self):
         audit = self.record["g512"]
         method = audit["check"]
-        require(method in (("batched", "no_readback") if self.split else ("native",)), "Wrong G5.12 control")
+        require(method in (("batched", "no_readback") if self.split else ("native",)), "Wrong KV readback control")
         require(self.record["kv_checked"] is False, "Readback already completed")
         retained = 0
         if self.split:
@@ -166,7 +170,7 @@ class ReadbackControl(GroupAppend):
                 self.written is not None
                 and len(self.written) == len(self.layers) == self.layout.layers
                 and all(len(pair) == 2 for pair in self.written),
-                "Incomplete G5.12 append tensors",
+                "Incomplete PCP append tensors",
             )
             retained = 2 * len(self.layers)
         start = time.monotonic_ns()
@@ -266,12 +270,27 @@ class G5Worker(G2Worker):
                 cleanup.callback(self._g510_groups.close)
                 cleanup.callback(self._g2_stack.close)
 
+    def _prefix_options(self):
+        if not self._spec.get("g513"):
+            return {}
+        trial = self._trials[self._index]
+        check = trial["check"]
+        audit = trial.get("prefix_audit")
+        require(
+            check in ("native", "batched", "no_readback", "drain")
+            and (check == "native") == (self._route.width == 1)
+            and audit is (check in ("batched", "drain")),
+            "Invalid G5.13 prefix audit plan",
+        )
+        return dict(prefix_audit=audit)
+
     def _warm(self, folder, plan, model, request, metadata):
         route, cfg = self._route, self._cfg
+        options = self._prefix_options()
         state = owner_state(self, plan["model"])
         layers = attention_layers(model, cfg)
         pages = layout_checks.check_prime(metadata, layers, cfg)
-        timing = {} if self._spec.get("g512") else None
+        timing = {} if _readback_control(self._spec) else None
         if self._spec.get("g511") or timing is not None:
             start = time.monotonic_ns()
         if route.width > 1:
@@ -281,21 +300,31 @@ class G5Worker(G2Worker):
                 require(
                     peer["visible"] == str(device)
                     and peer["model"] == state["model"]
+                    and peer.get("prefix_audit") is options.get("prefix_audit")
                     and peer.get("wake_prompt_sha256") == digest(wake_prompt(ticket))
                     and peer["route"] == details(route),
                     f"Unexpected helper or wake prompt on D{device}",
                 )
-            save(folder / "open.json", dict(request=request, route=details(route)))
+            save(folder / "open.json", dict(request=request, route=details(route), **options))
             self._wire = self._g2_stack.enter_context(self._trial_link())
             signature = (
-                self._wire.warm_owner(layers, pages, timing=timing)
+                self._wire.warm_owner(layers, pages, timing=timing, **options)
                 if timing is not None
                 else self._wire.warm_owner(layers, pages)
             )
             for device in route.order[1:]:
                 peer = wait_record(folder, f"warm-{device}", self._spec["timeout"])
-                require(peer["prefix_sha256"] == signature and peer["request"] == request, "Warm prefix mismatch")
+                require(
+                    peer.get("prefix_audit") is options.get("prefix_audit")
+                    and peer["prefix_sha256"] == signature
+                    and peer["request"] == request,
+                    "Warm prefix mismatch",
+                )
             self._g2_channel = self._wire.hot
+        elif options.get("prefix_audit") is False:
+            # A local decoder already owns the physical pages. Only the diagnostic hash required a gather.
+            signature = None
+            timing = dict(prefix_gather_ms=0.0, prefix_broadcast_ms=0.0, prefix_hash_ms=0.0, prefix_ack_ms=0.0)
         else:
             signature = (
                 warm_owner(None, layers, pages, cfg, timing=timing)
@@ -308,7 +337,7 @@ class G5Worker(G2Worker):
                 self._g511_warm["prefix"] = timing
         self._g2_state = state
         self._g2_prefix = pages.clone()
-        save(folder / "warm.json", dict(**state, request=request, prefix_sha256=signature))
+        save(folder / "warm.json", dict(**state, request=request, prefix_sha256=signature, **options))
 
     def _mixed(self, call, output, folder, plan):
         armed = read(folder, "armed")
@@ -317,13 +346,13 @@ class G5Worker(G2Worker):
         route = resolve(self._pool, self._trials[self._index], output.num_scheduled_tokens[req.req_id])
         require(route == self._route and route.owner == self._device, "Actual append changed groups")
         require(self._g2_state == owner_state(self, plan["model"]), "Owner changed since prime")
-        step_type = ReadbackControl if self._spec.get("g512") else GroupAppend
+        step_type = ReadbackControl if _readback_control(self._spec) else GroupAppend
         step = step_type(folder, self.model_runner.get_model(), armed, req, self._g2_state, layout=self._cfg)
         step.prepare(peers, self._g2_prefix, self._g2_channel)
         if self._spec.get("g511"):
             check = self._trials[self._index]["check"]
             step.record["g511"] = dict(check="serial" if check == "drain" else check, **self._g511_warm)
-        if self._spec.get("g512"):
+        if _readback_control(self._spec):
             check = self._trials[self._index]["check"]
             step.record["g512"] = dict(check="batched" if check == "drain" else check, **self._g511_warm)
         hashes = [digest(step.tokens[j : j + route.shard]) for j in range(0, route.tokens, route.shard)]
@@ -379,19 +408,29 @@ class G5Worker(G2Worker):
     @torch.inference_mode()
     def _help(self, local_request):
         route, rank, device, cfg = self._route, self._rank, self._device, self._cfg
+        options = self._prefix_options()
         folder, plan = self._g2_folder, self._g2_plan
         state = owner_state(self, plan["model"])
         model = self.model_runner.get_model()
         require(type(model).__name__ == "Qwen3ForCausalLM", "Unexpected helper model")
         save(
             folder / f"join-{device}.json",
-            dict(**state, route=details(route), local_request=local_request, wake_prompt_sha256=self._wake_digest),
+            dict(
+                **state,
+                route=details(route),
+                local_request=local_request,
+                wake_prompt_sha256=self._wake_digest,
+                **options,
+            ),
         )
         opened = wait_record(folder, "open", self._spec["timeout"])
-        require(opened["route"] == details(route), "Owner opened a different group")
+        require(
+            opened["route"] == details(route) and opened.get("prefix_audit") is options.get("prefix_audit"),
+            "Owner opened a different group or prefix audit mode",
+        )
         with self._trial_link() as wire:
-            prefixes, signature = wire.warm_helper()
-            save(folder / f"warm-{device}.json", dict(request=opened["request"], prefix_sha256=signature))
+            prefixes, signature = wire.warm_helper(**options)
+            save(folder / f"warm-{device}.json", dict(request=opened["request"], prefix_sha256=signature, **options))
             entry = wait_record(folder, "entry", self._spec["timeout"])
             require(entry["route"] == details(route) and entry["mode"] == "C", "Unexpected group entry")
             start = counters(wire.hot)
@@ -421,6 +460,7 @@ class G5Worker(G2Worker):
                 request=entry["request"],
                 shard_sha256=token_hash,
                 prefix_sha256=signature,
+                **options,
             ),
         )
         self._g2_done = True
