@@ -28,6 +28,10 @@ def _timing(trial, worker, turns):
         and worker.get("kv_checked") is bool(count),
         "Incorrect G5.11 readback method or coverage",
     )
+    return phase_times(trace, count, turns)
+
+
+def phase_times(trace, count, turns):
     keys = ("warm_start_ns", "warm_end_ns", "check_start_ns", "check_end_ns")
     require(all(type(trace.get(key)) is int for key in keys), "Missing or invalid readback clock")
     begin, end, start, stop = (trace[key] for key in keys)
@@ -49,18 +53,22 @@ def _timing(trial, worker, turns):
 
 
 def _observe(root, spec, pool, trial, residents, active, task):
+    return observe_readback(root, spec, pool, trial, residents, active, task, "g511", _timing)
+
+
+def observe_readback(root, spec, pool, trial, residents, active, task, stage, measure):
     data, traces = g510_verify._observe(root, spec, pool, trial, residents, active, task)
     result, record, turns = data
     worker, _ = traces
     timing = result["timing"]
-    timing.update(_timing(trial, worker, turns))
+    timing.update(measure(trial, worker, turns))
     require(timing["warm_ms"] >= timing["setup_ms"], "Communicator setup exceeded prefix preparation")
     if timing["bg_peak_contribution_ms"] is not None:
         require(
             isclose(timing["bg_peak_contribution_ms"] + timing["bg_other_contribution_ms"], timing["bg_tpot_mean_ms"]),
             "Background TPOT components did not reconcile",
         )
-    result["readback"] = {key: worker["g511"][key] for key in ("check", "checked_tensors")}
+    result["readback"] = {key: worker[stage][key] for key in ("check", "checked_tensors")}
     return (result, record, turns), traces
 
 

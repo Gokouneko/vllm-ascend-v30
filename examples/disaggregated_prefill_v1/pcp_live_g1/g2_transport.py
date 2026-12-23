@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import json
 import time
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 from g1_link import link
@@ -55,18 +56,38 @@ class WarmHistory:
         return torch.cat((prefix, owner[:, : self.owner_before]), dim=1)
 
 
-def warm_owner(channel, layers, pages, cfg):
+def prefix_phases(timing):
+    """Accumulate host elapsed time around existing owner operations without device fences."""
+    if timing is None:
+        return lambda _: nullcontext()
+    timing.update(prefix_gather_ms=0.0, prefix_broadcast_ms=0.0, prefix_hash_ms=0.0, prefix_ack_ms=0.0)
+
+    @contextmanager
+    def measure(phase):
+        start = time.monotonic_ns()
+        yield
+        timing[f"prefix_{phase}_ms"] += (time.monotonic_ns() - start) / 1e6
+
+    return measure
+
+
+def warm_owner(channel, layers, pages, cfg, *, timing=None):
     import torch
     from g1_split import gather
 
+    measure = prefix_phases(timing)
     checksum = hashlib.sha256()
     for layer in layers:
-        kv = gather(layer.kv_cache, pages)
-        checksum.update(kv.cpu().view(torch.int16).numpy())
+        with measure("gather"):
+            kv = gather(layer.kv_cache, pages)
+        with measure("hash"):
+            checksum.update(kv.cpu().view(torch.int16).numpy())
         if channel is not None:
-            channel(0, cfg.shape(cfg.prefix), kv)
+            with measure("broadcast"):
+                channel(0, cfg.shape(cfg.prefix), kv)
     if channel is not None:
-        require(channel(1, (1,)).item() == 1, "No warm helper acknowledgement")
+        with measure("ack"):
+            require(channel(1, (1,)).item() == 1, "No warm helper acknowledgement")
     return checksum.hexdigest()
 
 

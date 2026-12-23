@@ -7,6 +7,7 @@ import hashlib
 from contextlib import contextmanager
 
 from g1_link import Transfer
+from g2_transport import prefix_phases
 
 
 class _LogicalComm:
@@ -39,28 +40,37 @@ class _GroupWire:
             + [(width - 1, (1, cfg.hidden), "bfloat16")],
         )
 
-    def _prefix(self, layers=None, pages=None):
+    def _prefix(self, layers=None, pages=None, *, timing=None):
         import torch
         from g1_split import gather
 
+        measure = prefix_phases(timing)
         checksum = hashlib.sha256()
         prefixes = []
         for i in range(self.cfg.layers):
-            payload = gather(layers[i].kv_cache, pages) if self.rank == 0 else None
-            kv = self.warm(0, self.cfg.shape(self.cfg.prefix), payload)
+            with measure("gather"):
+                payload = gather(layers[i].kv_cache, pages) if self.rank == 0 else None
+            with measure("broadcast"):
+                kv = self.warm(0, self.cfg.shape(self.cfg.prefix), payload)
             if self.rank != 0:
                 prefixes.append(kv)
-            checksum.update(kv.cpu().view(torch.int16).numpy())
-        for rank in self.helpers:
-            ack = torch.full((1,), rank, dtype=torch.int64, device=self.warm.comm.device) if self.rank == rank else None
-            if self.warm(rank, (1,), ack).item() != rank:
-                raise RuntimeError(f"Missing G5 prefix acknowledgement from rank {rank}")
+            with measure("hash"):
+                checksum.update(kv.cpu().view(torch.int16).numpy())
+        with measure("ack"):
+            for rank in self.helpers:
+                ack = (
+                    torch.full((1,), rank, dtype=torch.int64, device=self.warm.comm.device)
+                    if self.rank == rank
+                    else None
+                )
+                if self.warm(rank, (1,), ack).item() != rank:
+                    raise RuntimeError(f"Missing G5 prefix acknowledgement from rank {rank}")
         return prefixes, checksum.hexdigest()
 
-    def warm_owner(self, layers, pages):
+    def warm_owner(self, layers, pages, *, timing=None):
         if self.rank != 0 or len(layers) != self.cfg.layers:
             raise ValueError("G5 prefix owner or layer count mismatch")
-        return self._prefix(layers, pages)[1]
+        return self._prefix(layers, pages, timing=timing)[1]
 
     def warm_helper(self):
         if self.rank == 0:

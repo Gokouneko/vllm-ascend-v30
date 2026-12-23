@@ -9,22 +9,23 @@ from g59_plan import check_retrieval, retrieval_trial
 
 VARIANTS = ("native", "inline", "resident")
 CHECKS = ("native", "serial", "batched")
+CONTROLS = ("native", "batched", "no_readback")
 
 
 def sequence(spec):
-    readback = spec.get("g511")
-    check_retrieval(spec, "g511" if readback else "g510")
-    variants = CHECKS if readback else VARIANTS
+    stage = "g512" if spec.get("g512") else "g511" if spec.get("g511") else "g510"
+    check_retrieval(spec, stage)
+    variants = {"g510": VARIANTS, "g511": CHECKS, "g512": CONTROLS}[stage]
     pool = topology(spec)
     result, groups = [], {}
 
     def add(case, iteration, variant):
         arm = "native" if variant == "native" else "n6144"
         trial = retrieval_trial(spec, len(result), case, iteration, arm)
-        if readback:
+        if stage != "g510":
             trial["check"] = variant
-            # Both verification methods use the same physical communicator.
-            if variant in ("serial", "batched"):
+            # Keep both PCP paths on the same physical communicator.
+            if variant in ("serial", "batched", "no_readback"):
                 variant = "resident"
         trial["variant"] = variant
         result.append(trial)

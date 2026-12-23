@@ -43,7 +43,7 @@ def _retrieval(spec):
 
 
 def _link_experiment(spec):
-    return spec.get("g510") or spec.get("g511")
+    return spec.get("g510") or spec.get("g511") or spec.get("g512")
 
 
 def _record_projections(record, spec, evidence):
@@ -152,6 +152,39 @@ class GroupAppend(MixedAppend):
         return self.n + self.record["shard"]
 
 
+class ReadbackControl(GroupAppend):
+    """Only G5.12 may omit diagnostic KV reads. Retain the same tensors until the third request."""
+
+    def check_commit(self):
+        audit = self.record["g512"]
+        method = audit["check"]
+        require(method in (("batched", "no_readback") if self.split else ("native",)), "Wrong G5.12 control")
+        require(self.record["kv_checked"] is False, "Readback already completed")
+        retained = 0
+        if self.split:
+            require(
+                self.written is not None
+                and len(self.written) == len(self.layers) == self.layout.layers
+                and all(len(pair) == 2 for pair in self.written),
+                "Incomplete G5.12 append tensors",
+            )
+            retained = 2 * len(self.layers)
+        start = time.monotonic_ns()
+        if method == "batched":
+            append_execution.verify_append_batched(self.layers, self.pages, self.written, self.layout)
+            self.record["kv_checked"] = True
+        release = time.monotonic_ns()
+        self.written = None
+        end = time.monotonic_ns()
+        audit.update(
+            check_start_ns=start,
+            release_start_ns=release,
+            check_end_ns=end,
+            retained_tensors=retained,
+            checked_tensors=retained if method == "batched" else 0,
+        )
+
+
 class G5Worker(G2Worker):
     """Single-host experiment. Each worker can take part in at most one append per wave."""
 
@@ -238,7 +271,8 @@ class G5Worker(G2Worker):
         state = owner_state(self, plan["model"])
         layers = attention_layers(model, cfg)
         pages = layout_checks.check_prime(metadata, layers, cfg)
-        if self._spec.get("g511"):
+        timing = {} if self._spec.get("g512") else None
+        if self._spec.get("g511") or timing is not None:
             start = time.monotonic_ns()
         if route.width > 1:
             for device in route.order[1:]:
@@ -253,15 +287,25 @@ class G5Worker(G2Worker):
                 )
             save(folder / "open.json", dict(request=request, route=details(route)))
             self._wire = self._g2_stack.enter_context(self._trial_link())
-            signature = self._wire.warm_owner(layers, pages)
+            signature = (
+                self._wire.warm_owner(layers, pages, timing=timing)
+                if timing is not None
+                else self._wire.warm_owner(layers, pages)
+            )
             for device in route.order[1:]:
                 peer = wait_record(folder, f"warm-{device}", self._spec["timeout"])
                 require(peer["prefix_sha256"] == signature and peer["request"] == request, "Warm prefix mismatch")
             self._g2_channel = self._wire.hot
         else:
-            signature = warm_owner(None, layers, pages, cfg)
-        if self._spec.get("g511"):
+            signature = (
+                warm_owner(None, layers, pages, cfg, timing=timing)
+                if timing is not None
+                else warm_owner(None, layers, pages, cfg)
+            )
+        if self._spec.get("g511") or timing is not None:
             self._g511_warm = dict(warm_start_ns=start, warm_end_ns=time.monotonic_ns())
+            if timing is not None:
+                self._g511_warm["prefix"] = timing
         self._g2_state = state
         self._g2_prefix = pages.clone()
         save(folder / "warm.json", dict(**state, request=request, prefix_sha256=signature))
@@ -273,11 +317,15 @@ class G5Worker(G2Worker):
         route = resolve(self._pool, self._trials[self._index], output.num_scheduled_tokens[req.req_id])
         require(route == self._route and route.owner == self._device, "Actual append changed groups")
         require(self._g2_state == owner_state(self, plan["model"]), "Owner changed since prime")
-        step = GroupAppend(folder, self.model_runner.get_model(), armed, req, self._g2_state, layout=self._cfg)
+        step_type = ReadbackControl if self._spec.get("g512") else GroupAppend
+        step = step_type(folder, self.model_runner.get_model(), armed, req, self._g2_state, layout=self._cfg)
         step.prepare(peers, self._g2_prefix, self._g2_channel)
         if self._spec.get("g511"):
             check = self._trials[self._index]["check"]
             step.record["g511"] = dict(check="serial" if check == "drain" else check, **self._g511_warm)
+        if self._spec.get("g512"):
+            check = self._trials[self._index]["check"]
+            step.record["g512"] = dict(check="batched" if check == "drain" else check, **self._g511_warm)
         hashes = [digest(step.tokens[j : j + route.shard]) for j in range(0, route.tokens, route.shard)]
         step.record.pop("suffix_ids_sha256")
         step.record.update(

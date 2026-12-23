@@ -93,7 +93,7 @@ def verify_trial(root, spec, trial):
     salt = cache_salt(spec["nonce"], trial["index"])
     require(all(r["cache_salt"] == salt for r in rows), "Wrong trial cache salt")
     mode, suffix, n = trial["mode"], trial["suffix"], spec["background"]
-    if any(spec.get(f"g5{i}") for i in range(3, 12)):
+    if any(spec.get(f"g5{i}") for i in range(3, 13)):
         spec = dict(spec, seed=trial["seed"], pad_projections=trial["pad_projections"])
     elif spec.get("g52"):
         from g52_plan import seed_for
@@ -140,11 +140,23 @@ def verify_trial(root, spec, trial):
         ),
         "G5 route, projection padding or shard mismatch",
     )
+    skip_readback = (
+        spec.get("g512") is True and trial.get("check") == "no_readback" and trial.get("variant") == "resident"
+    )
+    if skip_readback:
+        trace = worker.get("g512", {})
+        require(
+            split
+            and trace.get("check") == "no_readback"
+            and trace.get("checked_tensors") == 0
+            and trace.get("retained_tensors") == 2 * LAYERS,
+            "Expected explicit G5.12 no-readback evidence",
+        )
     require(
         worker["reuse_hit"] == 8192 + suffix
         and worker["committed"] is True
         and worker["warm_pages_match"] is True
-        and worker["kv_checked"] is split,
+        and worker["kv_checked"] is (split and not skip_readback),
         "Missing G5 commit, warm residency or reuse evidence",
     )
     require(
@@ -171,6 +183,10 @@ def verify_trial(root, spec, trial):
 
 def verify(root):
     spec = _read(root / "plan.json")
+    if spec.get("g512"):
+        from g512_verify import verify as verify_control
+
+        return verify_control(root)
     if spec.get("g511"):
         from g511_verify import verify as verify_readback
 
@@ -267,6 +283,7 @@ if __name__ == "__main__":
             "G59_PASS",
             "G510_PASS",
             "G511_PASS",
+            "G512_PASS",
         )
         else 1
     )
