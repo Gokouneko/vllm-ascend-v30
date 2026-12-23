@@ -34,6 +34,8 @@ def parse(argv=None):
     variants.add_argument("--g52", action="store_true", help="Run disjoint groups concurrently on 8 or 4 decoders")
     variants.add_argument("--g53", action="store_true", help="Replay G5.2 cases with native repeats and KV probes")
     variants.add_argument("--g54", action="store_true", help="Isolate projection padding and inspect layer zero")
+    variants.add_argument("--g55", action="store_true", help="Test unpadded linear operators in mixed forward")
+    p.add_argument("--linear-backend", choices=("triton", "ascendc"), help="G5.5 only, defaults to triton")
     p.add_argument("--exp-dir", type=Path, help="Working pcp_shadow directory")
     p.add_argument("--model", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
@@ -54,15 +56,19 @@ def parse(argv=None):
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(experiment="G5", served_name="qwen", async_scheduling=False, connector="v1", wake_match=WAKE_MATCH)
     a = p.parse_args(argv)
+    if a.g55:
+        a.linear_backend = a.linear_backend or "triton"
+    elif a.linear_backend:
+        p.error("--linear-backend requires --g55")
     if a.g51:
         import g51_verify
 
     if a.devices is None:
-        a.devices = list(range(4, 8)) if a.g53 or a.g54 else list(range(4 if a.g51 else 8))
+        a.devices = list(range(4, 8)) if a.g53 or a.g54 or a.g55 else list(range(4 if a.g51 else 8))
     if a.rules is None:
         a.rules = g51_verify.RULES if a.g51 else g52_plan.RULES
     if a.seed is None:
-        a.seed = 19886 if a.g52 or a.g53 or a.g54 else 19885 if a.g51 else 19884
+        a.seed = 19886 if a.g52 or a.g53 or a.g54 or a.g55 else 19885 if a.g51 else 19884
     a.model = a.model.expanduser().resolve()
     a.out = a.out.expanduser().resolve()
     here = launch_g1.HERE.parent / "pcp_shadow"
@@ -178,7 +184,7 @@ async def execute_trial(a, trial, route, folder):
                     raise RuntimeError(f"D{device} completed the wake request without joining PCP")
             await asyncio.sleep(0.01)
         client = Namespace(**vars(a))
-        if a.g53 or a.g54:
+        if a.g53 or a.g54 or a.g55:
             client.seed = trial["seed"]
         elif a.g52:
             client.seed = g52_plan.seed_for(vars(a), trial)
@@ -215,7 +221,9 @@ def run_matrix(a, sequence, pool):
     from g5_verify import verify_trial
     from report import read_shadow
 
-    if a.g54:
+    if a.g55:
+        from g55_verify import verify
+    elif a.g54:
         from g54_verify import verify
     elif a.g53:
         from g53_verify import verify
@@ -254,7 +262,7 @@ def main(argv=None):
     pool = topology(spec)
     sequence = trials(spec)
     commands = services(a)
-    label = next((v.upper() for v in ("g51", "g52", "g53", "g54") if spec[v]), "G5")
+    label = next((v.upper() for v in ("g51", "g52", "g53", "g54", "g55") if spec[v]), "G5")
     print(f"{label} seed={a.seed} trials={len(sequence)} rules={a.rules}", flush=True)
     for width in sorted(set(pool.rules.values())):
         print(f"PCP{width} {pool.groups(width)}")
@@ -263,8 +271,10 @@ def main(argv=None):
             print(f"wave={number} {wave[0]['mode']} suffix={wave[0]['suffix']} owners={[t['owner'] for t in wave]}")
     for t in sequence:
         route = resolve(pool, t, t["suffix"])
-        detail = f" source=D{t['source']} seed={t['seed']} arm={t['arm']}" if a.g53 or a.g54 else ""
+        detail = f" source=D{t['source']} seed={t['seed']} arm={t['arm']}" if a.g53 or a.g54 or a.g55 else ""
         print(f"{trial_dir(a.out, t).name} order={route.order} shard={route.shard}{detail}")
+    if a.g55:
+        print(f"G5.5 linear backend={a.linear_backend} (mixed forward only)")
     if a.dry_run:
         for name, (cmd, device, _) in commands.items():
             print(f"{name} device={device} {shlex.join(cmd)}")
@@ -276,6 +286,27 @@ def main(argv=None):
     processes, stage = {}, "preflight"
     try:
         launch_g1.preflight(a)
+        if a.g55:
+            stage = "linear_preflight"
+            with (a.out / "linear_preflight.log").open("wb") as log:
+                command = [
+                    sys.executable,
+                    str(launch_g1.HERE / "g55_check.py"),
+                    "--model",
+                    str(a.model),
+                    "--linear-backend",
+                    a.linear_backend,
+                ]
+                check = subprocess.run(
+                    command,
+                    cwd=a.out,
+                    env=run.environment(a.d_device),
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    timeout=a.startup_timeout,
+                )
+                if check.returncode:
+                    raise RuntimeError(f"G5.5 {a.linear_backend} check failed. See {a.out}/linear_preflight.log")
         stage = "ports"
         for port in ports(a, sequence):
             with socket.socket() as sock:

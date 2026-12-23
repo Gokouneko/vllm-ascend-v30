@@ -118,10 +118,17 @@ def _check(record, rank, actual, width, background):
 def compare(reference, participants, width, background):
     """Compare logical shard order and physical decode slots. Only the owner carries decode rows."""
     _geometry(width, background)
-    _check(reference, 0, 1, width, background)
-    require(isinstance(participants, (list, tuple)) and len(participants) in (1, width), "Missing G5.4 participants")
-    for rank, receipt in enumerate(participants):
-        _check(receipt, rank, len(participants), width, background)
+    return compare_runs([reference], participants, width, background)
+
+
+def compare_runs(left, participants, width, background):
+    """Compare two independently validated groups, including a split reference for repeat checks."""
+    _geometry(width, background)
+    for group in (left, participants):
+        require(isinstance(group, (list, tuple)) and len(group) in (1, width), "Missing G5.4 participants")
+        for rank, receipt in enumerate(group):
+            _check(receipt, rank, len(group), width, background)
+    reference = dict(shards=[row for part in left for row in part["shards"]], decode=left[0]["decode"])
     return {
         name: [{key: a[key] == b[key] for key in FIELDS} for a, b in zip(reference[name], rows)]
         for name, rows in (

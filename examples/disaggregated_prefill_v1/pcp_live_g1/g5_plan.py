@@ -45,6 +45,10 @@ def details(route):
 def trials(spec):
     pool = topology(spec)
     require(spec["p_device"] >= 0 and spec["p_device"] not in pool.devices, "P needs a separate device")
+    if spec.get("g55"):
+        from g55_plan import sequence
+
+        return sequence(spec)
     if spec.get("g54"):
         from g54_plan import sequence
 

@@ -42,7 +42,7 @@ def wait_record(folder, name, timeout):
 
 @contextmanager
 def projections(model, spec, route, rank):
-    """Optional accuracy control. Preserve native dense heights and offsets, never pad attention or KV."""
+    """Control projection padding or local operators without padding attention or KV."""
     from g54_plan import MODULES
 
     n = spec["background"]
@@ -70,6 +70,10 @@ def projections(model, spec, route, rank):
                         return padded_projection(original, x, n + route.tokens, offset)
 
                     stack.enter_context(temporary_method(module, "forward", aligned))
+        if spec.get("g55"):
+            from g55_ops import operators
+
+            evidence["g55"] = stack.enter_context(operators(model, trial, spec["linear_backend"], rows))
         if trial:
             from g54_probe import layer_zero
 
@@ -136,10 +140,10 @@ class G5Worker(G2Worker):
             return False
         self._rank = self._route.rank(self._device)
         self._active_spec = self._spec
-        if self._spec.get("g53") or self._spec.get("g54"):
+        if self._spec.get("g53") or self._spec.get("g54") or self._spec.get("g55"):
             require(getattr(self, "_g53_pending", None) is None, "Incomplete G5.3 reuse sampler")
             self._active_spec = dict(self._spec, pad_projections=trial["pad_projections"])
-            if self._spec.get("g54"):
+            if self._spec.get("g54") or self._spec.get("g55"):
                 self._active_spec.update(g54_trial=trial, g54_width=self._pool.rules[trial["suffix"]])
         self._cfg = replace(G1, half=trial["suffix"] // 2)
         self._g2_folder = self._g2_root = trial_dir(root, trial)
@@ -200,7 +204,7 @@ class G5Worker(G2Worker):
             shard_hashes=hashes,
             pad_projections=self._active_spec["pad_projections"] and step.split,
         )
-        if self._spec.get("g53") or self._spec.get("g54"):
+        if self._spec.get("g53") or self._spec.get("g54") or self._spec.get("g55"):
             step.record["g53_arm"] = self._trials[self._index]["arm"]
         if self._spec.get("g52"):
             number = self._wave_number
@@ -210,7 +214,9 @@ class G5Worker(G2Worker):
             step.record.update(g52_wave=number, g52_ready_ns=ready)
         with step.model_step(), step.sampler(), projections(step.model, self._active_spec, route, 0) as evidence:
             result = call()
-        if self._spec.get("g54"):
+        if self._spec.get("g54") or self._spec.get("g55"):
+            if "g55" in evidence:
+                step.record["g55"] = evidence.pop("g55")
             step.record["g54"] = evidence
         if self._spec.get("g52"):
             step.record["mixed_start_ns"] = step.model_start
@@ -250,7 +256,9 @@ class G5Worker(G2Worker):
                 )
             wire.finish()
             traffic = counters(wire.hot, start)
-            if self._spec.get("g54"):
+            if self._spec.get("g54") or self._spec.get("g55"):
+                if "g55" in evidence:
+                    traffic["g55"] = evidence.pop("g55")
                 traffic["g54"] = evidence
             token_hash = digest(ids.cpu().tolist())
             require(token_hash == entry["shard_hashes"][rank], "Wrong helper shard")
@@ -320,7 +328,7 @@ class G5Worker(G2Worker):
             if self._rank == 0:
                 step = self._g2_step
                 if (
-                    (self._spec.get("g53") or self._spec.get("g54"))
+                    (self._spec.get("g53") or self._spec.get("g54") or self._spec.get("g55"))
                     and step is not None
                     and len(scheduler_output.scheduled_new_reqs) == 1
                     and list(scheduler_output.num_scheduled_tokens.values()) == [step.layout.block]

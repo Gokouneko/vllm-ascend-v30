@@ -1,5 +1,9 @@
 # PR #19884 · Decoder 本地续写的真实 PCP 实验
 
+**[G5.5 无补行算子对照](G55.md)** 用 `pack_g2.py --g55` 打包，[run_g55.sh](run_g55.sh) 对比旧原生、新算子整批和 PCP 分片。默认 Triton，另支持 AscendC。
+
+[G5.4 首轮分析与 G5.3 复核](G54-run1.md) 确认新增分片的首差在第 0 层 QKV 投影。D5 背景流在该层一致，只补 MLP 即可恢复该流输出，仍有新增 KV 差异。
+
 **[G5.3 首轮结果与离线复核](G53-run1.md)** 串行重现四组差异，全部投影补行后所测新增 K/V 和 logits 与原生一致。用 [run_g53-review.sh](run_g53-review.sh) 检查最高分并列和重复性，无需 NPU。
 
 **[G5.4 分投影对照](G54.md)** 分别验证 QKV、输出投影、MLP 的补行效果，比较第 0 层 QKV 输入、输出和送入注意力的 K/V。`pack_g2.py --g54` 同时打包离线复核与 [run_g54.sh](run_g54.sh)。

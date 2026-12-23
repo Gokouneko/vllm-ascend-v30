@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Run the selected BF16 backend in a separate process before any PCP participant enters a collective."""
+
+import argparse
+import json
+from pathlib import Path
+
+from g1_verify import require
+from g55_linear import load_backend
+
+
+def shapes(config):
+    hidden, intermediate = config["hidden_size"], config["intermediate_size"]
+    heads, kv = config["num_attention_heads"], config["num_key_value_heads"]
+    dim = config.get("head_dim") or hidden // heads
+    return {
+        "qkv": (hidden, (heads + 2 * kv) * dim),
+        "out": (heads * dim, hidden),
+        "gate": (hidden, 2 * intermediate),
+        "down": (intermediate, hidden),
+    }
+
+
+def exercise(linear, config, device, heights=(1024, 1032, 2056, 4104)):
+    """One-hot rows pick exact columns, including the last row of each non-aligned shape."""
+    import torch
+
+    rng = torch.Generator(device="cpu").manual_seed(19886)
+    with torch.inference_mode():
+        for key, (k, n) in shapes(config).items():
+            w = torch.empty((n, k), dtype=torch.bfloat16).uniform_(-1, 1, generator=rng)
+            weight = w.to(device)
+            for m in heights:
+                print(f"Checking {key} M={m} K={k} N={n}", flush=True)
+                indices = torch.arange(m) % k
+                x = torch.zeros((m, k), dtype=w.dtype)
+                x[torch.arange(m), indices] = 1
+                y = linear(x.to(device), weight)
+                require(
+                    y.shape == (m, n)
+                    and y.device == weight.device
+                    and y.dtype == w.dtype
+                    and torch.equal(y.cpu(), w.t().index_select(0, indices)),
+                    f"G5.5 {key} failed the one-hot projection test at M={m}",
+                )
+                del y
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model", required=True, type=Path)
+    parser.add_argument("--linear-backend", choices=("triton", "ascendc"), default="triton")
+    args = parser.parse_args()
+    import torch
+    import torch_npu  # noqa: F401
+    import vllm.envs as envs
+
+    require(not envs.VLLM_BATCH_INVARIANT, "Disable global batch invariance to preserve the original baseline")
+    torch.npu.set_device(0)
+    config = json.loads((args.model / "config.json").read_text())
+    exercise(load_backend(args.linear_backend), config, "npu:0")
+    print(f"G5.5 {args.linear_backend} preflight passed")
+
+
+if __name__ == "__main__":
+    main()
