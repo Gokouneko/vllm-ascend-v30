@@ -93,7 +93,7 @@ def verify_trial(root, spec, trial):
     salt = cache_salt(spec["nonce"], trial["index"])
     require(all(r["cache_salt"] == salt for r in rows), "Wrong trial cache salt")
     mode, suffix, n = trial["mode"], trial["suffix"], spec["background"]
-    if spec.get("g53") or spec.get("g54") or spec.get("g55"):
+    if spec.get("g53") or spec.get("g54") or spec.get("g55") or spec.get("g56"):
         spec = dict(spec, seed=trial["seed"], pad_projections=trial["pad_projections"])
     elif spec.get("g52"):
         from g52_plan import seed_for
@@ -171,6 +171,10 @@ def verify_trial(root, spec, trial):
 
 def verify(root):
     spec = _read(root / "plan.json")
+    if spec.get("g56"):
+        from g56_verify import verify as verify_replay
+
+        return verify_replay(root)
     if spec.get("g55"):
         from g55_verify import verify as verify_operators
 
@@ -228,5 +232,7 @@ if __name__ == "__main__":
         summary = verify(root)
     print(json.dumps(summary, indent=2))
     raise SystemExit(
-        0 if summary["status"] in ("G5_PASS", "G51_PASS", "G52_PASS", "G53_PASS", "G54_PASS", "G55_PASS") else 1
+        0
+        if summary["status"] in ("G5_PASS", "G51_PASS", "G52_PASS", "G53_PASS", "G54_PASS", "G55_PASS", "G56_PASS")
+        else 1
     )

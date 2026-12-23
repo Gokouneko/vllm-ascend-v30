@@ -70,7 +70,7 @@ def make_linear(module, backend):
     require(w.shape == (module.output_size, module.input_size) and w.dtype == torch.bfloat16, "Invalid G5.5 weight")
     if b is not None:
         require(b.shape == (w.shape[0],) and b.device == w.device and b.dtype == w.dtype, "Invalid G5.5 bias")
-    linear = load_backend(backend)
+    linear = backend if callable(backend) else load_backend(backend)
     weight = _nd(w.detach())
     bias = None if b is None or module.skip_bias_add else _nd(b.detach())
     returned_bias = b if module.skip_bias_add else None

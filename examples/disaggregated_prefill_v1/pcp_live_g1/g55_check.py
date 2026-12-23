@@ -50,6 +50,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", required=True, type=Path)
     parser.add_argument("--linear-backend", choices=("triton", "ascendc"), default="triton")
+    parser.add_argument("--tile-k", type=int, nargs="+", choices=(64, 128, 256))
     args = parser.parse_args()
     import torch
     import torch_npu  # noqa: F401
@@ -59,7 +60,13 @@ def main():
     torch.npu.set_device(0)
     config = json.loads((args.model / "config.json").read_text())
     exercise(load_backend(args.linear_backend), config, "npu:0")
-    print(f"G5.5 {args.linear_backend} preflight passed")
+    if args.tile_k:
+        from g56_tile import fixed_linear
+
+        for block in args.tile_k:
+            print(f"Checking G5.6 fixed K={block}", flush=True)
+            exercise(fixed_linear(block), config, "npu:0")
+    print(f"{args.linear_backend} preflight passed")
 
 
 if __name__ == "__main__":

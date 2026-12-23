@@ -212,8 +212,19 @@ class G5Worker(G2Worker):
                 folder.parent, number, self._waves[number], self._trials[self._index], self._spec["timeout"]
             )
             step.record.update(g52_wave=number, g52_ready_ns=ready)
-        with step.model_step(), step.sampler(), projections(step.model, self._active_spec, route, 0) as evidence:
+        with ExitStack() as stack:
+            if self._spec.get("g56"):
+                from g56_probe import capture
+
+                require(route.width == 1 and not step.split, "G5.6 only replays native mixed steps")
+                snapshot = stack.enter_context(capture(step.model, step.n + route.tokens))
+            stack.enter_context(step.model_step())
+            stack.enter_context(step.sampler())
+            evidence = stack.enter_context(projections(step.model, self._active_spec, route, 0))
             result = call()
+        if self._spec.get("g56"):
+            # Run after the serving forward and outside all hooks, including the mixed row counter.
+            step.record["g56"] = snapshot.replay(step.n, self._trials[self._index], self._spec["tile_k"])
         if self._spec.get("g54") or self._spec.get("g55"):
             if "g55" in evidence:
                 step.record["g55"] = evidence.pop("g55")
