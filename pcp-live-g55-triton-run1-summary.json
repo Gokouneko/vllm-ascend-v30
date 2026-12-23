@@ -1,0 +1,4941 @@
+{
+  "status": "G55_CANDIDATE",
+  "linear_backend": "triton",
+  "devices": [
+    4,
+    5,
+    6,
+    7
+  ],
+  "trials": 20,
+  "pcp_trials": 14,
+  "cases": [
+    {
+      "source": 7,
+      "owner": 7,
+      "suffix": 4096,
+      "seed": 19893,
+      "stream": null,
+      "shard_order": [
+        7,
+        4,
+        5,
+        6
+      ],
+      "comparisons": {
+        "split": {
+          "owner": 7,
+          "suffix": 4096,
+          "trials": [
+            0,
+            1
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": true,
+          "same_ordered_decode_top1": true,
+          "reuse_hits": [
+            12288,
+            12288
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              1,
+              2,
+              4,
+              5
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": 0,
+              "last": 0,
+              "changed": 1
+            }
+          },
+          "background": [],
+          "same_outputs": false,
+          "same_target_prompts": true,
+          "numeric": {
+            "first_kv_layer": 0,
+            "first_numeric_kv_layer": 0,
+            "changed_kv_tensors": 56,
+            "changed_k_layers": 28,
+            "changed_v_layers": 28,
+            "kv_values": 234881024,
+            "different_values": 170204643,
+            "different_numeric": 170204643,
+            "worst_relative_l2": {
+              "layer": 14,
+              "field": "v",
+              "values": 4194304,
+              "different_values": 3623478,
+              "different_numeric": 3623478,
+              "max_abs": 0.2333984375,
+              "relative_l2": 0.016721067993141474,
+              "first_at": [
+                168,
+                0,
+                0
+              ]
+            },
+            "worst_max_abs": {
+              "layer": 26,
+              "field": "v",
+              "values": 4194304,
+              "different_values": 3440902,
+              "different_numeric": 3440902,
+              "max_abs": 3.5,
+              "relative_l2": 0.011677762401309109,
+              "first_at": [
+                168,
+                0,
+                1
+              ]
+            },
+            "reuse_logits": {
+              "values": 151936,
+              "different_values": 128249,
+              "different_numeric": 128249,
+              "max_abs": 0.125,
+              "relative_l2": 0.010684780071742464,
+              "top1_match": false,
+              "margin": [
+                0.0,
+                0.125
+              ],
+              "output_match": false
+            }
+          },
+          "append_logits": {
+            "values": 151936,
+            "different_values": 137342,
+            "different_numeric": 137342,
+            "max_abs": 0.125,
+            "relative_l2": 0.007278431891924596,
+            "top1_match": true,
+            "margin": [
+              0.625,
+              0.5625
+            ],
+            "output_match": true
+          },
+          "operators": [],
+          "projections": [],
+          "layer_zero": {
+            "shards": [
+              {
+                "qkv_in": true,
+                "qkv_out": false,
+                "k": false,
+                "v": false
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": false,
+                "k": false,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": false,
+                "k": false,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": false,
+                "k": false,
+                "v": true
+              }
+            ],
+            "decode": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ]
+          },
+          "focus_layer_zero": null,
+          "target_tensors_equal": false,
+          "exact": false
+        },
+        "padded": {
+          "owner": 7,
+          "suffix": 4096,
+          "trials": [
+            0,
+            2
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": true,
+          "same_ordered_decode_top1": true,
+          "reuse_hits": [
+            12288,
+            12288
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              1,
+              2,
+              4,
+              5
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [],
+          "same_outputs": true,
+          "same_target_prompts": true,
+          "numeric": {
+            "first_kv_layer": null,
+            "first_numeric_kv_layer": null,
+            "changed_kv_tensors": 0,
+            "changed_k_layers": 0,
+            "changed_v_layers": 0,
+            "kv_values": 234881024,
+            "different_values": 0,
+            "different_numeric": 0,
+            "worst_relative_l2": null,
+            "worst_max_abs": null,
+            "reuse_logits": {
+              "values": 151936,
+              "different_values": 0,
+              "different_numeric": 0,
+              "max_abs": 0.0,
+              "relative_l2": 0.0,
+              "top1_match": true,
+              "margin": [
+                0.0,
+                0.0
+              ],
+              "output_match": true
+            }
+          },
+          "append_logits": {
+            "values": 151936,
+            "different_values": 0,
+            "different_numeric": 0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0,
+            "top1_match": true,
+            "margin": [
+              0.625,
+              0.625
+            ],
+            "output_match": true
+          },
+          "operators": [],
+          "projections": [
+            "qkv",
+            "out",
+            "mlp"
+          ],
+          "layer_zero": {
+            "shards": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ],
+            "decode": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ]
+          },
+          "focus_layer_zero": null,
+          "target_tensors_equal": true,
+          "exact": true
+        },
+        "qkv": {
+          "owner": 7,
+          "suffix": 4096,
+          "trials": [
+            0,
+            3
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": true,
+          "same_ordered_decode_top1": true,
+          "reuse_hits": [
+            12288,
+            12288
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              1,
+              2,
+              4,
+              5
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": 0,
+              "last": 0,
+              "changed": 1
+            }
+          },
+          "background": [],
+          "same_outputs": false,
+          "same_target_prompts": true,
+          "numeric": {
+            "first_kv_layer": 1,
+            "first_numeric_kv_layer": 1,
+            "changed_kv_tensors": 54,
+            "changed_k_layers": 27,
+            "changed_v_layers": 27,
+            "kv_values": 234881024,
+            "different_values": 167171385,
+            "different_numeric": 167171385,
+            "worst_relative_l2": {
+              "layer": 14,
+              "field": "v",
+              "values": 4194304,
+              "different_values": 3620007,
+              "different_numeric": 3620007,
+              "max_abs": 0.265625,
+              "relative_l2": 0.016589703334811048,
+              "first_at": [
+                168,
+                0,
+                0
+              ]
+            },
+            "worst_max_abs": {
+              "layer": 25,
+              "field": "v",
+              "values": 4194304,
+              "different_values": 3437329,
+              "different_numeric": 3437329,
+              "max_abs": 3.75,
+              "relative_l2": 0.011249572239666017,
+              "first_at": [
+                168,
+                0,
+                0
+              ]
+            },
+            "reuse_logits": {
+              "values": 151936,
+              "different_values": 150595,
+              "different_numeric": 150595,
+              "max_abs": 0.28125,
+              "relative_l2": 0.04931995432339534,
+              "top1_match": false,
+              "margin": [
+                0.0,
+                0.125
+              ],
+              "output_match": false
+            }
+          },
+          "append_logits": {
+            "values": 151936,
+            "different_values": 50356,
+            "different_numeric": 50356,
+            "max_abs": 0.0625,
+            "relative_l2": 0.0029328097656231965,
+            "top1_match": true,
+            "margin": [
+              0.625,
+              0.5625
+            ],
+            "output_match": true
+          },
+          "operators": [
+            "qkv"
+          ],
+          "projections": [],
+          "layer_zero": {
+            "shards": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ],
+            "decode": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ]
+          },
+          "focus_layer_zero": null,
+          "target_tensors_equal": false,
+          "exact": false
+        },
+        "out_mlp": {
+          "owner": 7,
+          "suffix": 4096,
+          "trials": [
+            0,
+            4
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": true,
+          "same_ordered_decode_top1": true,
+          "reuse_hits": [
+            12288,
+            12288
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              1,
+              2,
+              4,
+              5
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": 0,
+              "last": 0,
+              "changed": 1
+            }
+          },
+          "background": [],
+          "same_outputs": false,
+          "same_target_prompts": true,
+          "numeric": {
+            "first_kv_layer": 0,
+            "first_numeric_kv_layer": 0,
+            "changed_kv_tensors": 56,
+            "changed_k_layers": 28,
+            "changed_v_layers": 28,
+            "kv_values": 234881024,
+            "different_values": 170014121,
+            "different_numeric": 170014121,
+            "worst_relative_l2": {
+              "layer": 14,
+              "field": "v",
+              "values": 4194304,
+              "different_values": 3624228,
+              "different_numeric": 3624228,
+              "max_abs": 0.25,
+              "relative_l2": 0.016759002821788237,
+              "first_at": [
+                168,
+                0,
+                0
+              ]
+            },
+            "worst_max_abs": {
+              "layer": 25,
+              "field": "v",
+              "values": 4194304,
+              "different_values": 3438968,
+              "different_numeric": 3438968,
+              "max_abs": 3.5,
+              "relative_l2": 0.01134292196507572,
+              "first_at": [
+                168,
+                0,
+                1
+              ]
+            },
+            "reuse_logits": {
+              "values": 151936,
+              "different_values": 147540,
+              "different_numeric": 147540,
+              "max_abs": 0.21875,
+              "relative_l2": 0.030797859357182298,
+              "top1_match": false,
+              "margin": [
+                0.0,
+                0.125
+              ],
+              "output_match": false
+            }
+          },
+          "append_logits": {
+            "values": 151936,
+            "different_values": 128886,
+            "different_numeric": 128886,
+            "max_abs": 0.125,
+            "relative_l2": 0.006795912503984027,
+            "top1_match": true,
+            "margin": [
+              0.625,
+              0.5625
+            ],
+            "output_match": true
+          },
+          "operators": [
+            "out",
+            "gate",
+            "down"
+          ],
+          "projections": [],
+          "layer_zero": {
+            "shards": [
+              {
+                "qkv_in": true,
+                "qkv_out": false,
+                "k": false,
+                "v": false
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": false,
+                "k": false,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": false,
+                "k": false,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": false,
+                "k": false,
+                "v": true
+              }
+            ],
+            "decode": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ]
+          },
+          "focus_layer_zero": null,
+          "target_tensors_equal": false,
+          "exact": false
+        },
+        "qkv_out_gate": {
+          "owner": 7,
+          "suffix": 4096,
+          "trials": [
+            0,
+            5
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            12288,
+            12288
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              6,
+              7
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              1,
+              2,
+              4,
+              5
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": 0,
+              "last": 0,
+              "changed": 1
+            }
+          },
+          "background": [],
+          "same_outputs": false,
+          "same_target_prompts": true,
+          "numeric": {
+            "first_kv_layer": 1,
+            "first_numeric_kv_layer": 1,
+            "changed_kv_tensors": 54,
+            "changed_k_layers": 27,
+            "changed_v_layers": 27,
+            "kv_values": 234881024,
+            "different_values": 143333148,
+            "different_numeric": 143333148,
+            "worst_relative_l2": {
+              "layer": 14,
+              "field": "v",
+              "values": 4194304,
+              "different_values": 3117205,
+              "different_numeric": 3117205,
+              "max_abs": 0.21875,
+              "relative_l2": 0.015272877762648482,
+              "first_at": [
+                712,
+                0,
+                1
+              ]
+            },
+            "worst_max_abs": {
+              "layer": 25,
+              "field": "v",
+              "values": 4194304,
+              "different_values": 2960627,
+              "different_numeric": 2960627,
+              "max_abs": 3.25,
+              "relative_l2": 0.010422627072221705,
+              "first_at": [
+                712,
+                0,
+                0
+              ]
+            },
+            "reuse_logits": {
+              "values": 151936,
+              "different_values": 147766,
+              "different_numeric": 147766,
+              "max_abs": 0.21875,
+              "relative_l2": 0.032879682544939746,
+              "top1_match": false,
+              "margin": [
+                0.0,
+                0.125
+              ],
+              "output_match": false
+            }
+          },
+          "append_logits": {
+            "values": 151936,
+            "different_values": 89586,
+            "different_numeric": 89586,
+            "max_abs": 0.09375,
+            "relative_l2": 0.004115446052534524,
+            "top1_match": true,
+            "margin": [
+              0.625,
+              0.5625
+            ],
+            "output_match": true
+          },
+          "operators": [
+            "qkv",
+            "out",
+            "gate"
+          ],
+          "projections": [],
+          "layer_zero": {
+            "shards": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ],
+            "decode": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": false,
+                "qkv_out": false,
+                "k": false,
+                "v": false
+              },
+              {
+                "qkv_in": false,
+                "qkv_out": false,
+                "k": false,
+                "v": false
+              }
+            ]
+          },
+          "focus_layer_zero": null,
+          "target_tensors_equal": false,
+          "exact": false
+        },
+        "native_candidate": {
+          "owner": 7,
+          "suffix": 4096,
+          "trials": [
+            0,
+            6
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            12288,
+            12288
+          ],
+          "kv_checked": [
+            false,
+            false
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              3,
+              6
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              1,
+              2,
+              4,
+              5
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": 0,
+              "last": 0,
+              "changed": 1
+            }
+          },
+          "background": [],
+          "same_outputs": false,
+          "same_target_prompts": true,
+          "numeric": {
+            "first_kv_layer": 1,
+            "first_numeric_kv_layer": 1,
+            "changed_kv_tensors": 54,
+            "changed_k_layers": 27,
+            "changed_v_layers": 27,
+            "kv_values": 234881024,
+            "different_values": 143333148,
+            "different_numeric": 143333148,
+            "worst_relative_l2": {
+              "layer": 14,
+              "field": "v",
+              "values": 4194304,
+              "different_values": 3117205,
+              "different_numeric": 3117205,
+              "max_abs": 0.21875,
+              "relative_l2": 0.015272877762648482,
+              "first_at": [
+                712,
+                0,
+                1
+              ]
+            },
+            "worst_max_abs": {
+              "layer": 25,
+              "field": "v",
+              "values": 4194304,
+              "different_values": 2960627,
+              "different_numeric": 2960627,
+              "max_abs": 3.25,
+              "relative_l2": 0.010422627072221705,
+              "first_at": [
+                712,
+                0,
+                0
+              ]
+            },
+            "reuse_logits": {
+              "values": 151936,
+              "different_values": 147766,
+              "different_numeric": 147766,
+              "max_abs": 0.21875,
+              "relative_l2": 0.032879682544939746,
+              "top1_match": false,
+              "margin": [
+                0.0,
+                0.125
+              ],
+              "output_match": false
+            }
+          },
+          "append_logits": {
+            "values": 151936,
+            "different_values": 89586,
+            "different_numeric": 89586,
+            "max_abs": 0.09375,
+            "relative_l2": 0.004115446052534524,
+            "top1_match": true,
+            "margin": [
+              0.625,
+              0.5625
+            ],
+            "output_match": true
+          },
+          "operators": [
+            "qkv",
+            "out",
+            "gate",
+            "down"
+          ],
+          "projections": [],
+          "layer_zero": {
+            "shards": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ],
+            "decode": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": false,
+                "qkv_out": false,
+                "k": false,
+                "v": false
+              },
+              {
+                "qkv_in": false,
+                "qkv_out": false,
+                "k": false,
+                "v": false
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": false,
+                "qkv_out": false,
+                "k": false,
+                "v": false
+              },
+              {
+                "qkv_in": false,
+                "qkv_out": false,
+                "k": false,
+                "v": false
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ]
+          },
+          "focus_layer_zero": null,
+          "target_tensors_equal": false,
+          "exact": false
+        },
+        "candidate": {
+          "owner": 7,
+          "suffix": 4096,
+          "trials": [
+            0,
+            7
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            12288,
+            12288
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              3,
+              6
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              1,
+              2,
+              4,
+              5
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": 0,
+              "last": 0,
+              "changed": 1
+            }
+          },
+          "background": [],
+          "same_outputs": false,
+          "same_target_prompts": true,
+          "numeric": {
+            "first_kv_layer": 1,
+            "first_numeric_kv_layer": 1,
+            "changed_kv_tensors": 54,
+            "changed_k_layers": 27,
+            "changed_v_layers": 27,
+            "kv_values": 234881024,
+            "different_values": 143333148,
+            "different_numeric": 143333148,
+            "worst_relative_l2": {
+              "layer": 14,
+              "field": "v",
+              "values": 4194304,
+              "different_values": 3117205,
+              "different_numeric": 3117205,
+              "max_abs": 0.21875,
+              "relative_l2": 0.015272877762648482,
+              "first_at": [
+                712,
+                0,
+                1
+              ]
+            },
+            "worst_max_abs": {
+              "layer": 25,
+              "field": "v",
+              "values": 4194304,
+              "different_values": 2960627,
+              "different_numeric": 2960627,
+              "max_abs": 3.25,
+              "relative_l2": 0.010422627072221705,
+              "first_at": [
+                712,
+                0,
+                0
+              ]
+            },
+            "reuse_logits": {
+              "values": 151936,
+              "different_values": 147766,
+              "different_numeric": 147766,
+              "max_abs": 0.21875,
+              "relative_l2": 0.032879682544939746,
+              "top1_match": false,
+              "margin": [
+                0.0,
+                0.125
+              ],
+              "output_match": false
+            }
+          },
+          "append_logits": {
+            "values": 151936,
+            "different_values": 89586,
+            "different_numeric": 89586,
+            "max_abs": 0.09375,
+            "relative_l2": 0.004115446052534524,
+            "top1_match": true,
+            "margin": [
+              0.625,
+              0.5625
+            ],
+            "output_match": true
+          },
+          "operators": [
+            "qkv",
+            "out",
+            "gate",
+            "down"
+          ],
+          "projections": [],
+          "layer_zero": {
+            "shards": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ],
+            "decode": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": false,
+                "qkv_out": false,
+                "k": false,
+                "v": false
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": false,
+                "qkv_out": false,
+                "k": false,
+                "v": false
+              },
+              {
+                "qkv_in": false,
+                "qkv_out": false,
+                "k": false,
+                "v": false
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ]
+          },
+          "focus_layer_zero": null,
+          "target_tensors_equal": false,
+          "exact": false
+        },
+        "candidate_repeat": {
+          "owner": 7,
+          "suffix": 4096,
+          "trials": [
+            0,
+            8
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": true,
+          "same_ordered_decode_top1": true,
+          "reuse_hits": [
+            12288,
+            12288
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              1,
+              2,
+              4,
+              5
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": 0,
+              "last": 0,
+              "changed": 1
+            }
+          },
+          "background": [],
+          "same_outputs": false,
+          "same_target_prompts": true,
+          "numeric": {
+            "first_kv_layer": 1,
+            "first_numeric_kv_layer": 1,
+            "changed_kv_tensors": 54,
+            "changed_k_layers": 27,
+            "changed_v_layers": 27,
+            "kv_values": 234881024,
+            "different_values": 143333148,
+            "different_numeric": 143333148,
+            "worst_relative_l2": {
+              "layer": 14,
+              "field": "v",
+              "values": 4194304,
+              "different_values": 3117205,
+              "different_numeric": 3117205,
+              "max_abs": 0.21875,
+              "relative_l2": 0.015272877762648482,
+              "first_at": [
+                712,
+                0,
+                1
+              ]
+            },
+            "worst_max_abs": {
+              "layer": 25,
+              "field": "v",
+              "values": 4194304,
+              "different_values": 2960627,
+              "different_numeric": 2960627,
+              "max_abs": 3.25,
+              "relative_l2": 0.010422627072221705,
+              "first_at": [
+                712,
+                0,
+                0
+              ]
+            },
+            "reuse_logits": {
+              "values": 151936,
+              "different_values": 147766,
+              "different_numeric": 147766,
+              "max_abs": 0.21875,
+              "relative_l2": 0.032879682544939746,
+              "top1_match": false,
+              "margin": [
+                0.0,
+                0.125
+              ],
+              "output_match": false
+            }
+          },
+          "append_logits": {
+            "values": 151936,
+            "different_values": 89586,
+            "different_numeric": 89586,
+            "max_abs": 0.09375,
+            "relative_l2": 0.004115446052534524,
+            "top1_match": true,
+            "margin": [
+              0.625,
+              0.5625
+            ],
+            "output_match": true
+          },
+          "operators": [
+            "qkv",
+            "out",
+            "gate",
+            "down"
+          ],
+          "projections": [],
+          "layer_zero": {
+            "shards": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ],
+            "decode": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ]
+          },
+          "focus_layer_zero": null,
+          "target_tensors_equal": false,
+          "exact": false
+        },
+        "native_repeat": {
+          "owner": 7,
+          "suffix": 4096,
+          "trials": [
+            0,
+            9
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            12288,
+            12288
+          ],
+          "kv_checked": [
+            false,
+            false
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              3,
+              6,
+              7
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              1,
+              2,
+              4,
+              5
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [],
+          "same_outputs": true,
+          "same_target_prompts": true,
+          "numeric": {
+            "first_kv_layer": null,
+            "first_numeric_kv_layer": null,
+            "changed_kv_tensors": 0,
+            "changed_k_layers": 0,
+            "changed_v_layers": 0,
+            "kv_values": 234881024,
+            "different_values": 0,
+            "different_numeric": 0,
+            "worst_relative_l2": null,
+            "worst_max_abs": null,
+            "reuse_logits": {
+              "values": 151936,
+              "different_values": 0,
+              "different_numeric": 0,
+              "max_abs": 0.0,
+              "relative_l2": 0.0,
+              "top1_match": true,
+              "margin": [
+                0.0,
+                0.0
+              ],
+              "output_match": true
+            }
+          },
+          "append_logits": {
+            "values": 151936,
+            "different_values": 0,
+            "different_numeric": 0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0,
+            "top1_match": true,
+            "margin": [
+              0.625,
+              0.625
+            ],
+            "output_match": true
+          },
+          "operators": [],
+          "projections": [],
+          "layer_zero": {
+            "shards": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ],
+            "decode": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": false,
+                "qkv_out": false,
+                "k": false,
+                "v": false
+              },
+              {
+                "qkv_in": false,
+                "qkv_out": false,
+                "k": false,
+                "v": false
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": false,
+                "qkv_out": false,
+                "k": false,
+                "v": false
+              },
+              {
+                "qkv_in": false,
+                "qkv_out": false,
+                "k": false,
+                "v": false
+              }
+            ]
+          },
+          "focus_layer_zero": null,
+          "target_tensors_equal": true,
+          "exact": true
+        }
+      },
+      "candidate_vs_native_candidate": {
+        "owner": 7,
+        "suffix": 4096,
+        "trials": [
+          6,
+          7
+        ],
+        "same_warm_prefix": true,
+        "same_ordered_decode_inputs": false,
+        "same_ordered_decode_top1": false,
+        "reuse_hits": [
+          12288,
+          12288
+        ],
+        "kv_checked": [
+          false,
+          true
+        ],
+        "context": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "aligned": false
+        },
+        "targets": {
+          "prime": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "append": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "reuse": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          }
+        },
+        "background": [],
+        "same_outputs": true,
+        "same_target_prompts": true,
+        "numeric": {
+          "first_kv_layer": null,
+          "first_numeric_kv_layer": null,
+          "changed_kv_tensors": 0,
+          "changed_k_layers": 0,
+          "changed_v_layers": 0,
+          "kv_values": 234881024,
+          "different_values": 0,
+          "different_numeric": 0,
+          "worst_relative_l2": null,
+          "worst_max_abs": null,
+          "reuse_logits": {
+            "values": 151936,
+            "different_values": 0,
+            "different_numeric": 0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0,
+            "top1_match": true,
+            "margin": [
+              0.125,
+              0.125
+            ],
+            "output_match": true
+          }
+        },
+        "append_logits": {
+          "values": 151936,
+          "different_values": 0,
+          "different_numeric": 0,
+          "max_abs": 0.0,
+          "relative_l2": 0.0,
+          "top1_match": true,
+          "margin": [
+            0.5625,
+            0.5625
+          ],
+          "output_match": true
+        },
+        "operators": [
+          "qkv",
+          "out",
+          "gate",
+          "down"
+        ],
+        "projections": [],
+        "layer_zero": {
+          "shards": [
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            }
+          ],
+          "decode": [
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": false,
+              "qkv_out": false,
+              "k": false,
+              "v": false
+            },
+            {
+              "qkv_in": false,
+              "qkv_out": false,
+              "k": false,
+              "v": false
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            }
+          ]
+        },
+        "focus_layer_zero": null,
+        "target_tensors_equal": true,
+        "exact": true
+      },
+      "candidate_vs_repeat": {
+        "owner": 7,
+        "suffix": 4096,
+        "trials": [
+          7,
+          8
+        ],
+        "same_warm_prefix": true,
+        "same_ordered_decode_inputs": false,
+        "same_ordered_decode_top1": false,
+        "reuse_hits": [
+          12288,
+          12288
+        ],
+        "kv_checked": [
+          true,
+          true
+        ],
+        "context": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            3,
+            6
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "aligned": false
+        },
+        "targets": {
+          "prime": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "append": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "reuse": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          }
+        },
+        "background": [],
+        "same_outputs": true,
+        "same_target_prompts": true,
+        "numeric": {
+          "first_kv_layer": null,
+          "first_numeric_kv_layer": null,
+          "changed_kv_tensors": 0,
+          "changed_k_layers": 0,
+          "changed_v_layers": 0,
+          "kv_values": 234881024,
+          "different_values": 0,
+          "different_numeric": 0,
+          "worst_relative_l2": null,
+          "worst_max_abs": null,
+          "reuse_logits": {
+            "values": 151936,
+            "different_values": 0,
+            "different_numeric": 0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0,
+            "top1_match": true,
+            "margin": [
+              0.125,
+              0.125
+            ],
+            "output_match": true
+          }
+        },
+        "append_logits": {
+          "values": 151936,
+          "different_values": 0,
+          "different_numeric": 0,
+          "max_abs": 0.0,
+          "relative_l2": 0.0,
+          "top1_match": true,
+          "margin": [
+            0.5625,
+            0.5625
+          ],
+          "output_match": true
+        },
+        "operators": [
+          "qkv",
+          "out",
+          "gate",
+          "down"
+        ],
+        "projections": [],
+        "layer_zero": {
+          "shards": [
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            }
+          ],
+          "decode": [
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": false,
+              "qkv_out": false,
+              "k": false,
+              "v": false
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": false,
+              "qkv_out": false,
+              "k": false,
+              "v": false
+            },
+            {
+              "qkv_in": false,
+              "qkv_out": false,
+              "k": false,
+              "v": false
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            }
+          ]
+        },
+        "focus_layer_zero": null,
+        "target_tensors_equal": true,
+        "exact": true
+      },
+      "controls_exact": true,
+      "consistent": true,
+      "compatible": false
+    },
+    {
+      "source": 5,
+      "owner": 5,
+      "suffix": 2048,
+      "seed": 19891,
+      "stream": 0,
+      "shard_order": [
+        5,
+        4
+      ],
+      "comparisons": {
+        "split": {
+          "owner": 5,
+          "suffix": 2048,
+          "trials": [
+            10,
+            11
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            10240,
+            10240
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              3,
+              5
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              2,
+              4,
+              6,
+              7
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [
+            {
+              "stream": 0,
+              "mixed": {
+                "left": [
+                  {
+                    "slot": 0,
+                    "position": 37
+                  }
+                ],
+                "right": [
+                  {
+                    "slot": 0,
+                    "position": 37
+                  }
+                ]
+              },
+              "first_vs_mixed": {
+                "left": "at",
+                "right": "at"
+              },
+              "received_before_append": [
+                36,
+                36
+              ],
+              "first_received_before_both_appends": false,
+              "first": 37,
+              "last": 127,
+              "changed": 87
+            }
+          ],
+          "same_outputs": false,
+          "same_target_prompts": true,
+          "numeric": {
+            "first_kv_layer": 0,
+            "first_numeric_kv_layer": 0,
+            "changed_kv_tensors": 56,
+            "changed_k_layers": 28,
+            "changed_v_layers": 28,
+            "kv_values": 117440512,
+            "different_values": 88577981,
+            "different_numeric": 88577981,
+            "worst_relative_l2": {
+              "layer": 14,
+              "field": "v",
+              "values": 2097152,
+              "different_values": 1883740,
+              "different_numeric": 1883740,
+              "max_abs": 0.625,
+              "relative_l2": 0.01667745025628081,
+              "first_at": [
+                0,
+                0,
+                0
+              ]
+            },
+            "worst_max_abs": {
+              "layer": 10,
+              "field": "k",
+              "values": 2097152,
+              "different_values": 1638473,
+              "different_numeric": 1638473,
+              "max_abs": 3.5,
+              "relative_l2": 0.004738655987874551,
+              "first_at": [
+                0,
+                0,
+                0
+              ]
+            },
+            "reuse_logits": {
+              "values": 151936,
+              "different_values": 126092,
+              "different_numeric": 126092,
+              "max_abs": 0.125,
+              "relative_l2": 0.006125833328732742,
+              "top1_match": true,
+              "margin": [
+                1.125,
+                1.0625
+              ],
+              "output_match": true
+            }
+          },
+          "append_logits": {
+            "values": 151936,
+            "different_values": 82892,
+            "different_numeric": 82892,
+            "max_abs": 0.125,
+            "relative_l2": 0.004337319731405297,
+            "top1_match": true,
+            "margin": [
+              0.25,
+              0.25
+            ],
+            "output_match": true
+          },
+          "focus": {
+            "left": [
+              {
+                "slot": 0,
+                "position": 37
+              }
+            ],
+            "right": [
+              {
+                "slot": 0,
+                "position": 37
+              }
+            ],
+            "comparable": true,
+            "logits": {
+              "values": 151936,
+              "different_values": 140606,
+              "different_numeric": 140606,
+              "max_abs": 0.22265625,
+              "relative_l2": 0.020141738211223312,
+              "top1_match": false,
+              "margin": [
+                0.125,
+                0.0
+              ],
+              "output_match": false
+            }
+          },
+          "operators": [],
+          "projections": [],
+          "layer_zero": {
+            "shards": [
+              {
+                "qkv_in": true,
+                "qkv_out": false,
+                "k": false,
+                "v": false
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": false,
+                "k": false,
+                "v": true
+              }
+            ],
+            "decode": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": false,
+                "qkv_out": false,
+                "k": false,
+                "v": false
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": false,
+                "qkv_out": false,
+                "k": false,
+                "v": false
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ]
+          },
+          "focus_layer_zero": {
+            "qkv_in": true,
+            "qkv_out": true,
+            "k": true,
+            "v": true,
+            "logits_equal": false
+          },
+          "target_tensors_equal": false,
+          "exact": false
+        },
+        "padded": {
+          "owner": 5,
+          "suffix": 2048,
+          "trials": [
+            10,
+            12
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": true,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            10240,
+            10240
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              3
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              2,
+              4,
+              6,
+              7
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [],
+          "same_outputs": true,
+          "same_target_prompts": true,
+          "numeric": {
+            "first_kv_layer": null,
+            "first_numeric_kv_layer": null,
+            "changed_kv_tensors": 0,
+            "changed_k_layers": 0,
+            "changed_v_layers": 0,
+            "kv_values": 117440512,
+            "different_values": 0,
+            "different_numeric": 0,
+            "worst_relative_l2": null,
+            "worst_max_abs": null,
+            "reuse_logits": {
+              "values": 151936,
+              "different_values": 0,
+              "different_numeric": 0,
+              "max_abs": 0.0,
+              "relative_l2": 0.0,
+              "top1_match": true,
+              "margin": [
+                1.125,
+                1.125
+              ],
+              "output_match": true
+            }
+          },
+          "append_logits": {
+            "values": 151936,
+            "different_values": 0,
+            "different_numeric": 0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0,
+            "top1_match": true,
+            "margin": [
+              0.25,
+              0.25
+            ],
+            "output_match": true
+          },
+          "focus": {
+            "left": [
+              {
+                "slot": 0,
+                "position": 37
+              }
+            ],
+            "right": [
+              {
+                "slot": 0,
+                "position": 37
+              }
+            ],
+            "comparable": true,
+            "logits": {
+              "values": 151936,
+              "different_values": 0,
+              "different_numeric": 0,
+              "max_abs": 0.0,
+              "relative_l2": 0.0,
+              "top1_match": true,
+              "margin": [
+                0.125,
+                0.125
+              ],
+              "output_match": true
+            }
+          },
+          "operators": [],
+          "projections": [
+            "qkv",
+            "out",
+            "mlp"
+          ],
+          "layer_zero": {
+            "shards": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ],
+            "decode": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ]
+          },
+          "focus_layer_zero": {
+            "qkv_in": true,
+            "qkv_out": true,
+            "k": true,
+            "v": true,
+            "logits_equal": true
+          },
+          "target_tensors_equal": true,
+          "exact": true
+        },
+        "qkv": {
+          "owner": 5,
+          "suffix": 2048,
+          "trials": [
+            10,
+            13
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": true,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            10240,
+            10240
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              3
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              2,
+              4,
+              6,
+              7
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [
+            {
+              "stream": 0,
+              "mixed": {
+                "left": [
+                  {
+                    "slot": 0,
+                    "position": 37
+                  }
+                ],
+                "right": [
+                  {
+                    "slot": 0,
+                    "position": 37
+                  }
+                ]
+              },
+              "first_vs_mixed": {
+                "left": "at",
+                "right": "at"
+              },
+              "received_before_append": [
+                36,
+                36
+              ],
+              "first_received_before_both_appends": false,
+              "first": 37,
+              "last": 127,
+              "changed": 87
+            }
+          ],
+          "same_outputs": false,
+          "same_target_prompts": true,
+          "numeric": {
+            "first_kv_layer": 1,
+            "first_numeric_kv_layer": 1,
+            "changed_kv_tensors": 54,
+            "changed_k_layers": 27,
+            "changed_v_layers": 27,
+            "kv_values": 117440512,
+            "different_values": 87068383,
+            "different_numeric": 87068383,
+            "worst_relative_l2": {
+              "layer": 14,
+              "field": "v",
+              "values": 2097152,
+              "different_values": 1884737,
+              "different_numeric": 1884737,
+              "max_abs": 0.8515625,
+              "relative_l2": 0.016676800797221118,
+              "first_at": [
+                0,
+                0,
+                0
+              ]
+            },
+            "worst_max_abs": {
+              "layer": 25,
+              "field": "v",
+              "values": 2097152,
+              "different_values": 1795236,
+              "different_numeric": 1795236,
+              "max_abs": 3.3125,
+              "relative_l2": 0.011591329334977215,
+              "first_at": [
+                0,
+                0,
+                1
+              ]
+            },
+            "reuse_logits": {
+              "values": 151936,
+              "different_values": 58364,
+              "different_numeric": 58364,
+              "max_abs": 0.0625,
+              "relative_l2": 0.0033251871261199676,
+              "top1_match": true,
+              "margin": [
+                1.125,
+                1.125
+              ],
+              "output_match": true
+            }
+          },
+          "append_logits": {
+            "values": 151936,
+            "different_values": 66217,
+            "different_numeric": 66217,
+            "max_abs": 0.125,
+            "relative_l2": 0.0036794544878027842,
+            "top1_match": true,
+            "margin": [
+              0.25,
+              0.1875
+            ],
+            "output_match": true
+          },
+          "focus": {
+            "left": [
+              {
+                "slot": 0,
+                "position": 37
+              }
+            ],
+            "right": [
+              {
+                "slot": 0,
+                "position": 37
+              }
+            ],
+            "comparable": true,
+            "logits": {
+              "values": 151936,
+              "different_values": 140606,
+              "different_numeric": 140606,
+              "max_abs": 0.22265625,
+              "relative_l2": 0.020141738211223312,
+              "top1_match": false,
+              "margin": [
+                0.125,
+                0.0
+              ],
+              "output_match": false
+            }
+          },
+          "operators": [
+            "qkv"
+          ],
+          "projections": [],
+          "layer_zero": {
+            "shards": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ],
+            "decode": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ]
+          },
+          "focus_layer_zero": {
+            "qkv_in": true,
+            "qkv_out": true,
+            "k": true,
+            "v": true,
+            "logits_equal": false
+          },
+          "target_tensors_equal": false,
+          "exact": false
+        },
+        "out_mlp": {
+          "owner": 5,
+          "suffix": 2048,
+          "trials": [
+            10,
+            14
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": true,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            10240,
+            10240
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              3
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              2,
+              4,
+              6,
+              7
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [
+            {
+              "stream": 0,
+              "mixed": {
+                "left": [
+                  {
+                    "slot": 0,
+                    "position": 37
+                  }
+                ],
+                "right": [
+                  {
+                    "slot": 0,
+                    "position": 37
+                  }
+                ]
+              },
+              "first_vs_mixed": {
+                "left": "at",
+                "right": "at"
+              },
+              "received_before_append": [
+                36,
+                36
+              ],
+              "first_received_before_both_appends": false,
+              "first": 37,
+              "last": 127,
+              "changed": 87
+            }
+          ],
+          "same_outputs": false,
+          "same_target_prompts": true,
+          "numeric": {
+            "first_kv_layer": 0,
+            "first_numeric_kv_layer": 0,
+            "changed_kv_tensors": 56,
+            "changed_k_layers": 28,
+            "changed_v_layers": 28,
+            "kv_values": 117440512,
+            "different_values": 88618711,
+            "different_numeric": 88618711,
+            "worst_relative_l2": {
+              "layer": 14,
+              "field": "v",
+              "values": 2097152,
+              "different_values": 1884512,
+              "different_numeric": 1884512,
+              "max_abs": 0.734375,
+              "relative_l2": 0.01678745054711879,
+              "first_at": [
+                0,
+                0,
+                0
+              ]
+            },
+            "worst_max_abs": {
+              "layer": 12,
+              "field": "k",
+              "values": 2097152,
+              "different_values": 1666470,
+              "different_numeric": 1666470,
+              "max_abs": 4.25,
+              "relative_l2": 0.00585880656215818,
+              "first_at": [
+                0,
+                0,
+                0
+              ]
+            },
+            "reuse_logits": {
+              "values": 151936,
+              "different_values": 132651,
+              "different_numeric": 132651,
+              "max_abs": 0.125,
+              "relative_l2": 0.006653813759568033,
+              "top1_match": true,
+              "margin": [
+                1.125,
+                1.125
+              ],
+              "output_match": true
+            }
+          },
+          "append_logits": {
+            "values": 151936,
+            "different_values": 64844,
+            "different_numeric": 64844,
+            "max_abs": 0.125,
+            "relative_l2": 0.003649479927588604,
+            "top1_match": true,
+            "margin": [
+              0.25,
+              0.1875
+            ],
+            "output_match": true
+          },
+          "focus": {
+            "left": [
+              {
+                "slot": 0,
+                "position": 37
+              }
+            ],
+            "right": [
+              {
+                "slot": 0,
+                "position": 37
+              }
+            ],
+            "comparable": true,
+            "logits": {
+              "values": 151936,
+              "different_values": 140606,
+              "different_numeric": 140606,
+              "max_abs": 0.22265625,
+              "relative_l2": 0.020141738211223312,
+              "top1_match": false,
+              "margin": [
+                0.125,
+                0.0
+              ],
+              "output_match": false
+            }
+          },
+          "operators": [
+            "out",
+            "gate",
+            "down"
+          ],
+          "projections": [],
+          "layer_zero": {
+            "shards": [
+              {
+                "qkv_in": true,
+                "qkv_out": false,
+                "k": false,
+                "v": false
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": false,
+                "k": false,
+                "v": true
+              }
+            ],
+            "decode": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ]
+          },
+          "focus_layer_zero": {
+            "qkv_in": true,
+            "qkv_out": true,
+            "k": true,
+            "v": true,
+            "logits_equal": false
+          },
+          "target_tensors_equal": false,
+          "exact": false
+        },
+        "qkv_out_gate": {
+          "owner": 5,
+          "suffix": 2048,
+          "trials": [
+            10,
+            15
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": true,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            10240,
+            10240
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              3
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              2,
+              4,
+              6,
+              7
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [
+            {
+              "stream": 0,
+              "mixed": {
+                "left": [
+                  {
+                    "slot": 0,
+                    "position": 37
+                  }
+                ],
+                "right": [
+                  {
+                    "slot": 0,
+                    "position": 37
+                  }
+                ]
+              },
+              "first_vs_mixed": {
+                "left": "at",
+                "right": "at"
+              },
+              "received_before_append": [
+                36,
+                36
+              ],
+              "first_received_before_both_appends": false,
+              "first": 37,
+              "last": 127,
+              "changed": 87
+            }
+          ],
+          "same_outputs": false,
+          "same_target_prompts": true,
+          "numeric": {
+            "first_kv_layer": 1,
+            "first_numeric_kv_layer": 1,
+            "changed_kv_tensors": 54,
+            "changed_k_layers": 27,
+            "changed_v_layers": 27,
+            "kv_values": 117440512,
+            "different_values": 87118401,
+            "different_numeric": 87118401,
+            "worst_relative_l2": {
+              "layer": 14,
+              "field": "v",
+              "values": 2097152,
+              "different_values": 1884433,
+              "different_numeric": 1884433,
+              "max_abs": 0.5390625,
+              "relative_l2": 0.01664613258882076,
+              "first_at": [
+                0,
+                0,
+                0
+              ]
+            },
+            "worst_max_abs": {
+              "layer": 25,
+              "field": "v",
+              "values": 2097152,
+              "different_values": 1792915,
+              "different_numeric": 1792915,
+              "max_abs": 3.0,
+              "relative_l2": 0.011481893778078792,
+              "first_at": [
+                0,
+                0,
+                1
+              ]
+            },
+            "reuse_logits": {
+              "values": 151936,
+              "different_values": 60311,
+              "different_numeric": 60311,
+              "max_abs": 0.09375,
+              "relative_l2": 0.0034248651171157837,
+              "top1_match": true,
+              "margin": [
+                1.125,
+                1.0625
+              ],
+              "output_match": true
+            }
+          },
+          "append_logits": {
+            "values": 151936,
+            "different_values": 71653,
+            "different_numeric": 71653,
+            "max_abs": 0.125,
+            "relative_l2": 0.0038288496812749757,
+            "top1_match": true,
+            "margin": [
+              0.25,
+              0.1875
+            ],
+            "output_match": true
+          },
+          "focus": {
+            "left": [
+              {
+                "slot": 0,
+                "position": 37
+              }
+            ],
+            "right": [
+              {
+                "slot": 0,
+                "position": 37
+              }
+            ],
+            "comparable": true,
+            "logits": {
+              "values": 151936,
+              "different_values": 140606,
+              "different_numeric": 140606,
+              "max_abs": 0.22265625,
+              "relative_l2": 0.020141738211223312,
+              "top1_match": false,
+              "margin": [
+                0.125,
+                0.0
+              ],
+              "output_match": false
+            }
+          },
+          "operators": [
+            "qkv",
+            "out",
+            "gate"
+          ],
+          "projections": [],
+          "layer_zero": {
+            "shards": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ],
+            "decode": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ]
+          },
+          "focus_layer_zero": {
+            "qkv_in": true,
+            "qkv_out": true,
+            "k": true,
+            "v": true,
+            "logits_equal": false
+          },
+          "target_tensors_equal": false,
+          "exact": false
+        },
+        "native_candidate": {
+          "owner": 5,
+          "suffix": 2048,
+          "trials": [
+            10,
+            16
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": true,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            10240,
+            10240
+          ],
+          "kv_checked": [
+            false,
+            false
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              3
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              2,
+              4,
+              6,
+              7
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [
+            {
+              "stream": 0,
+              "mixed": {
+                "left": [
+                  {
+                    "slot": 0,
+                    "position": 37
+                  }
+                ],
+                "right": [
+                  {
+                    "slot": 0,
+                    "position": 37
+                  }
+                ]
+              },
+              "first_vs_mixed": {
+                "left": "at",
+                "right": "at"
+              },
+              "received_before_append": [
+                36,
+                36
+              ],
+              "first_received_before_both_appends": false,
+              "first": 37,
+              "last": 127,
+              "changed": 87
+            }
+          ],
+          "same_outputs": false,
+          "same_target_prompts": true,
+          "numeric": {
+            "first_kv_layer": 1,
+            "first_numeric_kv_layer": 1,
+            "changed_kv_tensors": 54,
+            "changed_k_layers": 27,
+            "changed_v_layers": 27,
+            "kv_values": 117440512,
+            "different_values": 87118401,
+            "different_numeric": 87118401,
+            "worst_relative_l2": {
+              "layer": 14,
+              "field": "v",
+              "values": 2097152,
+              "different_values": 1884433,
+              "different_numeric": 1884433,
+              "max_abs": 0.5390625,
+              "relative_l2": 0.01664613258882076,
+              "first_at": [
+                0,
+                0,
+                0
+              ]
+            },
+            "worst_max_abs": {
+              "layer": 25,
+              "field": "v",
+              "values": 2097152,
+              "different_values": 1792915,
+              "different_numeric": 1792915,
+              "max_abs": 3.0,
+              "relative_l2": 0.011481893778078792,
+              "first_at": [
+                0,
+                0,
+                1
+              ]
+            },
+            "reuse_logits": {
+              "values": 151936,
+              "different_values": 60311,
+              "different_numeric": 60311,
+              "max_abs": 0.09375,
+              "relative_l2": 0.0034248651171157837,
+              "top1_match": true,
+              "margin": [
+                1.125,
+                1.0625
+              ],
+              "output_match": true
+            }
+          },
+          "append_logits": {
+            "values": 151936,
+            "different_values": 71653,
+            "different_numeric": 71653,
+            "max_abs": 0.125,
+            "relative_l2": 0.0038288496812749757,
+            "top1_match": true,
+            "margin": [
+              0.25,
+              0.1875
+            ],
+            "output_match": true
+          },
+          "focus": {
+            "left": [
+              {
+                "slot": 0,
+                "position": 37
+              }
+            ],
+            "right": [
+              {
+                "slot": 0,
+                "position": 37
+              }
+            ],
+            "comparable": true,
+            "logits": {
+              "values": 151936,
+              "different_values": 140606,
+              "different_numeric": 140606,
+              "max_abs": 0.22265625,
+              "relative_l2": 0.020141738211223312,
+              "top1_match": false,
+              "margin": [
+                0.125,
+                0.0
+              ],
+              "output_match": false
+            }
+          },
+          "operators": [
+            "qkv",
+            "out",
+            "gate",
+            "down"
+          ],
+          "projections": [],
+          "layer_zero": {
+            "shards": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ],
+            "decode": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ]
+          },
+          "focus_layer_zero": {
+            "qkv_in": true,
+            "qkv_out": true,
+            "k": true,
+            "v": true,
+            "logits_equal": false
+          },
+          "target_tensors_equal": false,
+          "exact": false
+        },
+        "candidate": {
+          "owner": 5,
+          "suffix": 2048,
+          "trials": [
+            10,
+            17
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": true,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            10240,
+            10240
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              3
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              2,
+              4,
+              6,
+              7
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [
+            {
+              "stream": 0,
+              "mixed": {
+                "left": [
+                  {
+                    "slot": 0,
+                    "position": 37
+                  }
+                ],
+                "right": [
+                  {
+                    "slot": 0,
+                    "position": 37
+                  }
+                ]
+              },
+              "first_vs_mixed": {
+                "left": "at",
+                "right": "at"
+              },
+              "received_before_append": [
+                36,
+                36
+              ],
+              "first_received_before_both_appends": false,
+              "first": 37,
+              "last": 127,
+              "changed": 87
+            }
+          ],
+          "same_outputs": false,
+          "same_target_prompts": true,
+          "numeric": {
+            "first_kv_layer": 1,
+            "first_numeric_kv_layer": 1,
+            "changed_kv_tensors": 54,
+            "changed_k_layers": 27,
+            "changed_v_layers": 27,
+            "kv_values": 117440512,
+            "different_values": 87118401,
+            "different_numeric": 87118401,
+            "worst_relative_l2": {
+              "layer": 14,
+              "field": "v",
+              "values": 2097152,
+              "different_values": 1884433,
+              "different_numeric": 1884433,
+              "max_abs": 0.5390625,
+              "relative_l2": 0.01664613258882076,
+              "first_at": [
+                0,
+                0,
+                0
+              ]
+            },
+            "worst_max_abs": {
+              "layer": 25,
+              "field": "v",
+              "values": 2097152,
+              "different_values": 1792915,
+              "different_numeric": 1792915,
+              "max_abs": 3.0,
+              "relative_l2": 0.011481893778078792,
+              "first_at": [
+                0,
+                0,
+                1
+              ]
+            },
+            "reuse_logits": {
+              "values": 151936,
+              "different_values": 60311,
+              "different_numeric": 60311,
+              "max_abs": 0.09375,
+              "relative_l2": 0.0034248651171157837,
+              "top1_match": true,
+              "margin": [
+                1.125,
+                1.0625
+              ],
+              "output_match": true
+            }
+          },
+          "append_logits": {
+            "values": 151936,
+            "different_values": 71653,
+            "different_numeric": 71653,
+            "max_abs": 0.125,
+            "relative_l2": 0.0038288496812749757,
+            "top1_match": true,
+            "margin": [
+              0.25,
+              0.1875
+            ],
+            "output_match": true
+          },
+          "focus": {
+            "left": [
+              {
+                "slot": 0,
+                "position": 37
+              }
+            ],
+            "right": [
+              {
+                "slot": 0,
+                "position": 37
+              }
+            ],
+            "comparable": true,
+            "logits": {
+              "values": 151936,
+              "different_values": 140606,
+              "different_numeric": 140606,
+              "max_abs": 0.22265625,
+              "relative_l2": 0.020141738211223312,
+              "top1_match": false,
+              "margin": [
+                0.125,
+                0.0
+              ],
+              "output_match": false
+            }
+          },
+          "operators": [
+            "qkv",
+            "out",
+            "gate",
+            "down"
+          ],
+          "projections": [],
+          "layer_zero": {
+            "shards": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ],
+            "decode": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ]
+          },
+          "focus_layer_zero": {
+            "qkv_in": true,
+            "qkv_out": true,
+            "k": true,
+            "v": true,
+            "logits_equal": false
+          },
+          "target_tensors_equal": false,
+          "exact": false
+        },
+        "candidate_repeat": {
+          "owner": 5,
+          "suffix": 2048,
+          "trials": [
+            10,
+            18
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": false,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            10240,
+            10240
+          ],
+          "kv_checked": [
+            false,
+            true
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              3,
+              5
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              2,
+              4,
+              6,
+              7
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [
+            {
+              "stream": 0,
+              "mixed": {
+                "left": [
+                  {
+                    "slot": 0,
+                    "position": 37
+                  }
+                ],
+                "right": [
+                  {
+                    "slot": 0,
+                    "position": 37
+                  }
+                ]
+              },
+              "first_vs_mixed": {
+                "left": "at",
+                "right": "at"
+              },
+              "received_before_append": [
+                36,
+                36
+              ],
+              "first_received_before_both_appends": false,
+              "first": 37,
+              "last": 127,
+              "changed": 87
+            }
+          ],
+          "same_outputs": false,
+          "same_target_prompts": true,
+          "numeric": {
+            "first_kv_layer": 1,
+            "first_numeric_kv_layer": 1,
+            "changed_kv_tensors": 54,
+            "changed_k_layers": 27,
+            "changed_v_layers": 27,
+            "kv_values": 117440512,
+            "different_values": 87118401,
+            "different_numeric": 87118401,
+            "worst_relative_l2": {
+              "layer": 14,
+              "field": "v",
+              "values": 2097152,
+              "different_values": 1884433,
+              "different_numeric": 1884433,
+              "max_abs": 0.5390625,
+              "relative_l2": 0.01664613258882076,
+              "first_at": [
+                0,
+                0,
+                0
+              ]
+            },
+            "worst_max_abs": {
+              "layer": 25,
+              "field": "v",
+              "values": 2097152,
+              "different_values": 1792915,
+              "different_numeric": 1792915,
+              "max_abs": 3.0,
+              "relative_l2": 0.011481893778078792,
+              "first_at": [
+                0,
+                0,
+                1
+              ]
+            },
+            "reuse_logits": {
+              "values": 151936,
+              "different_values": 60311,
+              "different_numeric": 60311,
+              "max_abs": 0.09375,
+              "relative_l2": 0.0034248651171157837,
+              "top1_match": true,
+              "margin": [
+                1.125,
+                1.0625
+              ],
+              "output_match": true
+            }
+          },
+          "append_logits": {
+            "values": 151936,
+            "different_values": 71653,
+            "different_numeric": 71653,
+            "max_abs": 0.125,
+            "relative_l2": 0.0038288496812749757,
+            "top1_match": true,
+            "margin": [
+              0.25,
+              0.1875
+            ],
+            "output_match": true
+          },
+          "focus": {
+            "left": [
+              {
+                "slot": 0,
+                "position": 37
+              }
+            ],
+            "right": [
+              {
+                "slot": 0,
+                "position": 37
+              }
+            ],
+            "comparable": true,
+            "logits": {
+              "values": 151936,
+              "different_values": 140606,
+              "different_numeric": 140606,
+              "max_abs": 0.22265625,
+              "relative_l2": 0.020141738211223312,
+              "top1_match": false,
+              "margin": [
+                0.125,
+                0.0
+              ],
+              "output_match": false
+            }
+          },
+          "operators": [
+            "qkv",
+            "out",
+            "gate",
+            "down"
+          ],
+          "projections": [],
+          "layer_zero": {
+            "shards": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ],
+            "decode": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": false,
+                "qkv_out": false,
+                "k": false,
+                "v": false
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": false,
+                "qkv_out": false,
+                "k": false,
+                "v": false
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ]
+          },
+          "focus_layer_zero": {
+            "qkv_in": true,
+            "qkv_out": true,
+            "k": true,
+            "v": true,
+            "logits_equal": false
+          },
+          "target_tensors_equal": false,
+          "exact": false
+        },
+        "native_repeat": {
+          "owner": 5,
+          "suffix": 2048,
+          "trials": [
+            10,
+            19
+          ],
+          "same_warm_prefix": true,
+          "same_ordered_decode_inputs": true,
+          "same_ordered_decode_top1": false,
+          "reuse_hits": [
+            10240,
+            10240
+          ],
+          "kv_checked": [
+            false,
+            false
+          ],
+          "context": {
+            "same_prefix": true,
+            "same_prompts": true,
+            "shifted_positions": [],
+            "shifted_slots": [
+              3
+            ],
+            "earlier_output_changes": [],
+            "ambiguous_streams": [
+              2,
+              4,
+              6,
+              7
+            ],
+            "aligned": false
+          },
+          "targets": {
+            "prime": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "append": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            },
+            "reuse": {
+              "same_prompt": true,
+              "length": 32,
+              "first": null,
+              "last": null,
+              "changed": 0
+            }
+          },
+          "background": [],
+          "same_outputs": true,
+          "same_target_prompts": true,
+          "numeric": {
+            "first_kv_layer": null,
+            "first_numeric_kv_layer": null,
+            "changed_kv_tensors": 0,
+            "changed_k_layers": 0,
+            "changed_v_layers": 0,
+            "kv_values": 117440512,
+            "different_values": 0,
+            "different_numeric": 0,
+            "worst_relative_l2": null,
+            "worst_max_abs": null,
+            "reuse_logits": {
+              "values": 151936,
+              "different_values": 0,
+              "different_numeric": 0,
+              "max_abs": 0.0,
+              "relative_l2": 0.0,
+              "top1_match": true,
+              "margin": [
+                1.125,
+                1.125
+              ],
+              "output_match": true
+            }
+          },
+          "append_logits": {
+            "values": 151936,
+            "different_values": 0,
+            "different_numeric": 0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0,
+            "top1_match": true,
+            "margin": [
+              0.25,
+              0.25
+            ],
+            "output_match": true
+          },
+          "focus": {
+            "left": [
+              {
+                "slot": 0,
+                "position": 37
+              }
+            ],
+            "right": [
+              {
+                "slot": 0,
+                "position": 37
+              }
+            ],
+            "comparable": true,
+            "logits": {
+              "values": 151936,
+              "different_values": 0,
+              "different_numeric": 0,
+              "max_abs": 0.0,
+              "relative_l2": 0.0,
+              "top1_match": true,
+              "margin": [
+                0.125,
+                0.125
+              ],
+              "output_match": true
+            }
+          },
+          "operators": [],
+          "projections": [],
+          "layer_zero": {
+            "shards": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ],
+            "decode": [
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              },
+              {
+                "qkv_in": true,
+                "qkv_out": true,
+                "k": true,
+                "v": true
+              }
+            ]
+          },
+          "focus_layer_zero": {
+            "qkv_in": true,
+            "qkv_out": true,
+            "k": true,
+            "v": true,
+            "logits_equal": true
+          },
+          "target_tensors_equal": true,
+          "exact": true
+        }
+      },
+      "candidate_vs_native_candidate": {
+        "owner": 5,
+        "suffix": 2048,
+        "trials": [
+          16,
+          17
+        ],
+        "same_warm_prefix": true,
+        "same_ordered_decode_inputs": true,
+        "same_ordered_decode_top1": true,
+        "reuse_hits": [
+          10240,
+          10240
+        ],
+        "kv_checked": [
+          false,
+          true
+        ],
+        "context": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            6,
+            7
+          ],
+          "aligned": false
+        },
+        "targets": {
+          "prime": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "append": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "reuse": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          }
+        },
+        "background": [],
+        "same_outputs": true,
+        "same_target_prompts": true,
+        "numeric": {
+          "first_kv_layer": null,
+          "first_numeric_kv_layer": null,
+          "changed_kv_tensors": 0,
+          "changed_k_layers": 0,
+          "changed_v_layers": 0,
+          "kv_values": 117440512,
+          "different_values": 0,
+          "different_numeric": 0,
+          "worst_relative_l2": null,
+          "worst_max_abs": null,
+          "reuse_logits": {
+            "values": 151936,
+            "different_values": 0,
+            "different_numeric": 0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0,
+            "top1_match": true,
+            "margin": [
+              1.0625,
+              1.0625
+            ],
+            "output_match": true
+          }
+        },
+        "append_logits": {
+          "values": 151936,
+          "different_values": 0,
+          "different_numeric": 0,
+          "max_abs": 0.0,
+          "relative_l2": 0.0,
+          "top1_match": true,
+          "margin": [
+            0.1875,
+            0.1875
+          ],
+          "output_match": true
+        },
+        "focus": {
+          "left": [
+            {
+              "slot": 0,
+              "position": 37
+            }
+          ],
+          "right": [
+            {
+              "slot": 0,
+              "position": 37
+            }
+          ],
+          "comparable": true,
+          "logits": {
+            "values": 151936,
+            "different_values": 0,
+            "different_numeric": 0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0,
+            "top1_match": true,
+            "margin": [
+              0.0,
+              0.0
+            ],
+            "output_match": true
+          }
+        },
+        "operators": [
+          "qkv",
+          "out",
+          "gate",
+          "down"
+        ],
+        "projections": [],
+        "layer_zero": {
+          "shards": [
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            }
+          ],
+          "decode": [
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            }
+          ]
+        },
+        "focus_layer_zero": {
+          "qkv_in": true,
+          "qkv_out": true,
+          "k": true,
+          "v": true,
+          "logits_equal": true
+        },
+        "target_tensors_equal": true,
+        "exact": true
+      },
+      "candidate_vs_repeat": {
+        "owner": 5,
+        "suffix": 2048,
+        "trials": [
+          17,
+          18
+        ],
+        "same_warm_prefix": true,
+        "same_ordered_decode_inputs": false,
+        "same_ordered_decode_top1": false,
+        "reuse_hits": [
+          10240,
+          10240
+        ],
+        "kv_checked": [
+          true,
+          true
+        ],
+        "context": {
+          "same_prefix": true,
+          "same_prompts": true,
+          "shifted_positions": [],
+          "shifted_slots": [
+            3,
+            5
+          ],
+          "earlier_output_changes": [],
+          "ambiguous_streams": [
+            2,
+            4,
+            6,
+            7
+          ],
+          "aligned": false
+        },
+        "targets": {
+          "prime": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "append": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          },
+          "reuse": {
+            "same_prompt": true,
+            "length": 32,
+            "first": null,
+            "last": null,
+            "changed": 0
+          }
+        },
+        "background": [],
+        "same_outputs": true,
+        "same_target_prompts": true,
+        "numeric": {
+          "first_kv_layer": null,
+          "first_numeric_kv_layer": null,
+          "changed_kv_tensors": 0,
+          "changed_k_layers": 0,
+          "changed_v_layers": 0,
+          "kv_values": 117440512,
+          "different_values": 0,
+          "different_numeric": 0,
+          "worst_relative_l2": null,
+          "worst_max_abs": null,
+          "reuse_logits": {
+            "values": 151936,
+            "different_values": 0,
+            "different_numeric": 0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0,
+            "top1_match": true,
+            "margin": [
+              1.0625,
+              1.0625
+            ],
+            "output_match": true
+          }
+        },
+        "append_logits": {
+          "values": 151936,
+          "different_values": 0,
+          "different_numeric": 0,
+          "max_abs": 0.0,
+          "relative_l2": 0.0,
+          "top1_match": true,
+          "margin": [
+            0.1875,
+            0.1875
+          ],
+          "output_match": true
+        },
+        "focus": {
+          "left": [
+            {
+              "slot": 0,
+              "position": 37
+            }
+          ],
+          "right": [
+            {
+              "slot": 0,
+              "position": 37
+            }
+          ],
+          "comparable": true,
+          "logits": {
+            "values": 151936,
+            "different_values": 0,
+            "different_numeric": 0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0,
+            "top1_match": true,
+            "margin": [
+              0.0,
+              0.0
+            ],
+            "output_match": true
+          }
+        },
+        "operators": [
+          "qkv",
+          "out",
+          "gate",
+          "down"
+        ],
+        "projections": [],
+        "layer_zero": {
+          "shards": [
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            }
+          ],
+          "decode": [
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": false,
+              "qkv_out": false,
+              "k": false,
+              "v": false
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": false,
+              "qkv_out": false,
+              "k": false,
+              "v": false
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            },
+            {
+              "qkv_in": true,
+              "qkv_out": true,
+              "k": true,
+              "v": true
+            }
+          ]
+        },
+        "focus_layer_zero": {
+          "qkv_in": true,
+          "qkv_out": true,
+          "k": true,
+          "v": true,
+          "logits_equal": true
+        },
+        "target_tensors_equal": true,
+        "exact": true
+      },
+      "controls_exact": true,
+      "consistent": true,
+      "compatible": false
+    }
+  ]
+}
