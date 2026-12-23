@@ -33,6 +33,7 @@ def parse(argv=None):
     variants.add_argument("--g51", action="store_true", help="Cover all four owners and three shard sizes")
     variants.add_argument("--g52", action="store_true", help="Run disjoint groups concurrently on 8 or 4 decoders")
     variants.add_argument("--g53", action="store_true", help="Replay G5.2 cases with native repeats and KV probes")
+    variants.add_argument("--g54", action="store_true", help="Isolate projection padding and inspect layer zero")
     p.add_argument("--exp-dir", type=Path, help="Working pcp_shadow directory")
     p.add_argument("--model", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
@@ -57,11 +58,11 @@ def parse(argv=None):
         import g51_verify
 
     if a.devices is None:
-        a.devices = list(range(4, 8)) if a.g53 else list(range(4 if a.g51 else 8))
+        a.devices = list(range(4, 8)) if a.g53 or a.g54 else list(range(4 if a.g51 else 8))
     if a.rules is None:
         a.rules = g51_verify.RULES if a.g51 else g52_plan.RULES
     if a.seed is None:
-        a.seed = 19886 if a.g52 or a.g53 else 19885 if a.g51 else 19884
+        a.seed = 19886 if a.g52 or a.g53 or a.g54 else 19885 if a.g51 else 19884
     a.model = a.model.expanduser().resolve()
     a.out = a.out.expanduser().resolve()
     here = launch_g1.HERE.parent / "pcp_shadow"
@@ -177,7 +178,7 @@ async def execute_trial(a, trial, route, folder):
                     raise RuntimeError(f"D{device} completed the wake request without joining PCP")
             await asyncio.sleep(0.01)
         client = Namespace(**vars(a))
-        if a.g53:
+        if a.g53 or a.g54:
             client.seed = trial["seed"]
         elif a.g52:
             client.seed = g52_plan.seed_for(vars(a), trial)
@@ -214,7 +215,9 @@ def run_matrix(a, sequence, pool):
     from g5_verify import verify_trial
     from report import read_shadow
 
-    if a.g53:
+    if a.g54:
+        from g54_verify import verify
+    elif a.g53:
         from g53_verify import verify
     elif a.g52:
         from g52_verify import verify
@@ -251,7 +254,7 @@ def main(argv=None):
     pool = topology(spec)
     sequence = trials(spec)
     commands = services(a)
-    label = next((v.upper() for v in ("g51", "g52", "g53") if spec[v]), "G5")
+    label = next((v.upper() for v in ("g51", "g52", "g53", "g54") if spec[v]), "G5")
     print(f"{label} seed={a.seed} trials={len(sequence)} rules={a.rules}", flush=True)
     for width in sorted(set(pool.rules.values())):
         print(f"PCP{width} {pool.groups(width)}")
@@ -260,7 +263,7 @@ def main(argv=None):
             print(f"wave={number} {wave[0]['mode']} suffix={wave[0]['suffix']} owners={[t['owner'] for t in wave]}")
     for t in sequence:
         route = resolve(pool, t, t["suffix"])
-        detail = f" source=D{t['source']} seed={t['seed']} arm={t['arm']}" if a.g53 else ""
+        detail = f" source=D{t['source']} seed={t['seed']} arm={t['arm']}" if a.g53 or a.g54 else ""
         print(f"{trial_dir(a.out, t).name} order={route.order} shard={route.shard}{detail}")
     if a.dry_run:
         for name, (cmd, device, _) in commands.items():

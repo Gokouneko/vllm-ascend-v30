@@ -13,9 +13,14 @@ ARMS = ("native", "split", "padded", "split_repeat", "native_repeat")
 
 
 def sequence(spec):
+    return accuracy_trials(spec, CASES, ARMS, "g53")
+
+
+def accuracy_trials(spec, cases, arms, version):
     devices = spec["devices"]
     require(
-        spec.get("g53") is True
+        spec.get(version) is True
+        and not (spec.get("g53") and spec.get("g54"))
         and not spec.get("g51")
         and not spec.get("g52")
         and spec["experiment"] == "G5"
@@ -28,11 +33,11 @@ def sequence(spec):
         and spec["bg_output"] == 128
         and spec["seed"] == 19886
         and spec["pad_projections"] is False,
-        "G5.3 expects 4 or 8 D and the pinned G5.2 inputs. Only the padded arm uses padding.",
+        "Accuracy replay expects 4 or 8 D and the pinned G5.2 inputs. The plan controls projection padding.",
     )
     result = []
-    for source, suffix, stream in CASES:
-        for arm in ARMS:
+    for source, suffix, stream in cases:
+        for arm in arms:
             index = len(result)
             result.append(
                 dict(
