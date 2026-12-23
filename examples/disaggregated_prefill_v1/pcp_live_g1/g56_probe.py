@@ -56,7 +56,7 @@ def _delta(left, right, background, width):
     )
 
 
-def _run(forward, x, reference, background, width):
+def _matrices(forward, x, background, width):
     shard = (len(x) - background) // width
     sizes = [background + shard] + [shard] * (width - 1)
 
@@ -68,12 +68,16 @@ def _run(forward, x, reference, background, width):
         return np.concatenate([compute(part.clone()) for part in x.split(sizes)], axis=0)
 
     full = compute(x.clone())
-    pieces = split()
+    return full, split(), split()
+
+
+def _run(forward, x, reference, background, width):
+    full, pieces, repeat = _matrices(forward, x, background, width)
     return dict(
         native_vs_full=_delta(reference, full, background, width),
         native_vs_split=_delta(reference, pieces, background, width),
         full_vs_split=_delta(full, pieces, background, width),
-        split_vs_repeat=_delta(pieces, split(), background, width),
+        split_vs_repeat=_delta(pieces, repeat, background, width),
     )
 
 
@@ -82,12 +86,14 @@ class Snapshot:
         self.rows = rows
         self.samples = {}
 
-    def install(self, stack, model):
+    def install(self, stack, model, selected=PROJECTIONS):
         for i in LAYERS:
             layer = model.model.layers[i]
             attn, mlp = layer.self_attn, layer.mlp
             modules = (attn.qkv_proj, attn.o_proj, mlp.gate_up_proj, mlp.down_proj)
             for name, module in zip(PROJECTIONS, modules):
+                if name not in selected:
+                    continue
                 key = (i, name)
 
                 def before(mod, args, key=key):
@@ -137,8 +143,8 @@ class Snapshot:
 
 
 @contextmanager
-def capture(model, rows):
+def capture(model, rows, selected=PROJECTIONS):
     snapshot = Snapshot(rows)
     with ExitStack() as stack:
-        snapshot.install(stack, model)
+        snapshot.install(stack, model, selected)
         yield snapshot

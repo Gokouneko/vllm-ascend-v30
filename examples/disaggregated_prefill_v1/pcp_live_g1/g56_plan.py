@@ -15,11 +15,22 @@ def candidates(spec):
 
 
 def sequence(spec):
-    devices = spec["devices"]
     ks = spec["tile_k"]
     require(
         spec.get("g56") is True
-        and not any(spec.get(k) for k in ("g51", "g52", "g53", "g54", "g55"))
+        and not spec.get("g57")
+        and ks
+        and len(ks) == len(set(ks))
+        and all(type(k) is int and k in (64, 128, 256) for k in ks),
+        "G5.6 requires distinct K blocks from 64,128,256",
+    )
+    return native_trials(spec)
+
+
+def native_trials(spec):
+    devices = spec["devices"]
+    require(
+        not any(spec.get(k) for k in ("g51", "g52", "g53", "g54", "g55"))
         and spec["experiment"] == "G5"
         and spec.get("wake_match") == WAKE_MATCH
         and len(devices) == 1
@@ -30,11 +41,8 @@ def sequence(spec):
         and spec["bg_output"] == 128
         and spec["seed"] == 19886
         and spec["pad_projections"] is False
-        and spec.get("linear_backend") == "triton"
-        and ks
-        and len(ks) == len(set(ks))
-        and all(type(k) is int and k in (64, 128, 256) for k in ks),
-        "G5.6 requires one D, pinned inputs, original serving, and distinct K blocks from 64,128,256",
+        and spec.get("linear_backend") == "triton",
+        "Projection replay requires one D, pinned inputs and original serving",
     )
     return [
         dict(

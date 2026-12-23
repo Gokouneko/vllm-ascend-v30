@@ -21,13 +21,15 @@ def shapes(config):
     }
 
 
-def exercise(linear, config, device, heights=(1024, 1032, 2056, 4104)):
+def exercise(linear, config, device, heights=(1024, 1032, 2056, 4104), *, only=None):
     """One-hot rows pick exact columns, including the last row of each non-aligned shape."""
     import torch
 
     rng = torch.Generator(device="cpu").manual_seed(19886)
     with torch.inference_mode():
         for key, (k, n) in shapes(config).items():
+            if only is not None and key != only:
+                continue
             w = torch.empty((n, k), dtype=torch.bfloat16).uniform_(-1, 1, generator=rng)
             weight = w.to(device)
             for m in heights:
@@ -51,6 +53,8 @@ def main():
     parser.add_argument("--model", required=True, type=Path)
     parser.add_argument("--linear-backend", choices=("triton", "ascendc"), default="triton")
     parser.add_argument("--tile-k", type=int, nargs="+", choices=(64, 128, 256))
+    parser.add_argument("--g57", action="store_true")
+    parser.add_argument("--no-split-k", action="store_true")
     args = parser.parse_args()
     import torch
     import torch_npu  # noqa: F401
@@ -59,6 +63,17 @@ def main():
     require(not envs.VLLM_BATCH_INVARIANT, "Disable global batch invariance to preserve the original baseline")
     torch.npu.set_device(0)
     config = json.loads((args.model / "config.json").read_text())
+    if args.g57:
+        from g57_linear import linear_for
+        from g57_plan import PROJECTIONS, candidates
+
+        for key in PROJECTIONS:
+            for name in candidates(key, not args.no_split_k)[1:]:
+                print(f"Checking G5.7 {key} {name}", flush=True)
+                linear = load_backend("triton") if name == "triton" else linear_for(name)
+                exercise(linear, config, "npu:0", only=key)
+        print("G5.7 preflight passed")
+        return
     exercise(load_backend(args.linear_backend), config, "npu:0")
     if args.tile_k:
         from g56_tile import fixed_linear

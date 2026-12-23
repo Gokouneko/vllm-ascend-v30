@@ -213,15 +213,22 @@ class G5Worker(G2Worker):
             )
             step.record.update(g52_wave=number, g52_ready_ns=ready)
         with ExitStack() as stack:
-            if self._spec.get("g56"):
+            if self._spec.get("g56") or self._spec.get("g57"):
+                from g56_plan import PROJECTIONS
                 from g56_probe import capture
+                from g57_plan import PROJECTIONS as FOCUSED
 
-                require(route.width == 1 and not step.split, "G5.6 only replays native mixed steps")
-                snapshot = stack.enter_context(capture(step.model, step.n + route.tokens))
+                require(route.width == 1 and not step.split, "Projection replay requires native mixed steps")
+                selected = FOCUSED if self._spec.get("g57") else PROJECTIONS
+                snapshot = stack.enter_context(capture(step.model, step.n + route.tokens, selected))
             stack.enter_context(step.model_step())
             stack.enter_context(step.sampler())
             evidence = stack.enter_context(projections(step.model, self._active_spec, route, 0))
             result = call()
+        if self._spec.get("g57"):
+            from g57_probe import replay
+
+            step.record["g57"] = replay(snapshot, step.n, self._trials[self._index], self._spec)
         if self._spec.get("g56"):
             # Run after the serving forward and outside all hooks, including the mixed row counter.
             step.record["g56"] = snapshot.replay(step.n, self._trials[self._index], self._spec["tile_k"])

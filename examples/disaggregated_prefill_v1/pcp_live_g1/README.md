@@ -1,5 +1,9 @@
 # PR #19884 · Decoder 本地续写的真实 PCP 实验
 
+**[G5.7 输出投影及 gate_up 回放](G57.md)** 用 `pack_g2.py --g57` 打包，[run_g57.sh](run_g57.sh) 在 1P + 1D 环境验证行位置、输出通道切分和显式 FP32 部分和，并复算高精度参考。
+
+[G5.6 首轮与 G5.5 复核](G56-run1.md) 支持优先使用 Triton QKV、保留原 down_proj，剩余不匹配集中在 gate_up 与 2048 的输出投影。
+
 **[G5.6 无补行投影回放](G56.md)** 用 `pack_g2.py --g56` 打包。先用 [run_g55-review.sh](run_g55-review.sh) 离线复核，再用 [run_g56.sh](run_g56.sh) 在 1P + 1D 上检查第 0、1 层的真实投影。
 
 [G5.5 首轮结果](G55-run1.md) 显示两组输入使用相同 Triton 投影时，整批与分片的所测指标一致。与旧原生相比，第 1 层起仍有 KV 差异。
