@@ -1,0 +1,1807 @@
+{
+  "summary_verified": true,
+  "status": "G53_REVIEW",
+  "cases": [
+    {
+      "source": 7,
+      "owner": 7,
+      "suffix": 4096,
+      "stream": null,
+      "comparisons": {
+        "split": {
+          "k_equal": false,
+          "changed_k_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "v_equal": false,
+          "changed_v_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.5625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "reuse": {
+            "logits_equal": false,
+            "output_match": false,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 2,
+              "margin": 0.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.125,
+              "other_winner_rank": 2,
+              "other_winner_gap": 0.125,
+              "other_winner_is_max": false
+            }
+          },
+          "focus": null
+        },
+        "padded": {
+          "k_equal": true,
+          "changed_k_layers": [],
+          "v_equal": true,
+          "changed_v_layers": [],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "reuse": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 2,
+            "left": {
+              "top_count": 2,
+              "margin": 0.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 2,
+              "margin": 0.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "focus": null
+        },
+        "split_repeat": {
+          "k_equal": false,
+          "changed_k_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "v_equal": false,
+          "changed_v_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.5625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "reuse": {
+            "logits_equal": false,
+            "output_match": false,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 2,
+              "margin": 0.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.125,
+              "other_winner_rank": 2,
+              "other_winner_gap": 0.125,
+              "other_winner_is_max": false
+            }
+          },
+          "focus": null
+        },
+        "native_repeat": {
+          "k_equal": true,
+          "changed_k_layers": [],
+          "v_equal": true,
+          "changed_v_layers": [],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "reuse": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 2,
+            "left": {
+              "top_count": 2,
+              "margin": 0.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 2,
+              "margin": 0.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "focus": null
+        }
+      },
+      "split_vs_repeat": {
+        "k_equal": true,
+        "changed_k_layers": [],
+        "v_equal": true,
+        "changed_v_layers": [],
+        "same_warm_prefix": true,
+        "same_append_prompt": true,
+        "same_reuse_prompt": true,
+        "append": {
+          "logits_equal": true,
+          "output_match": true,
+          "shared_maxima": 1,
+          "left": {
+            "top_count": 1,
+            "margin": 0.5625,
+            "other_winner_rank": 1,
+            "other_winner_gap": 0.0,
+            "other_winner_is_max": true
+          },
+          "right": {
+            "top_count": 1,
+            "margin": 0.5625,
+            "other_winner_rank": 1,
+            "other_winner_gap": 0.0,
+            "other_winner_is_max": true
+          }
+        },
+        "reuse": {
+          "logits_equal": true,
+          "output_match": true,
+          "shared_maxima": 1,
+          "left": {
+            "top_count": 1,
+            "margin": 0.125,
+            "other_winner_rank": 1,
+            "other_winner_gap": 0.0,
+            "other_winner_is_max": true
+          },
+          "right": {
+            "top_count": 1,
+            "margin": 0.125,
+            "other_winner_rank": 1,
+            "other_winner_gap": 0.0,
+            "other_winner_is_max": true
+          }
+        },
+        "focus": null
+      }
+    },
+    {
+      "source": 5,
+      "owner": 5,
+      "suffix": 2048,
+      "stream": 0,
+      "comparisons": {
+        "split": {
+          "k_equal": false,
+          "changed_k_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "v_equal": false,
+          "changed_v_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "reuse": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 1.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 1.0625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "focus": {
+            "logits_equal": false,
+            "output_match": false,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.125,
+              "other_winner_rank": 2,
+              "other_winner_gap": 0.125,
+              "other_winner_is_max": false
+            },
+            "right": {
+              "top_count": 2,
+              "margin": 0.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "position": 37,
+            "slots": [
+              0,
+              0
+            ]
+          }
+        },
+        "padded": {
+          "k_equal": true,
+          "changed_k_layers": [],
+          "v_equal": true,
+          "changed_v_layers": [],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "reuse": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 1.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 1.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "focus": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "position": 37,
+            "slots": [
+              0,
+              0
+            ]
+          }
+        },
+        "split_repeat": {
+          "k_equal": false,
+          "changed_k_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "v_equal": false,
+          "changed_v_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "reuse": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 1.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 1.0625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "focus": {
+            "logits_equal": false,
+            "output_match": false,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.125,
+              "other_winner_rank": 2,
+              "other_winner_gap": 0.125,
+              "other_winner_is_max": false
+            },
+            "right": {
+              "top_count": 2,
+              "margin": 0.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "position": 37,
+            "slots": [
+              0,
+              0
+            ]
+          }
+        },
+        "native_repeat": {
+          "k_equal": true,
+          "changed_k_layers": [],
+          "v_equal": true,
+          "changed_v_layers": [],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "reuse": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 1.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 1.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "focus": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "position": 37,
+            "slots": [
+              0,
+              0
+            ]
+          }
+        }
+      },
+      "split_vs_repeat": {
+        "k_equal": true,
+        "changed_k_layers": [],
+        "v_equal": true,
+        "changed_v_layers": [],
+        "same_warm_prefix": true,
+        "same_append_prompt": true,
+        "same_reuse_prompt": true,
+        "append": {
+          "logits_equal": true,
+          "output_match": true,
+          "shared_maxima": 1,
+          "left": {
+            "top_count": 1,
+            "margin": 0.25,
+            "other_winner_rank": 1,
+            "other_winner_gap": 0.0,
+            "other_winner_is_max": true
+          },
+          "right": {
+            "top_count": 1,
+            "margin": 0.25,
+            "other_winner_rank": 1,
+            "other_winner_gap": 0.0,
+            "other_winner_is_max": true
+          }
+        },
+        "reuse": {
+          "logits_equal": true,
+          "output_match": true,
+          "shared_maxima": 1,
+          "left": {
+            "top_count": 1,
+            "margin": 1.0625,
+            "other_winner_rank": 1,
+            "other_winner_gap": 0.0,
+            "other_winner_is_max": true
+          },
+          "right": {
+            "top_count": 1,
+            "margin": 1.0625,
+            "other_winner_rank": 1,
+            "other_winner_gap": 0.0,
+            "other_winner_is_max": true
+          }
+        },
+        "focus": {
+          "logits_equal": true,
+          "output_match": true,
+          "shared_maxima": 2,
+          "left": {
+            "top_count": 2,
+            "margin": 0.0,
+            "other_winner_rank": 1,
+            "other_winner_gap": 0.0,
+            "other_winner_is_max": true
+          },
+          "right": {
+            "top_count": 2,
+            "margin": 0.0,
+            "other_winner_rank": 1,
+            "other_winner_gap": 0.0,
+            "other_winner_is_max": true
+          },
+          "position": 37,
+          "slots": [
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "source": 1,
+      "owner": 5,
+      "suffix": 2048,
+      "stream": 1,
+      "comparisons": {
+        "split": {
+          "k_equal": false,
+          "changed_k_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "v_equal": false,
+          "changed_v_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "reuse": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 1.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 1.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "focus": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 1.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 1.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "position": 33,
+            "slots": [
+              1,
+              1
+            ]
+          }
+        },
+        "padded": {
+          "k_equal": true,
+          "changed_k_layers": [],
+          "v_equal": true,
+          "changed_v_layers": [],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "reuse": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 1.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 1.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "focus": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 1.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 1.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "position": 33,
+            "slots": [
+              1,
+              1
+            ]
+          }
+        },
+        "split_repeat": {
+          "k_equal": false,
+          "changed_k_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "v_equal": false,
+          "changed_v_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "reuse": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 1.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 1.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "focus": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 1.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 1.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "position": 33,
+            "slots": [
+              1,
+              1
+            ]
+          }
+        },
+        "native_repeat": {
+          "k_equal": true,
+          "changed_k_layers": [],
+          "v_equal": true,
+          "changed_v_layers": [],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "reuse": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 1.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 1.0,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "focus": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 1.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 1.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "position": 33,
+            "slots": [
+              1,
+              1
+            ]
+          }
+        }
+      },
+      "split_vs_repeat": {
+        "k_equal": true,
+        "changed_k_layers": [],
+        "v_equal": true,
+        "changed_v_layers": [],
+        "same_warm_prefix": true,
+        "same_append_prompt": true,
+        "same_reuse_prompt": true,
+        "append": {
+          "logits_equal": true,
+          "output_match": true,
+          "shared_maxima": 1,
+          "left": {
+            "top_count": 1,
+            "margin": 0.25,
+            "other_winner_rank": 1,
+            "other_winner_gap": 0.0,
+            "other_winner_is_max": true
+          },
+          "right": {
+            "top_count": 1,
+            "margin": 0.25,
+            "other_winner_rank": 1,
+            "other_winner_gap": 0.0,
+            "other_winner_is_max": true
+          }
+        },
+        "reuse": {
+          "logits_equal": true,
+          "output_match": true,
+          "shared_maxima": 1,
+          "left": {
+            "top_count": 1,
+            "margin": 1.0,
+            "other_winner_rank": 1,
+            "other_winner_gap": 0.0,
+            "other_winner_is_max": true
+          },
+          "right": {
+            "top_count": 1,
+            "margin": 1.0,
+            "other_winner_rank": 1,
+            "other_winner_gap": 0.0,
+            "other_winner_is_max": true
+          }
+        },
+        "focus": {
+          "logits_equal": true,
+          "output_match": true,
+          "shared_maxima": 1,
+          "left": {
+            "top_count": 1,
+            "margin": 1.125,
+            "other_winner_rank": 1,
+            "other_winner_gap": 0.0,
+            "other_winner_is_max": true
+          },
+          "right": {
+            "top_count": 1,
+            "margin": 1.125,
+            "other_winner_rank": 1,
+            "other_winner_gap": 0.0,
+            "other_winner_is_max": true
+          },
+          "position": 33,
+          "slots": [
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "source": 7,
+      "owner": 7,
+      "suffix": 2048,
+      "stream": 7,
+      "comparisons": {
+        "split": {
+          "k_equal": false,
+          "changed_k_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "v_equal": false,
+          "changed_v_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.8125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.875,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "reuse": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 1.0625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 1.0625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "focus": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 4.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 4.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "position": 33,
+            "slots": [
+              7,
+              7
+            ]
+          }
+        },
+        "padded": {
+          "k_equal": true,
+          "changed_k_layers": [],
+          "v_equal": true,
+          "changed_v_layers": [],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.8125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.8125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "reuse": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 1.0625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 1.0625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "focus": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 4.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 4.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "position": 33,
+            "slots": [
+              7,
+              6
+            ]
+          }
+        },
+        "split_repeat": {
+          "k_equal": false,
+          "changed_k_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "v_equal": false,
+          "changed_v_layers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.8125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.875,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "reuse": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 1.0625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 1.0625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "focus": {
+            "logits_equal": false,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 4.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 4.125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "position": 33,
+            "slots": [
+              7,
+              6
+            ]
+          }
+        },
+        "native_repeat": {
+          "k_equal": true,
+          "changed_k_layers": [],
+          "v_equal": true,
+          "changed_v_layers": [],
+          "same_warm_prefix": true,
+          "same_append_prompt": true,
+          "same_reuse_prompt": true,
+          "append": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 0.8125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 0.8125,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "reuse": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 1.0625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 1.0625,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            }
+          },
+          "focus": {
+            "logits_equal": true,
+            "output_match": true,
+            "shared_maxima": 1,
+            "left": {
+              "top_count": 1,
+              "margin": 4.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "right": {
+              "top_count": 1,
+              "margin": 4.25,
+              "other_winner_rank": 1,
+              "other_winner_gap": 0.0,
+              "other_winner_is_max": true
+            },
+            "position": 33,
+            "slots": [
+              7,
+              6
+            ]
+          }
+        }
+      },
+      "split_vs_repeat": {
+        "k_equal": true,
+        "changed_k_layers": [],
+        "v_equal": true,
+        "changed_v_layers": [],
+        "same_warm_prefix": true,
+        "same_append_prompt": true,
+        "same_reuse_prompt": true,
+        "append": {
+          "logits_equal": true,
+          "output_match": true,
+          "shared_maxima": 1,
+          "left": {
+            "top_count": 1,
+            "margin": 0.875,
+            "other_winner_rank": 1,
+            "other_winner_gap": 0.0,
+            "other_winner_is_max": true
+          },
+          "right": {
+            "top_count": 1,
+            "margin": 0.875,
+            "other_winner_rank": 1,
+            "other_winner_gap": 0.0,
+            "other_winner_is_max": true
+          }
+        },
+        "reuse": {
+          "logits_equal": true,
+          "output_match": true,
+          "shared_maxima": 1,
+          "left": {
+            "top_count": 1,
+            "margin": 1.0625,
+            "other_winner_rank": 1,
+            "other_winner_gap": 0.0,
+            "other_winner_is_max": true
+          },
+          "right": {
+            "top_count": 1,
+            "margin": 1.0625,
+            "other_winner_rank": 1,
+            "other_winner_gap": 0.0,
+            "other_winner_is_max": true
+          }
+        },
+        "focus": {
+          "logits_equal": true,
+          "output_match": true,
+          "shared_maxima": 1,
+          "left": {
+            "top_count": 1,
+            "margin": 4.125,
+            "other_winner_rank": 1,
+            "other_winner_gap": 0.0,
+            "other_winner_is_max": true
+          },
+          "right": {
+            "top_count": 1,
+            "margin": 4.125,
+            "other_winner_rank": 1,
+            "other_winner_gap": 0.0,
+            "other_winner_is_max": true
+          },
+          "position": 33,
+          "slots": [
+            7,
+            6
+          ]
+        }
+      }
+    }
+  ]
+}
