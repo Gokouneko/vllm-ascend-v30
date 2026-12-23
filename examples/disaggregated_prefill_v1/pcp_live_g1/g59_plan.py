@@ -9,11 +9,11 @@ from g58_plan import CASES, GATES, MASKS
 ARMS = ("native", "split", "native_triton", "triton", "n6144")
 
 
-def sequence(spec):
+def check_retrieval(spec, stage):
     devices = spec["devices"]
     require(
-        spec.get("g59") is True
-        and not any(spec.get(f"g5{i}") for i in range(1, 9))
+        spec.get(stage) is True
+        and sum(bool(spec.get(f"g5{i}")) for i in range(1, 11)) == 1
         and spec.get("experiment") == "G5"
         and spec.get("wake_match") == WAKE_MATCH
         and spec.get("linear_backend") == "triton"
@@ -26,11 +26,35 @@ def sequence(spec):
         and spec["pad_projections"] is False
         and type(spec["seed"]) is int
         and spec["seed"] > 0,
-        "G5.9 expects four D, all owners, 2048:2,4096:4, 8 streams of 128 tokens and no padding",
+        "Retrieval expects four D, all owners, 2048:2,4096:4, 8 streams of 128 tokens and no padding",
     )
+
+
+def retrieval_trial(spec, index, case, iteration, arm):
+    source, suffix, _ = CASES[case]
+    return dict(
+        index=index,
+        source=source,
+        owner=spec["devices"][source % 4],
+        suffix=suffix,
+        seed=spec["seed"] + case * 16 + iteration + (suffix // 2048 if case >= 2 else 0),
+        iteration=iteration,
+        warmup=iteration == 0,
+        arm=arm,
+        mode="B1" if arm.startswith("native") else "C",
+        port=spec["link_port"] + index,
+        gate_impl=GATES[arm],
+        operators=list(MASKS[arm]),
+        projections=[],
+        pad_projections=False,
+    )
+
+
+def sequence(spec):
+    check_retrieval(spec, "g59")
     result = []
     for iteration in range(len(ARMS) + 1):
-        for case, (source, suffix, _) in enumerate(CASES):
+        for case in range(len(CASES)):
             # A balanced Latin square and its reverse give all ordered neighbours for each length.
             order = ARMS
             if iteration:
@@ -38,23 +62,5 @@ def sequence(spec):
                 if case >= 2:
                     order = order[::-1]
             for arm in order:
-                i = len(result)
-                result.append(
-                    dict(
-                        index=i,
-                        source=source,
-                        owner=devices[source % 4],
-                        suffix=suffix,
-                        seed=spec["seed"] + case * 16 + iteration + (suffix // 2048 if case >= 2 else 0),
-                        iteration=iteration,
-                        warmup=iteration == 0,
-                        arm=arm,
-                        mode="B1" if arm.startswith("native") else "C",
-                        port=spec["link_port"] + i,
-                        gate_impl=GATES[arm],
-                        operators=list(MASKS[arm]),
-                        projections=[],
-                        pad_projections=False,
-                    )
-                )
+                result.append(retrieval_trial(spec, len(result), case, iteration, arm))
     return result

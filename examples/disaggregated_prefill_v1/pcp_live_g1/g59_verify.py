@@ -125,11 +125,12 @@ def _paired(cases, a, b):
             gained=sum(not i and j for i, j in pairs),
         )
     timings = {}
-    for key in METRICS:
+    for key in rows[0][0]["timing"]:
+        turn = "reuse" if key in ("reuse_ttft_ms", "session_ms") else "append"
         values = []
         for left, right, pair in rows:
             x, y = left["timing"][key], right["timing"][key]
-            if pair["same_inputs"]["append"] and x is not None and y is not None:
+            if pair["same_inputs"][turn] and x is not None and y is not None:
                 values.append((x, y))
         timings[key] = _timing(values)
     return dict(quality=quality, timing=timings, output_mismatches=sum(not p["same_outputs"] for _, _, p in rows))

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A trial-local HCCL group with fixed physical ranks and owner-relative shard ranks."""
+"""HCCL with fixed physical ranks and a new owner-relative wire for each trial."""
 
 from __future__ import annotations
 
@@ -78,28 +78,45 @@ class _GroupWire:
             raise RuntimeError(f"Incomplete G5 append ({self.hot.calls}/{len(self.hot.wire)} broadcasts)")
 
 
-@contextmanager
-def group_link(route, device, port, cfg):
-    """Use the configured device ID for rank selection and the visible local NPU for tensors."""
+def check_route(route, device, port, cfg):
     width = route.width
-    rank = route.members.index(device)
-    if width not in (2, 4, 8) or not 1024 <= port <= 65535:
+    if device not in route.members or width not in (2, 4, 8) or not 1024 <= port <= 65535:
         raise ValueError("Invalid G5 width or port")
     if route.tokens != 2 * cfg.half or route.tokens % (width * cfg.block):
         raise ValueError("G5 route disagrees with the block-aligned append layout")
 
+
+def open_comm(route, device, port):
+    """Use the fixed physical rank for HCCL and the visible local NPU for tensors."""
     import torch
     from vllm.distributed.utils import StatelessProcessGroup
 
     from vllm_ascend.distributed.device_communicators.pyhccl import PyHcclCommunicator
 
     local = torch.device("npu", torch.npu.current_device())
-    group = StatelessProcessGroup.create(host="127.0.0.1", port=port, rank=rank, world_size=width)
-    comm = PyHcclCommunicator(group, device=local)
+    group = StatelessProcessGroup.create(
+        host="127.0.0.1", port=port, rank=route.members.index(device), world_size=route.width
+    )
+    return PyHcclCommunicator(group, device=local)
+
+
+def fresh_wire(comm, route, device, cfg):
+    if (
+        not comm.available
+        or comm.disabled
+        or (comm.rank, comm.world_size) != (route.members.index(device), route.width)
+    ):
+        raise RuntimeError(f"Expected an active HCCL link for G5 group {route.members}")
+    return _GroupWire(_LogicalComm(comm, route, device), cfg, route.width)
+
+
+@contextmanager
+def group_link(route, device, port, cfg):
+    """Original G5 lifetime. Create and close a communicator in every trial."""
+    check_route(route, device, port, cfg)
+    comm = open_comm(route, device, port)
     try:
-        if not comm.available or comm.disabled or (comm.rank, comm.world_size) != (rank, width):
-            raise RuntimeError(f"Expected an active HCCL link for G5 group {route.members}")
-        wire = _GroupWire(_LogicalComm(comm, route, device), cfg, width)
+        wire = fresh_wire(comm, route, device, cfg)
         yield wire
         wire.finish()
     finally:

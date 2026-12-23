@@ -37,8 +37,12 @@ def _reuse_probe(spec):
     return spec.get("g53") or _projection_probes(spec)
 
 
+def _retrieval(spec):
+    return spec.get("g59") or spec.get("g510")
+
+
 def _record_projections(record, spec, evidence):
-    if spec.get("g59"):
+    if _retrieval(spec):
         record.update(g59_arm=evidence["g59_arm"], g55=evidence["g55"])
     elif _projection_probes(spec):
         if "g55" in evidence:
@@ -62,7 +66,7 @@ def projections(model, spec, route, rank):
     """Control projection padding or local operators without padding attention or KV."""
     n = spec["background"]
     rows = route.shard if rank else n + route.shard
-    if spec.get("g59"):
+    if _retrieval(spec):
         from g55_ops import operators
 
         # Bind the G5.8 operators without the layer-zero hooks or any tensor snapshots.
@@ -169,7 +173,7 @@ class G5Worker(G2Worker):
             return False
         self._rank = self._route.rank(self._device)
         self._active_spec = self._spec
-        if self._spec.get("g59"):
+        if _retrieval(self._spec):
             require(
                 not (_reuse_probe(self._spec) or self._spec.get("g56") or self._spec.get("g57")),
                 "G5.9 must run without tensor probes",
@@ -192,6 +196,22 @@ class G5Worker(G2Worker):
         )
         return True
 
+    def _trial_link(self):
+        if not self._spec.get("g510"):
+            return group_link(self._route, self._device, self._g2_plan["port"], self._cfg)
+        if not hasattr(self, "_g510_groups"):
+            from g510_link import ResidentGroups
+
+            self._g510_groups = ResidentGroups(self._device)
+        return self._g510_groups.link(self._route, self._trials[self._index], self._cfg)
+
+    def shutdown(self):
+        with ExitStack() as cleanup:
+            cleanup.callback(super().shutdown)
+            if hasattr(self, "_g510_groups"):
+                cleanup.callback(self._g510_groups.close)
+                cleanup.callback(self._g2_stack.close)
+
     def _warm(self, folder, plan, model, request, metadata):
         route, cfg = self._route, self._cfg
         state = owner_state(self, plan["model"])
@@ -209,7 +229,7 @@ class G5Worker(G2Worker):
                     f"Unexpected helper or wake prompt on D{device}",
                 )
             save(folder / "open.json", dict(request=request, route=details(route)))
-            self._wire = self._g2_stack.enter_context(group_link(route, self._device, plan["port"], cfg))
+            self._wire = self._g2_stack.enter_context(self._trial_link())
             signature = self._wire.warm_owner(layers, pages)
             for device in route.order[1:]:
                 peer = wait_record(folder, f"warm-{device}", self._spec["timeout"])
@@ -275,6 +295,8 @@ class G5Worker(G2Worker):
         if self._wire is not None:
             self._wire.finish()
         self._close_link(step)
+        if self._spec.get("g510") and self._wire is not None:
+            step.record["g510"] = self._wire.lifecycle
         self._wire = None
         return result
 
@@ -291,7 +313,7 @@ class G5Worker(G2Worker):
         )
         opened = wait_record(folder, "open", self._spec["timeout"])
         require(opened["route"] == details(route), "Owner opened a different group")
-        with group_link(route, device, plan["port"], cfg) as wire:
+        with self._trial_link() as wire:
             prefixes, signature = wire.warm_helper()
             save(folder / f"warm-{device}.json", dict(request=opened["request"], prefix_sha256=signature))
             entry = wait_record(folder, "entry", self._spec["timeout"])
@@ -309,6 +331,8 @@ class G5Worker(G2Worker):
             _record_projections(traffic, self._spec, evidence)
             token_hash = digest(ids.cpu().tolist())
             require(token_hash == entry["shard_hashes"][rank], "Wrong helper shard")
+        if self._spec.get("g510"):
+            traffic["g510"] = wire.lifecycle
         require(owner_state(self, plan["model"]) == state, "Helper default group changed")
         save(
             folder / f"helper-{device}.json",

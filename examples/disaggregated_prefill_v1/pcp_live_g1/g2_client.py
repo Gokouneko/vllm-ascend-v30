@@ -77,7 +77,7 @@ async def turns(a, mode, folder, client, *, cache_salt=None, suffix=4096):
     stream = getattr(a, "g4c_stream", None)
     rngs = input_rngs(a.seed, stream, experiment)
     task = None
-    if getattr(a, "g59", False):
+    if getattr(a, "g59", False) or getattr(a, "g510", False):
         from g59_inputs import build
 
         task = build(a.model, a.seed, suffix)
