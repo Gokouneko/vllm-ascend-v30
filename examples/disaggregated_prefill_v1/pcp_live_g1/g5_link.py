@@ -98,6 +98,13 @@ class _GroupWire:
             raise RuntimeError("Incomplete G5 prefix transfer")
         return self._hot
 
+    def configure_hot(self, method):
+        from g515_link import HotTransfer
+
+        if self.hot.calls or isinstance(self.hot, HotTransfer):
+            raise RuntimeError("Cannot replace an active PCP exchange")
+        self._hot = HotTransfer(self.hot, self.cfg, 1 + len(self.helpers), method)
+
     def finish(self):
         if self.hot.calls != len(self.hot.wire):
             raise RuntimeError(f"Incomplete G5 append ({self.hot.calls}/{len(self.hot.wire)} broadcasts)")

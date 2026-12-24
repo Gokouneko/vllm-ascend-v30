@@ -104,7 +104,8 @@ def _report(cases, *, label, variants):
             if not pair["same_outputs"]:
                 compatible = False
                 if not key.startswith("native_vs_"):
-                    review.add("audit_trajectory_changed" if key.endswith("_audit") else "prefix_trajectory_changed")
+                    reason = "exchange_trajectory_changed" if label == "G515" else "prefix_trajectory_changed"
+                    review.add("audit_trajectory_changed" if key.endswith("_audit") else reason)
     status = f"{label}_REVIEW" if review else f"{label}_PASS" if compatible else f"{label}_CANDIDATE"
     return dict(
         status=status,
@@ -112,7 +113,8 @@ def _report(cases, *, label, variants):
         by_length=by_length,
         cases=cases,
         by_owner={
-            str(d): _pairs([c for c in cases if c["owner"] == d], TIMED) for d in sorted({c["owner"] for c in cases})
+            str(d): _pairs([c for c in cases if c["owner"] == d], variants[:-1])
+            for d in sorted({c["owner"] for c in cases})
         },
     )
 

@@ -42,6 +42,9 @@ def main():
         "--g54", action="store_const", const="g54", dest="version", help="Bundle G5.4 and G5.3 review"
     )
     variants.add_argument(
+        "--g515", action="store_const", const="g515", dest="version", help="Bundle G5.15 layer exchange controls"
+    )
+    variants.add_argument(
         "--g514", action="store_const", const="g514", dest="version", help="Bundle G5.14 prefix packing controls"
     )
     variants.add_argument(
@@ -98,7 +101,7 @@ def main():
                     contents = contents.replace(b"\r\n", b"\n")
                 item.filename = base_name + "/" + path.relative_to(base).as_posix()
                 archive.writestr(item, contents)
-            if version in ("g55", "g56", "g57", "g58", "g59", "g510", "g511", "g512", "g513", "g514"):
+            if version in ("g55", "g56", "g57", "g58", "g59", "g510", "g511", "g512", "g513", "g514", "g515"):
                 # Pin the kernel to the same commit as the experiment, without replacing the installed plugin.
                 kernel = "vllm_ascend/ops/triton/batch_invariant/matmul.py"
                 src = subprocess.check_output(["git", "show", f"{revision}:{kernel}"], cwd=ROOT)

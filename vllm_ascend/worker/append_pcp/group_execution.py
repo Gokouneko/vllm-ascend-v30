@@ -39,12 +39,20 @@ class _GroupLayers(MixedForward):
             raise RuntimeError("Incompatible GQA head count")
         local = [x.reshape(self.rows, cfg.kv_heads, cfg.dim) for x in (key, value)]
         payload = torch.stack([x[self.peers :] for x in local])
-        shards = []
-        for src in range(self.width):
-            part = self.transfer(src, cfg.shape(self.shard), payload if src == self.rank else None)
-            # Every rank participates, but only the owner stores future segments.
-            if self.rank == 0 or src <= self.rank:
-                shards.append(part)
+        exchange = getattr(self.transfer, "exchange_layer", None)
+        if exchange is not None:
+            shards = exchange(index, self.rank, payload)
+            if len(shards) != self.width:
+                raise RuntimeError("Incomplete PCP layer exchange")
+            # All ranks participate, but a helper sees no future segments.
+            if self.rank:
+                shards = shards[: self.rank + 1]
+        else:
+            shards = []
+            for src in range(self.width):
+                part = self.transfer(src, cfg.shape(self.shard), payload if src == self.rank else None)
+                if self.rank == 0 or src <= self.rank:
+                    shards.append(part)
         cache = self._cache(index, layer, local, shards)
         return self.attention(q, cache, self.table, self.lengths, self.q_ends, layer.impl.scale, cfg)
 

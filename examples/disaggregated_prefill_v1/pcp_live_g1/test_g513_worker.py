@@ -64,7 +64,7 @@ class TestPrefixControl(WorkerFixture):
             dict(prefix_gather_ms=0.0, prefix_broadcast_ms=0.0, prefix_hash_ms=0.0, prefix_ack_ms=0.0),
         )
 
-    def exercise(self, width, check, method=None):
+    def exercise(self, width, check, method=None, slot=None):
         g5 = self.g5
         owner, *helpers = self.workers(width, check)
         route = owner._route
@@ -77,19 +77,36 @@ class TestPrefixControl(WorkerFixture):
             self.model.model.layers.extend(deepcopy(self.model.model.layers))
             self.layers = g5.attention_layers(self.model, config)
             self.expected = [gather(layer.kv_cache, self.pages) for layer in self.layers]
+        settings = {}
+        if slot:
+            from g514_plan import hot_settings
+
+            settings = hot_settings(slot)
+            owner._spec.update(g514=False, g515=True)
+            owner._trials[0].update(slot=slot, **settings)
         wires = cpu_wires(route, config)
         ids = torch.arange(route.shard)
         for worker, wire in zip([owner, *helpers], wires):
             worker._cfg = config
             wire.lifecycle = dict(reused=True)
             worker._trial_link = lambda wire=wire: nullcontext(wire)
-            # Stop after warmup. The hot path has independent integration tests.
-            wire.finish = lambda: None
+            if not slot:
+                wire.finish = lambda: None
+
+        def exchange(channel, rank):
+            channel(0, (route.tokens,), ids.repeat(width) if rank == 0 else None)
+            for index in range(config.layers):
+                payload = torch.full(config.shape(route.shard), rank, dtype=torch.bfloat16)
+                channel.exchange_layer(index, rank, payload)
+            shape = (1, config.hidden)
+            channel(width - 1, shape, torch.ones(shape, dtype=torch.bfloat16) if rank == width - 1 else None)
 
         def forward(model, hot, cfg, size, rank, prefixes, rotary):
             self.assertEqual((size, len(prefixes)), (width, config.layers))
             for src, received in zip(self.expected, prefixes):
                 self.assertTrue(torch.equal(src, received))
+            if slot:
+                exchange(hot, rank)
             return ids, [route.shard] * config.layers
 
         evidence = dict(g59_arm="n6144", g55={})
@@ -109,8 +126,17 @@ class TestPrefixControl(WorkerFixture):
                 route=g5.details(route), mode="C", request="append", shard_hashes=[g5.digest(ids.tolist())] * width
             )
             g5.save(self.folder / "entry.json", entry)
+            if slot:
+                exchange(owner._g2_channel, 0)
+                owner._wire.finish()
             for task in tasks:
                 task.result(timeout=4)
+        if slot:
+            for device in route.order[1:]:
+                peer = g5.read(self.folder, f"helper-{device}")
+                self.assertEqual(peer["poll_ms"], settings["poll_ms"])
+                for field in ("kv_syncs", "kv_calls", "method"):
+                    self.assertEqual(peer["g515"][field], owner._g2_channel.receipt()[field])
         signature = g5.warm_owner(None, self.layers, self.pages, config) if audit else None
         for name in ["warm", *[f"{kind}-{d}" for d in route.order[1:] for kind in ("warm", "helper")]]:
             receipt = g5.read(self.folder, name)
@@ -131,6 +157,30 @@ class TestPrefixControl(WorkerFixture):
         for key in ("prefix_gather_ms", "prefix_broadcast_ms", "prefix_ack_ms"):
             self.assertGreater(timing[key], 0)
         self.assertEqual(timing["prefix_hash_ms"] > 0, audit)
+
+    def test_layer_protocol_on_both_sides_of_handoff(self):
+        self.exercise(4, "no_readback", "packed", "layer")
+
+    def test_poll_control_preserves_serial_protocol(self):
+        self.exercise(2, "no_readback", "packed", "poll")
+
+    def test_reject_mixed_exchange_modes_before_prefix(self):
+        owner, helper = self.workers(2, "no_readback")
+        owner._spec.update(g513=False, g515=True)
+        owner._trials[0].update(prefix_method="packed", slot="layer", poll_ms=1, hot_method="layer")
+        opened = dict(
+            route=self.g5.details(owner._route),
+            prefix_audit=False,
+            prefix_method="packed",
+            poll_ms=1,
+            hot_method="serial",
+        )
+        self.g5.save(self.folder / "open.json", opened)
+        with self.assertRaisesRegex(ValueError, "Owner opened"):
+            helper._help("wake")
+        owner._trials[0]["poll_ms"] = 10
+        with self.assertRaisesRegex(ValueError, "polling"):
+            owner._hot_options()
 
     def test_indexed_receipts(self):
         self.exercise(2, "no_readback", "indexed")
