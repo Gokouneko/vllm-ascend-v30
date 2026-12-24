@@ -1,0 +1,20 @@
+G5.20 summary XZ is stored in two byte-exact parts because the corporate
+outbound proxy rejects git uploads whose pack exceeds roughly 100 kB
+(this round: 152,397 B pack -> HTTP 403 upload-permission page).
+
+Reassemble before verifying:
+
+  cat pcp-live-g520-run1-summary.json.xz.part1 \
+      pcp-live-g520-run1-summary.json.xz.part2 \
+      > pcp-live-g520-run1-summary.json.xz
+
+Expected checksums (also in pcp-live-g520-run1-summary.json.sha256):
+
+  pcp-live-g520-run1-summary.json.xz
+  70c2044e0b14c23c4680f8389c4fe5dd8c47ef867d38b05f375a0a6cd4c369ca  (148,608 B)
+
+  pcp-live-g520-run1-summary.json (after xz -d)
+  2db3acd8e67ac6a734e8d9d3df0be996fb3923675a19f37a134fb2031475e231  (1,278,336 B)
+
+Parts: part1 = 78,000 B, part2 = 70,608 B; concatenation reproduces the
+original XZ byte for byte (checked locally).

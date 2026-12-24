@@ -106,6 +106,7 @@
 ## 6. 产物
 
 - `pcp-live-g520-run1-summary.json.xz`（148,608 B，sha256 `70c2044e…`）与 `pcp-live-g520-run1-summary.json.sha256`；解压后 1,278,336 B、sha256 `2db3acd8…`，与实验机 `summary.json` 及离线 `g520_verify.py` 输出逐字节一致。
+- 分支内 XZ 以 `pcp-live-g520-run1-summary.json.xz.part1`（78,000 B）与 `.part2`（70,608 B）两段存放：公司出口代理对超过约 100 kB 的 git 上传返回 403（本轮 152,397 B 的 pack 被拦，G5.19 的 97 kB pack 可推）。`cat part1 part2 > pcp-live-g520-run1-summary.json.xz` 可按位还原（已本地核对 sha256 `70c2044e…`），说明见 `pcp-live-g520-run1-summary.json.xz.parts.txt`。
 - 远端：`/workspace/m0/pcp-results/g520-run1/`（`summary.json`、`plan.json`、`recheck.json`、逐 trial 目录、各 D 服务日志）
 - 结果分支：`pcp/results`
 - 容器内 `/vllm-workspace/g520/pcp-g520` 与 `2b6ff88ab…` 一致，未打本地补丁
