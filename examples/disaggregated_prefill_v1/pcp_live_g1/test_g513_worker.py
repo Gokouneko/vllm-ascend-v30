@@ -4,6 +4,8 @@
 import importlib
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, nullcontext
+from copy import deepcopy
+from dataclasses import replace
 from types import SimpleNamespace as NS
 from unittest.mock import patch
 
@@ -62,24 +64,33 @@ class TestPrefixControl(WorkerFixture):
             dict(prefix_gather_ms=0.0, prefix_broadcast_ms=0.0, prefix_hash_ms=0.0, prefix_ack_ms=0.0),
         )
 
-    def exercise(self, width, check):
+    def exercise(self, width, check, method=None):
         g5 = self.g5
         owner, *helpers = self.workers(width, check)
         route = owner._route
-        wires = cpu_wires(route, CFG)
         audit = check in ("batched", "drain")
+        config = CFG
+        if method:
+            owner._spec.update(g513=False, g514=True)
+            owner._trials[0].update(prefix_method=method, slot="audit" if audit else method)
+            config = replace(CFG, layers=4)
+            self.model.model.layers.extend(deepcopy(self.model.model.layers))
+            self.layers = g5.attention_layers(self.model, config)
+            self.expected = [gather(layer.kv_cache, self.pages) for layer in self.layers]
+        wires = cpu_wires(route, config)
         ids = torch.arange(route.shard)
         for worker, wire in zip([owner, *helpers], wires):
+            worker._cfg = config
             wire.lifecycle = dict(reused=True)
             worker._trial_link = lambda wire=wire: nullcontext(wire)
             # Stop after warmup. The hot path has independent integration tests.
             wire.finish = lambda: None
 
         def forward(model, hot, cfg, size, rank, prefixes, rotary):
-            self.assertEqual((size, len(prefixes)), (width, CFG.layers))
+            self.assertEqual((size, len(prefixes)), (width, config.layers))
             for src, received in zip(self.expected, prefixes):
                 self.assertTrue(torch.equal(src, received))
-            return ids, [route.shard] * CFG.layers
+            return ids, [route.shard] * config.layers
 
         evidence = dict(g59_arm="n6144", g55={})
         with (
@@ -88,7 +99,7 @@ class TestPrefixControl(WorkerFixture):
             ThreadPoolExecutor(max_workers=len(helpers)) as pool,
         ):
             with ExitStack() as guards:
-                if not audit:
+                if not audit and method not in ("spans", "packed"):
                     guards.enter_context(patch.object(torch.Tensor, "cpu", side_effect=AssertionError("Prefix copy")))
                 tasks = [pool.submit(worker._help, "wake") for worker in helpers]
                 for device in route.order[1:]:
@@ -100,16 +111,38 @@ class TestPrefixControl(WorkerFixture):
             g5.save(self.folder / "entry.json", entry)
             for task in tasks:
                 task.result(timeout=4)
-        signature = g5.warm_owner(None, self.layers, self.pages, CFG) if audit else None
+        signature = g5.warm_owner(None, self.layers, self.pages, config) if audit else None
         for name in ["warm", *[f"{kind}-{d}" for d in route.order[1:] for kind in ("warm", "helper")]]:
             receipt = g5.read(self.folder, name)
             self.assertIs(receipt["prefix_audit"], audit)
             self.assertEqual(receipt["prefix_sha256"], signature)
-        self.assertTrue(all(wire.warm.calls == CFG.layers + width - 1 for wire in wires))
+            self.assertEqual(receipt.get("prefix_method"), method)
+        calls = config.layers // 4 if method == "packed" else config.layers
+        self.assertTrue(all(wire.warm.calls == calls + width - 1 for wire in wires))
+        if method:
+            stats = owner._g511_warm["transport"]
+            self.assertEqual(stats["verified_layers"], config.layers if audit else 0)
+            self.assertEqual(stats["data_bytes"], sum(t.numel() * t.element_size() for t in self.expected))
+            self.assertEqual(stats["data_calls"], calls)
+            for d in route.order[1:]:
+                peer = g5.read(self.folder, f"warm-{d}")["transport"]
+                self.assertEqual((peer["data_calls"], peer["data_bytes"]), (calls, stats["data_bytes"]))
         timing = owner._g511_warm["prefix"]
         for key in ("prefix_gather_ms", "prefix_broadcast_ms", "prefix_ack_ms"):
             self.assertGreater(timing[key], 0)
         self.assertEqual(timing["prefix_hash_ms"] > 0, audit)
+
+    def test_indexed_receipts(self):
+        self.exercise(2, "no_readback", "indexed")
+
+    def test_span_receipts(self):
+        self.exercise(4, "no_readback", "spans")
+
+    def test_packed_view_per_layer(self):
+        self.exercise(4, "no_readback", "packed")
+
+    def test_packed_audit_matches_indexed_digest(self):
+        self.exercise(2, "batched", "packed")
 
     def test_pair_keeps_all_transfers_without_copies(self):
         self.exercise(2, "no_readback")

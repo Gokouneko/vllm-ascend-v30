@@ -33,7 +33,14 @@ def _operator_receipts(root, spec, trial, pool):
             and evidence.get("counts") == counts,
             f"Wrong G5.5 operator evidence on D{device}",
         )
-        if spec.get("g59") or spec.get("g510") or spec.get("g511") or spec.get("g512") or spec.get("g513"):
+        if (
+            spec.get("g59")
+            or spec.get("g510")
+            or spec.get("g511")
+            or spec.get("g512")
+            or spec.get("g513")
+            or spec.get("g514")
+        ):
             require(
                 record.get("g59_arm") == trial["arm"] and not ({"g53_arm", "g53_mixed_logits", "g54"} & record.keys()),
                 f"Unexpected G5.9 arm or probe on D{device}",

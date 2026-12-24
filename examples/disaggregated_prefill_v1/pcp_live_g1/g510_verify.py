@@ -75,17 +75,17 @@ def _observe(root, spec, pool, trial, residents, active, task):
     return (result, record, turns), (worker, turns)
 
 
-def _case(root, spec, pool, group, residents, active, variants, observe):
+def _case(root, spec, pool, group, residents, active, variants, observe, *, match_tokens=False):
     trial = group[0]
     task = g59_inputs.build(spec["model"], trial["seed"], trial["suffix"])
     data, traces, comparisons = {}, {}, {}
     for t in group:
-        key = t.get("check", t["variant"])
+        key = t["slot"] if match_tokens else t.get("check", t["variant"])
         data[key], traces[key] = observe(root, spec, pool, t, residents, active, task)
     if trial["variant"] != "drain":
         require(set(data) == set(variants), "Missing fixed-group comparison arm")
         for a, b in combinations(variants, 2):
-            pair = g59_verify._compare(data[a], data[b])
+            pair = g59_verify._compare(data[a], data[b], match_tokens=match_tokens)
             pair["background_changes"] = [
                 review_g59._change(traces[a], traces[b], diff) for diff in pair["first_changes"] if diff["turn"] == "bg"
             ]
@@ -131,7 +131,7 @@ def verify(root):
     return verify_groups(root, "G510", VARIANTS, _observe)
 
 
-def verify_groups(root, label, variants, observe):
+def verify_groups(root, label, variants, observe, *, match_tokens=False, summarize=_report):
     spec = _read(root / "plan.json")
     require(spec.get(label.lower()) is True, f"Expected a {label} archive")
     sequence, pool = trials(spec), topology(spec)
@@ -142,7 +142,9 @@ def verify_groups(root, label, variants, observe):
         first = sequence[start]
         closing = first["variant"] == "drain"
         end = start + (1 if closing else len(variants))
-        case = _case(root, spec, pool, sequence[start:end], residents, active, variants, observe)
+        case = _case(
+            root, spec, pool, sequence[start:end], residents, active, variants, observe, match_tokens=match_tokens
+        )
         if closing:
             drain.append(case)
         elif first["warmup"]:
@@ -162,7 +164,7 @@ def verify_groups(root, label, variants, observe):
         groups_closed=len(drain),
         warmup=warmup,
         drain=drain,
-        **_report(cases, label=label, variants=variants),
+        **summarize(cases, label=label, variants=variants),
     )
 
 

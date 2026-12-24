@@ -40,25 +40,37 @@ class _GroupWire:
             + [(width - 1, (1, cfg.hidden), "bfloat16")],
         )
 
-    def _prefix(self, layers=None, pages=None, *, timing=None, prefix_audit=True):
+    def _prefix(self, layers=None, pages=None, *, timing=None, prefix_audit=True, prefix_method=None):
         import torch
         from g1_split import gather
 
         measure = prefix_phases(timing)
         if type(prefix_audit) is not bool:
             raise ValueError("Expected an explicit Boolean prefix audit flag")
-        checksum = hashlib.sha256() if prefix_audit else None
-        prefixes = []
-        for i in range(self.cfg.layers):
-            with measure("gather"):
-                payload = gather(layers[i].kv_cache, pages) if self.rank == 0 else None
-            with measure("broadcast"):
-                kv = self.warm(0, self.cfg.shape(self.cfg.prefix), payload)
-            if self.rank != 0:
-                prefixes.append(kv)
-            if checksum is not None:
-                with measure("hash"):
-                    checksum.update(kv.cpu().view(torch.int16).numpy())
+        if prefix_method is not None:
+            from g514_link import shape_and_count, transfer_prefix
+
+            shape, count = shape_and_count(self.cfg, prefix_method)
+            if self.warm.calls:
+                raise ValueError("G5.14 prefix already started")
+            self.warm = Transfer(
+                self.warm.comm,
+                [(0, shape, "bfloat16")] * count + [(rank, (1,), "int64") for rank in self.helpers],
+            )
+            prefixes, checksum = transfer_prefix(self, layers, pages, measure, prefix_audit, prefix_method)
+        else:
+            checksum = hashlib.sha256() if prefix_audit else None
+            prefixes = []
+            for i in range(self.cfg.layers):
+                with measure("gather"):
+                    payload = gather(layers[i].kv_cache, pages) if self.rank == 0 else None
+                with measure("broadcast"):
+                    kv = self.warm(0, self.cfg.shape(self.cfg.prefix), payload)
+                if self.rank != 0:
+                    prefixes.append(kv)
+                if checksum is not None:
+                    with measure("hash"):
+                        checksum.update(kv.cpu().view(torch.int16).numpy())
         with measure("ack"):
             for rank in self.helpers:
                 ack = (
@@ -70,15 +82,15 @@ class _GroupWire:
                     raise RuntimeError(f"Missing G5 prefix acknowledgement from rank {rank}")
         return prefixes, checksum.hexdigest() if checksum is not None else None
 
-    def warm_owner(self, layers, pages, *, timing=None, prefix_audit=True):
+    def warm_owner(self, layers, pages, *, timing=None, prefix_audit=True, prefix_method=None):
         if self.rank != 0 or len(layers) != self.cfg.layers:
             raise ValueError("G5 prefix owner or layer count mismatch")
-        return self._prefix(layers, pages, timing=timing, prefix_audit=prefix_audit)[1]
+        return self._prefix(layers, pages, timing=timing, prefix_audit=prefix_audit, prefix_method=prefix_method)[1]
 
-    def warm_helper(self, *, prefix_audit=True):
+    def warm_helper(self, *, prefix_audit=True, prefix_method=None):
         if self.rank == 0:
             raise ValueError("G5 owner cannot receive its own prefix")
-        return self._prefix(prefix_audit=prefix_audit)
+        return self._prefix(prefix_audit=prefix_audit, prefix_method=prefix_method)
 
     @property
     def hot(self):
