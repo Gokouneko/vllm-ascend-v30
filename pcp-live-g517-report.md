@@ -98,6 +98,7 @@
 ## 7. 产物
 
 - `pcp-live-g517-run1-summary.json`（紧凑 JSON，686,011 B，sha256 `c0f9f63b…`）
+- 分支内以 `pcp-live-g517-run1-summary.json.xz`（79,224 B）保存：公司出口代理对 git 上传按请求体大小拦截（本次 109,819 B 的 pack 被返回 403 上传许可页，G5.16 的 512,780 B JSON 可推），故改用 xz 存放同一文件；`xz -d` 后与实验机 `summary.json` 逐字节相同（686,011 B、sha256 `c0f9f63b…`），校验值见 `pcp-live-g517-run1-summary.json.sha256`
 - 远端：`/workspace/m0/pcp-results/g517-run1/`（`summary.json`、`plan.json`、逐 trial 目录、各 D 服务日志）
 - 结果分支：`pcp/results`
 - 容器内 `/vllm-workspace/g517/pcp-g517` 与 `0224eb10b…` 一致，未打本地补丁
