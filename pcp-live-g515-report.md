@@ -3,7 +3,7 @@
 日期：2026-12-24
 方案：`Gokouneko/vllm-ascend-v30` 分支 `pcp/pr19884-g1`，commit `ae380be7f`，`examples/disaggregated_prefill_v1/pcp_live_g1/G515.md`
 环境：P=NPU8、D=NPU4/5/6/7，Qwen3-1.7B BF16，vLLM 0.34.0，vLLM-Ascend 0.34.0rc1，MooncakeConnectorV1，NPU Triton
-结果：`/workspace/m0/pcp-results/g515-run1`；本地摘要 `pcp-live-g515-run1-summary.json`（1,163,403 B）
+结果：`/workspace/m0/pcp-results/g515-run1`；摘要 `pcp-live-g515-run1-summary.json`（实验机原文件 1,163,403 B；推送分支为同内容紧凑序列化 668,271 B，JSON 语义完全一致）
 
 ## 0. 结论
 
@@ -13,7 +13,7 @@
 - 四条计时路径：`native`；`packed`（轮询 10 ms、每来源广播前后各同步）；`poll`（轮询 1 ms、同步方式同 packed）；`layer`（轮询 1 ms、同一设备流按来源顺序提交整层广播、整层前后各同步）。
 - 显式同步次数实测：双卡 serial **112**、layer **56**；四卡 serial **224**、layer **56**；每卡 KV 广播数仍为层数×宽度（双卡 56、四卡 112），输入 ID 与最后隐藏状态各一次，三段交换计时之和等于 `exchange_ms`。
 - 计时路径省略历史 KV 主机摘要与新增 KV 诊断回读（`retained=56`、`checked=0`）；`audit` 用 layer 传输并逐层核对两种拼法与原始索引、完整前缀摘要及 56 个新增 K/V。
-- 离线 `g515_verify.py` 与 summary **逐字节一致**：1,163,403 B，sha256 `8262f8a0…`。
+- 离线 `g515_verify.py` 与实验机 summary **逐字节一致**：1,163,403 B，sha256 `8262f8a0…`。
 
 ## 1. 前置检查
 
@@ -106,7 +106,7 @@
 
 ## 7. 产物
 
-- `pcp-live-g515-run1-summary.json`（1,163,403 B，sha256 `8262f8a0…`）
+- `pcp-live-g515-run1-summary.json`：实验机原文件 1,163,403 B、sha256 `8262f8a0…`；`pcp/results` 中为同内容紧凑序列化（668,271 B），因 HTTP 推送 1.16 MB 原文件被 403 拒绝，JSON 解析后与原件完全相等
 - 远端：`/workspace/m0/pcp-results/g515-run1/`（`summary.json`、`plan.json`、逐 trial 目录、各 D 服务日志）
 - 结果分支：`pcp/results`
 - 容器内 `/vllm-workspace/g515/pcp-g515` 与 `ae380be7f…` 一致，未打本地补丁
