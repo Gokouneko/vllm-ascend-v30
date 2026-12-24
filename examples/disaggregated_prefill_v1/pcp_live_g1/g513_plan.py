@@ -12,6 +12,15 @@ BAAB = ("pcp1", "native1", "native2", "pcp2")
 def sequence(spec):
     layer = spec.get("g516")
     check_retrieval(spec, "g516" if layer else "g513")
+
+    def order_for(iteration, case):
+        # Each owner runs both orders three times, with opposite starts within a length.
+        return ABBA if (iteration + case // 2) % 2 else BAAB
+
+    return repeated_trials(spec, ("native1", "audit", "pcp1"), order_for, repeated=layer)
+
+
+def repeated_trials(spec, warmup, order_for, *, repeated=False, collective=False):
     pool = topology(spec)
     result, groups = [], {}
 
@@ -25,21 +34,23 @@ def sequence(spec):
             check=("drain" if slot == "drain" else "batched") if audit else "native" if native else "no_readback",
             prefix_audit=audit,
         )
-        if layer:
+        if repeated or collective:
             from g514_plan import hot_settings
 
-            trial.update(prefix_method="native" if native else "packed", **hot_settings(slot, repeated=True))
+            trial.update(
+                prefix_method="native" if native else "packed",
+                **hot_settings(slot, repeated=repeated, collective=collective),
+            )
         result.append(trial)
         if trial["variant"] == "resident":
             groups.setdefault(pool.route(trial["owner"], trial["suffix"]).members, case)
 
     for case in range(len(CASES)):
-        for slot in ("native1", "audit", "pcp1"):
+        for slot in warmup:
             add(case, 0, slot)
-    # Each owner runs each order three times. The two owners of a length start in opposite orders.
     for iteration in range(1, 7):
         for case in range(len(CASES)):
-            order = ABBA if (iteration + case // 2) % 2 else BAAB
+            order = order_for(iteration, case)
             for slot in (*order, "audit"):
                 add(case, iteration, slot)
     for case in groups.values():

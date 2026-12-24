@@ -39,6 +39,7 @@ def parse(argv=None):
     variants.add_argument("--g57", action="store_true", help="Replay output and gate_up projections on one D")
     variants.add_argument("--g58", action="store_true", help="Compare unpadded Triton and n6144 gates on live PCP")
     variants.add_argument("--g59", action="store_true", help="Run paired retrieval and latency checks on four D")
+    variants.add_argument("--g517", action="store_true", help="Compare per-layer KV broadcasts with HCCL AllGather")
     variants.add_argument("--g516", action="store_true", help="Repeat layer-wise PCP and time append phases")
     variants.add_argument("--g515", action="store_true", help="Isolate marker polling and layer-wise synchronization")
     variants.add_argument("--g514", action="store_true", help="Compare logical KV page runs and four-layer broadcasts")
@@ -83,14 +84,14 @@ def parse(argv=None):
         a.rules = a.rules or g56_plan.RULES
     elif a.tile_k is not None:
         p.error("--tile-k requires --g56")
-    elif a.g55 or a.g58 or a.g59 or a.g510 or a.g511 or a.g512 or a.g513 or a.g514 or a.g515 or a.g516:
+    elif a.g55 or a.g58 or a.g59 or a.g510 or a.g511 or a.g512 or a.g513 or a.g514 or a.g515 or a.g516 or a.g517:
         if (
-            a.g58 or a.g59 or a.g510 or a.g511 or a.g512 or a.g513 or a.g514 or a.g515 or a.g516
+            a.g58 or a.g59 or a.g510 or a.g511 or a.g512 or a.g513 or a.g514 or a.g515 or a.g516 or a.g517
         ) and a.linear_backend == "ascendc":
-            p.error("G5.8 through G5.16 require the triton backend")
+            p.error("G5.8 through G5.17 require the triton backend")
         a.linear_backend = a.linear_backend or "triton"
     elif a.linear_backend:
-        p.error("--linear-backend requires an experiment from --g55 through --g516")
+        p.error("--linear-backend requires an experiment from --g55 through --g517")
     if a.g51:
         import g51_verify
 
@@ -109,6 +110,7 @@ def parse(argv=None):
         or a.g514
         or a.g515
         or a.g516
+        or a.g517
     )
     if a.devices is None:
         a.devices = list(range(4, 8)) if replay else list(range(4 if a.g51 else 8))
@@ -268,7 +270,9 @@ def run_matrix(a, sequence, pool):
     from g5_verify import verify_trial
     from report import read_shadow
 
-    if a.g516:
+    if a.g517:
+        from g517_verify import verify
+    elif a.g516:
         from g516_verify import verify
     elif a.g515:
         from g515_verify import verify
@@ -351,6 +355,7 @@ def main(argv=None):
                 "g514",
                 "g515",
                 "g516",
+                "g517",
             )
             if spec[v]
         ),
@@ -365,19 +370,21 @@ def main(argv=None):
     for t in sequence:
         route = resolve(pool, t, t["suffix"])
         detail = f" source=D{t['source']} seed={t['seed']} arm={t['arm']}" if "arm" in t else ""
-        if a.g510 or a.g511 or a.g512 or a.g513 or a.g514 or a.g515 or a.g516:
+        if a.g510 or a.g511 or a.g512 or a.g513 or a.g514 or a.g515 or a.g516 or a.g517:
             detail += f" variant={t['variant']}"
-        if a.g511 or a.g512 or a.g513 or a.g514 or a.g515 or a.g516:
+        if a.g511 or a.g512 or a.g513 or a.g514 or a.g515 or a.g516 or a.g517:
             detail += f" check={t['check']}"
-        if a.g515 or a.g516:
+        if a.g515 or a.g516 or a.g517:
             detail += f" poll_ms={t['poll_ms']} hot_method={t['hot_method']}"
-        if a.g514 or a.g515 or a.g516:
+        if a.g514 or a.g515 or a.g516 or a.g517:
             detail += f" prefix_method={t['prefix_method']}"
-        if a.g513 or a.g514 or a.g515 or a.g516:
+        if a.g513 or a.g514 or a.g515 or a.g516 or a.g517:
             detail += f" slot={t['slot']} prefix_audit={t['prefix_audit']}"
-        if a.g59 or a.g510 or a.g511 or a.g512 or a.g513 or a.g514 or a.g515 or a.g516:
+        if a.g59 or a.g510 or a.g511 or a.g512 or a.g513 or a.g514 or a.g515 or a.g516 or a.g517:
             detail += f" iteration={t['iteration']} warmup={t['warmup']}"
         print(f"{trial_dir(a.out, t).name} order={route.order} shard={route.shard}{detail}")
+    if a.g517:
+        print("G5.17 KV AllGather: 16 warm-up, 144 timing, 24 audit and 3 drain trials")
     if a.g516:
         print("G5.16 repeated layer timing: 12 warm-up, 96 timing, 24 audit and 3 drain trials")
     if a.g515:
@@ -413,7 +420,7 @@ def main(argv=None):
     processes, stage = {}, "preflight"
     try:
         launch_g1.preflight(a)
-        if a.g59 or a.g510 or a.g511 or a.g512 or a.g513 or a.g514 or a.g515 or a.g516:
+        if a.g59 or a.g510 or a.g511 or a.g512 or a.g513 or a.g514 or a.g515 or a.g516 or a.g517:
             from g59_inputs import build
 
             stage = "retrieval_preflight"
@@ -433,6 +440,7 @@ def main(argv=None):
             or a.g514
             or a.g515
             or a.g516
+            or a.g517
         ):
             stage = "linear_preflight"
             with (a.out / "linear_preflight.log").open("wb") as log:
@@ -450,8 +458,10 @@ def main(argv=None):
                     command.append("--g57")
                     if a.no_split_k:
                         command.append("--no-split-k")
-                if a.g58 or a.g59 or a.g510 or a.g511 or a.g512 or a.g513 or a.g514 or a.g515 or a.g516:
+                if a.g58 or a.g59 or a.g510 or a.g511 or a.g512 or a.g513 or a.g514 or a.g515 or a.g516 or a.g517:
                     command.append("--g58")
+                if a.g517:
+                    command.append("--check-all-gather")
                 check = subprocess.run(
                     command,
                     cwd=a.out,
@@ -508,7 +518,7 @@ def main(argv=None):
         raise
     finally:
         run.shutdown(processes)
-    save(a.out / "summary.json", summary, compact=a.g516)
+    save(a.out / "summary.json", summary, compact=a.g516 or a.g517)
     print(summary["status"], a.out / "summary.json")
     return 0 if summary["status"] == f"{label}_PASS" else 1
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from math import isclose, isfinite
 from pathlib import Path
 
@@ -18,8 +19,8 @@ from g514_plan import HOT, hot_settings
 CLOCKS = ("ids_exchange_ms", "kv_exchange_ms", "hidden_exchange_ms")
 
 
-def check_settings(trial, *rows, repeated=False):
-    expected = hot_settings(trial["slot"], repeated=repeated)
+def check_settings(trial, *rows, repeated=False, collective=False):
+    expected = hot_settings(trial["slot"], repeated=repeated, collective=collective)
     require(
         all(
             row.get("hot_method") == expected["hot_method"]
@@ -39,15 +40,21 @@ def check_exchange(worker, trial, width):
         return
     info = worker.get("g515")
     require(
-        method in ("serial", "layer")
+        method in ("serial", "layer", "gather")
         and isinstance(info, dict)
         and info.get("method") == method
         and all(type(info.get(k)) is int for k in ("kv_calls", "layers", "kv_syncs"))
         and info["layers"] == LAYERS
-        and info["kv_calls"] == LAYERS * width == worker["calls"] - 2
+        and LAYERS * width == worker["calls"] - 2
+        and info["kv_calls"] == LAYERS * (1 if method == "gather" else width)
         and info["kv_syncs"] == 2 * LAYERS * (width if method == "serial" else 1),
-        "Incorrect G5.15 KV synchronization or broadcast count",
+        "Incorrect G5.15 KV synchronization or collective count",
     )
+    if method == "gather" and trial["prefix_audit"]:
+        digest = info.get("gathered_sha256")
+        require(isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest), "Missing G5.17 gathered KV digest")
+    else:
+        require("gathered_sha256" not in info, "Unexpected G5.17 gathered KV digest")
     require(
         all(type(info.get(k)) in (int, float) and isfinite(info[k]) and info[k] >= 0 for k in CLOCKS)
         and type(worker.get("exchange_ms")) in (int, float)
@@ -71,6 +78,11 @@ def _observe(root, spec, pool, trial, residents, active, task):
         receipts[str(record["owner"])] = info
         for d in record["order"][1:]:
             receipts[str(d)] = _read(trial_dir(root, trial) / f"helper-{d}.json")["g515"]
+    if trial["hot_method"] == "gather":
+        # verify_trial has already checked the actual digests across all ranks.
+        for receipt in receipts.values():
+            receipt.pop("gathered_sha256", None)
+        result["gather_checked"] = trial["prefix_audit"]
     result.update(poll_ms=trial["poll_ms"], hot_method=trial["hot_method"], exchange_by_device=receipts)
     return data, traces
 

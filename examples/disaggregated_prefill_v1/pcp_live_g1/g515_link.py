@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Compare synchronized per-source broadcasts with one ordered stream submission per KV layer."""
+"""Exchange complete KV shards with ordered broadcasts or one AllGather per layer."""
 
 from __future__ import annotations
 
@@ -7,12 +7,14 @@ import time
 
 
 class HotTransfer:
-    """Keep the G5 wire and traffic counters. Only the KV synchronization boundary may change."""
+    """Keep G5's logical wire positions and byte counters independent of the physical collective."""
 
-    def __init__(self, base, cfg, width, method):
+    def __init__(self, base, cfg, width, method, *, audit=False):
         tokens = 2 * cfg.half
         if (
-            method not in ("serial", "layer")
+            method not in ("serial", "layer", "gather")
+            or type(audit) is not bool
+            or (audit and method != "gather")
             or type(width) is not int
             or width not in (2, 4, 8)
             or cfg.layers <= 0
@@ -38,6 +40,11 @@ class HotTransfer:
         self._ids_ms = self._before_hidden_ms = None
         self._pending = None
         self._failed = False
+        self._gather = None
+        if method == "gather":
+            from g517_link import AllGather
+
+            self._gather = AllGather(base.comm, width, audit)
 
     def __getattr__(self, name):
         return getattr(self._base, name)
@@ -101,26 +108,33 @@ class HotTransfer:
         import torch
 
         base = self._base
-        parts = [
-            payload.contiguous()
-            if src == rank
-            else torch.empty(self._shape, dtype=payload.dtype, device=payload.device)
-            for src in range(self._width)
-        ]
+        if self._gather is None:
+            buffers = [
+                payload.contiguous()
+                if src == rank
+                else torch.empty(self._shape, dtype=payload.dtype, device=payload.device)
+                for src in range(self._width)
+            ]
+        else:
+            buffers = (payload.contiguous(), payload.new_empty((self._width, *self._shape)))
         stream = torch.npu.current_stream()
         stream.synchronize()
         self._syncs += 1
         # PyHCCL uses raw pointers. Retain all buffers through the trailing fence, even on partial submission.
-        self._pending = parts
+        self._pending = buffers
         start = time.monotonic()
         try:
-            for src, part in enumerate(parts):
-                base.comm.broadcast(part, src=src, stream=stream)
+            if self._gather is None:
+                for src, part in enumerate(buffers):
+                    base.comm.broadcast(part, src=src, stream=stream)
+            else:
+                self._gather.submit(*buffers, stream)
         finally:
             stream.synchronize()
             self._pending = None
         base.exchange_ms += (time.monotonic() - start) * 1000
         self._syncs += 1
+        parts = buffers if self._gather is None else self._gather.unpack(*buffers)
         size = payload.numel() * payload.element_size()
         base.tx_bytes += size
         base.rx_bytes += (self._width - 1) * size
@@ -131,12 +145,15 @@ class HotTransfer:
         base = self._base
         if self._failed or self._done != self._layers or self._before_hidden_ms is None or base.calls != len(base.wire):
             raise RuntimeError("Incomplete G5.15 hot transfer")
-        return dict(
+        result = dict(
             method=self._method,
             layers=self._done,
-            kv_calls=base.calls - 2,
+            kv_calls=self._gather.calls if self._gather is not None else base.calls - 2,
             kv_syncs=self._syncs,
             ids_exchange_ms=self._ids_ms,
             kv_exchange_ms=self._before_hidden_ms - self._ids_ms,
             hidden_exchange_ms=base.exchange_ms - self._before_hidden_ms,
         )
+        if self._gather is not None and self._gather.digest is not None:
+            result["gathered_sha256"] = self._gather.digest.hexdigest()
+        return result

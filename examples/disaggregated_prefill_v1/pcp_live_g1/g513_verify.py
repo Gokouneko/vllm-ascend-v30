@@ -21,7 +21,7 @@ MATCHED = (("native1", "pcp1"), ("native2", "pcp2"), ("native1", "native2"), ("p
 PAIRS = (*MATCHED, ("audit", "pcp1"), ("audit", "pcp2"))
 
 
-def _case(root, spec, pool, group, residents, active, observe):
+def _case(root, spec, pool, group, residents, active, observe, orders, pairs):
     first = group[0]
     task = g59_inputs.build(spec["model"], first["seed"], first["suffix"])
     data, traces, comparisons = {}, {}, {}
@@ -32,9 +32,9 @@ def _case(root, spec, pool, group, residents, active, observe):
     order = None
     if not first["warmup"] and first["variant"] != "drain":
         slots = tuple(data)
-        require(slots in ((*ABBA, "audit"), (*BAAB, "audit")), "Incomplete repeated timing block")
-        order = "ABBA" if slots[:-1] == ABBA else "BAAB"
-        for left, right in PAIRS:
+        order = orders.get(slots[:-1])
+        require(order is not None and slots[-1] == "audit", "Incomplete repeated timing block")
+        for left, right in pairs:
             pair = g59_verify._compare(data[left], data[right], match_tokens=True)
             pair["background_changes"] = [
                 review_g59._change(traces[left], traces[right], diff)
@@ -55,28 +55,28 @@ def _case(root, spec, pool, group, residents, active, observe):
     )
 
 
-def _timing(cases, metric):
+def _timing(cases, metric, left="native", right="pcp"):
     # Average the two runs of each arm BEFORE taking the per-input delta.
-    # One ABBA/BAAB block is one observation. Never count repeated prompts as independent samples.
+    # Each block is one observation. Never count repeated prompts as independent samples.
+    a1, a2, b1, b2 = f"{left}1", f"{left}2", f"{right}1", f"{right}2"
+    matched = ((a1, b1), (a2, b2), (a1, a2), (b1, b2))
     turn = "reuse" if metric.startswith("reuse_") or metric in ("session_ms", "post_prime_ms") else "append"
-    values, native_spread, pcp_spread, twice = [], [], [], 0
+    values, left_spread, right_spread, twice = [], [], [], 0
     for case in cases:
         pairs = case["comparisons"]
-        if not all(pairs[f"{a}_vs_{b}"]["same_inputs"][turn] for a, b in MATCHED):
+        if not all(pairs[f"{a}_vs_{b}"]["same_inputs"][turn] for a, b in matched):
             continue
-        n1, p1, p2, n2 = (case["arms"][key]["timing"][metric] for key in ABBA)
-        if None in (n1, p1, p2, n2):
+        x1, y1, y2, x2 = (case["arms"][key]["timing"][metric] for key in (a1, b1, b2, a2))
+        if None in (x1, y1, y2, x2):
             continue
-        values.append(((n1 + n2) / 2, (p1 + p2) / 2))
-        twice += int(p1 < n1 and p2 < n2)
-        native_spread.append(abs(n2 - n1))
-        pcp_spread.append(abs(p2 - p1))
+        values.append(((x1 + x2) / 2, (y1 + y2) / 2))
+        twice += int(y1 < x1 and y2 < x2)
+        left_spread.append(abs(x2 - x1))
+        right_spread.append(abs(y2 - y1))
     result = g59_verify._timing(values)
-    result.update(
-        faster_twice=twice,
-        native_repeat_abs_median=median(native_spread) if values else None,
-        pcp_repeat_abs_median=median(pcp_spread) if values else None,
-    )
+    result["faster_twice"] = twice
+    result[f"{left}_repeat_abs_median"] = median(left_spread) if values else None
+    result[f"{right}_repeat_abs_median"] = median(right_spread) if values else None
     return result
 
 
@@ -128,7 +128,11 @@ def verify(root):
     return verify_repeats(root, "G513", g512_verify._observe)
 
 
-def verify_repeats(root, label, observe):
+def verify_repeats(root, label, observe, *, orders=None, pairs=PAIRS, summarize=_report):
+    if orders is None:
+        orders = {ABBA: "ABBA", BAAB: "BAAB"}
+    timed_slots = len(next(iter(orders)))
+    warmup_slots = timed_slots // 2 + 1
     spec = _read(root / "plan.json")
     require(spec.get(label.lower()) is True, f"Expected a {label} archive")
     sequence, pool = trials(spec), topology(spec)
@@ -138,8 +142,8 @@ def verify_repeats(root, label, observe):
     while start < len(sequence):
         first = sequence[start]
         closing = first["variant"] == "drain"
-        size = 1 if closing else 3 if first["warmup"] else 5
-        case = _case(root, spec, pool, sequence[start : start + size], residents, active, observe)
+        size = 1 if closing else warmup_slots if first["warmup"] else timed_slots + 1
+        case = _case(root, spec, pool, sequence[start : start + size], residents, active, observe, orders, pairs)
         if closing:
             drain.append(case)
         elif first["warmup"]:
@@ -153,15 +157,15 @@ def verify_repeats(root, label, observe):
         devices=spec["devices"],
         trials=len(sequence),
         pcp_trials=sum(t["mode"] == "C" for t in sequence),
-        warmup_trials=len(warmup) * 3,
-        timing_trials=len(cases) * 4,
+        warmup_trials=len(warmup) * warmup_slots,
+        timing_trials=len(cases) * timed_slots,
         audit_trials=len(cases),
         drain_trials=len(drain),
         groups_closed=len(drain),
         prefix_match_basis="tokens",
         warmup=warmup,
         drain=drain,
-        **_report(cases, label),
+        **summarize(cases, label),
     )
 
 

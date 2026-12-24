@@ -47,7 +47,7 @@ def _link_experiment(spec):
 
 
 def _layer_experiment(spec):
-    return spec.get("g515") or spec.get("g516")
+    return spec.get("g515") or spec.get("g516") or spec.get("g517")
 
 
 def _readback_control(spec):
@@ -280,7 +280,7 @@ class G5Worker(G2Worker):
         from g514_plan import hot_settings
 
         trial = self._trials[self._index]
-        options = hot_settings(trial["slot"], repeated=self._spec.get("g516"))
+        options = hot_settings(trial["slot"], repeated=self._spec.get("g516"), collective=self._spec.get("g517"))
         require(
             type(trial.get("poll_ms")) is int
             and all(trial.get(key) == value for key, value in options.items())
@@ -289,6 +289,14 @@ class G5Worker(G2Worker):
             "Invalid G5.15 polling or exchange plan",
         )
         return options
+
+    @staticmethod
+    def _configure_hot(wire, hot, prefix):
+        method = hot["hot_method"]
+        if method == "gather":
+            wire.configure_hot(method, audit=prefix["prefix_audit"])
+        else:
+            wire.configure_hot(method)
 
     def _prefix_options(self):
         if not (self._spec.get("g513") or self._spec.get("g514") or _layer_experiment(self._spec)):
@@ -364,7 +372,7 @@ class G5Worker(G2Worker):
             if self._spec.get("g514") or _layer_experiment(self._spec):
                 self._wire.prefix_stats["peer_wait_ms"] = (time.monotonic_ns() - wait_start) / 1e6
             if hot:
-                self._wire.configure_hot(hot["hot_method"])
+                self._configure_hot(self._wire, hot, prefix)
             self._g2_channel = self._wire.hot
         elif options.get("prefix_audit") is False:
             # A local decoder already owns the physical pages. Only the diagnostic hash required a gather.
@@ -387,7 +395,7 @@ class G5Worker(G2Worker):
         save(folder / "warm.json", dict(**state, request=request, prefix_sha256=signature, **options))
 
     def _mixed(self, call, output, folder, plan):
-        entered = time.monotonic_ns() if self._spec.get("g516") else None
+        entered = time.monotonic_ns() if self._spec.get("g516") or self._spec.get("g517") else None
         armed = read(folder, "armed")
         require(all(armed.get(k) == v for k, v in plan.items()), "G5 armed config changed")
         req, peers = admit(output, armed, self._cfg)
@@ -490,7 +498,7 @@ class G5Worker(G2Worker):
         with self._trial_link() as wire:
             prefixes, signature = wire.warm_helper(**prefix)
             if hot:
-                wire.configure_hot(hot["hot_method"])
+                self._configure_hot(wire, hot, prefix)
             warm = dict(request=opened["request"], prefix_sha256=signature, **options)
             if self._spec.get("g514") or _layer_experiment(self._spec):
                 warm["transport"] = wire.prefix_stats

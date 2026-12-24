@@ -11,7 +11,7 @@ from g2_transport import prefix_phases
 
 
 class _LogicalComm:
-    """Translate only the root of each broadcast. Never rotate the actual communicator."""
+    """Map logical shard indices to physical ranks without rotating the communicator."""
 
     def __init__(self, comm, route, device):
         self.comm = comm
@@ -98,12 +98,12 @@ class _GroupWire:
             raise RuntimeError("Incomplete G5 prefix transfer")
         return self._hot
 
-    def configure_hot(self, method):
+    def configure_hot(self, method, *, audit=False):
         from g515_link import HotTransfer
 
         if self.hot.calls or isinstance(self.hot, HotTransfer):
             raise RuntimeError("Cannot replace an active PCP exchange")
-        self._hot = HotTransfer(self.hot, self.cfg, 1 + len(self.helpers), method)
+        self._hot = HotTransfer(self.hot, self.cfg, 1 + len(self.helpers), method, audit=audit)
 
     def finish(self):
         if self.hot.calls != len(self.hot.wire):

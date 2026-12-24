@@ -68,6 +68,7 @@ def main():
     variants.add_argument("--g57", action="store_true")
     variants.add_argument("--g58", action="store_true")
     parser.add_argument("--no-split-k", action="store_true")
+    parser.add_argument("--check-all-gather", action="store_true")
     args = parser.parse_args()
     if args.g58 and (args.linear_backend != "triton" or args.no_split_k):
         parser.error("G5.8 requires Triton and does not support split-K flags")
@@ -77,6 +78,11 @@ def main():
 
     require(not envs.VLLM_BATCH_INVARIANT, "Disable global batch invariance to preserve the original baseline")
     torch.npu.set_device(0)
+    if args.check_all_gather:
+        import g517_link
+
+        g517_link.preflight()
+        print("G5.17 HcclAllGather symbol and BF16 type resolved", flush=True)
     config = json.loads((args.model / "config.json").read_text())
     if args.g58:
         check_g58(config)
