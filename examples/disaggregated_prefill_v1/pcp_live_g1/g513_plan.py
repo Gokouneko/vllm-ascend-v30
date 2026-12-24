@@ -10,7 +10,8 @@ BAAB = ("pcp1", "native1", "native2", "pcp2")
 
 
 def sequence(spec):
-    check_retrieval(spec, "g513")
+    layer = spec.get("g516")
+    check_retrieval(spec, "g516" if layer else "g513")
     pool = topology(spec)
     result, groups = [], {}
 
@@ -24,6 +25,10 @@ def sequence(spec):
             check=("drain" if slot == "drain" else "batched") if audit else "native" if native else "no_readback",
             prefix_audit=audit,
         )
+        if layer:
+            from g514_plan import hot_settings
+
+            trial.update(prefix_method="native" if native else "packed", **hot_settings(slot, repeated=True))
         result.append(trial)
         if trial["variant"] == "resident":
             groups.setdefault(pool.route(trial["owner"], trial["suffix"]).members, case)

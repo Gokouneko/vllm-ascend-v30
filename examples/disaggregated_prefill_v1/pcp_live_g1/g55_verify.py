@@ -41,6 +41,7 @@ def _operator_receipts(root, spec, trial, pool):
             or spec.get("g513")
             or spec.get("g514")
             or spec.get("g515")
+            or spec.get("g516")
         ):
             require(
                 record.get("g59_arm") == trial["arm"] and not ({"g53_arm", "g53_mixed_logits", "g54"} & record.keys()),

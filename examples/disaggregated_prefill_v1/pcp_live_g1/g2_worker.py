@@ -171,6 +171,8 @@ class MixedAppend(Append):
             require(result.ndim == 2 and len(result) == len(selected), "Wrong sampler output rows")
             # Preserve the native logits. Only copy this small greedy trace to the CPU.
             self.record.update(vocab_size=result.shape[-1], top1=result.argmax(dim=-1).cpu().tolist())
+            if "g516" in self.record:
+                self.record["g516"]["logits_ready_ns"] = time.monotonic_ns()
             if "g53_arm" in self.record:
                 from g53_probe import capture_mixed
 

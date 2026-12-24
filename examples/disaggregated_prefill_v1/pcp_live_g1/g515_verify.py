@@ -18,14 +18,14 @@ from g514_plan import HOT, hot_settings
 CLOCKS = ("ids_exchange_ms", "kv_exchange_ms", "hidden_exchange_ms")
 
 
-def check_settings(trial, *rows):
-    expected = hot_settings(trial["slot"])
+def check_settings(trial, *rows, repeated=False):
+    expected = hot_settings(trial["slot"], repeated=repeated)
     require(
         all(
             row.get("hot_method") == expected["hot_method"]
             and type(row.get("poll_ms")) is int
             and row["poll_ms"] == expected["poll_ms"]
-            and row.get("prefix_method") == ("native" if trial["slot"] == "native" else "packed")
+            and row.get("prefix_method") == ("native" if expected["hot_method"] == "native" else "packed")
             for row in (trial, *rows)
         ),
         "G5.15 polling or transport mismatch",

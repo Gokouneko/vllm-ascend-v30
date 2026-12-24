@@ -46,8 +46,12 @@ def _link_experiment(spec):
     return spec.get("g510") or spec.get("g511") or _readback_control(spec)
 
 
+def _layer_experiment(spec):
+    return spec.get("g515") or spec.get("g516")
+
+
 def _readback_control(spec):
-    return spec.get("g512") or spec.get("g513") or spec.get("g514") or spec.get("g515")
+    return spec.get("g512") or spec.get("g513") or spec.get("g514") or _layer_experiment(spec)
 
 
 def _record_projections(record, spec, evidence):
@@ -271,12 +275,12 @@ class G5Worker(G2Worker):
                 cleanup.callback(self._g2_stack.close)
 
     def _hot_options(self):
-        if not self._spec.get("g515"):
+        if not _layer_experiment(self._spec):
             return {}
         from g514_plan import hot_settings
 
         trial = self._trials[self._index]
-        options = hot_settings(trial["slot"])
+        options = hot_settings(trial["slot"], repeated=self._spec.get("g516"))
         require(
             type(trial.get("poll_ms")) is int
             and all(trial.get(key) == value for key, value in options.items())
@@ -287,7 +291,7 @@ class G5Worker(G2Worker):
         return options
 
     def _prefix_options(self):
-        if not (self._spec.get("g513") or self._spec.get("g514") or self._spec.get("g515")):
+        if not (self._spec.get("g513") or self._spec.get("g514") or _layer_experiment(self._spec)):
             return {}
         trial = self._trials[self._index]
         check = trial["check"]
@@ -298,12 +302,15 @@ class G5Worker(G2Worker):
             and audit is (check in ("batched", "drain")),
             "Invalid G5.13 prefix audit plan",
         )
-        if self._spec.get("g514") or self._spec.get("g515"):
+        if self._spec.get("g514") or _layer_experiment(self._spec):
             method = trial.get("prefix_method")
+            if _layer_experiment(self._spec):
+                expected = "native" if self._route.width == 1 else "packed"
+            else:
+                expected = "packed" if audit else trial["slot"]
             require(
                 method in ("native", "indexed", "spans", "packed")
-                and method
-                == ("packed" if audit or (self._spec.get("g515") and self._route.width > 1) else trial["slot"])
+                and method == expected
                 and (method == "native") == (check == "native"),
                 "Invalid G5.14 prefix transport",
             )
@@ -342,7 +349,7 @@ class G5Worker(G2Worker):
                 if timing is not None
                 else self._wire.warm_owner(layers, pages)
             )
-            if self._spec.get("g514") or self._spec.get("g515"):
+            if self._spec.get("g514") or _layer_experiment(self._spec):
                 wait_start = time.monotonic_ns()
             for device in route.order[1:]:
                 peer = wait_record(folder, f"warm-{device}", self._spec["timeout"], poll_ms=hot.get("poll_ms", 10))
@@ -354,7 +361,7 @@ class G5Worker(G2Worker):
                     and peer["request"] == request,
                     "Warm prefix mismatch",
                 )
-            if self._spec.get("g514") or self._spec.get("g515"):
+            if self._spec.get("g514") or _layer_experiment(self._spec):
                 self._wire.prefix_stats["peer_wait_ms"] = (time.monotonic_ns() - wait_start) / 1e6
             if hot:
                 self._wire.configure_hot(hot["hot_method"])
@@ -373,13 +380,14 @@ class G5Worker(G2Worker):
             self._g511_warm = dict(warm_start_ns=start, warm_end_ns=time.monotonic_ns())
             if timing is not None:
                 self._g511_warm["prefix"] = timing
-                if (self._spec.get("g514") or self._spec.get("g515")) and route.width > 1:
+                if (self._spec.get("g514") or _layer_experiment(self._spec)) and route.width > 1:
                     self._g511_warm["transport"] = self._wire.prefix_stats
         self._g2_state = state
         self._g2_prefix = pages.clone()
         save(folder / "warm.json", dict(**state, request=request, prefix_sha256=signature, **options))
 
     def _mixed(self, call, output, folder, plan):
+        entered = time.monotonic_ns() if self._spec.get("g516") else None
         armed = read(folder, "armed")
         require(all(armed.get(k) == v for k, v in plan.items()), "G5 armed config changed")
         req, peers = admit(output, armed, self._cfg)
@@ -389,6 +397,8 @@ class G5Worker(G2Worker):
         step_type = ReadbackControl if _readback_control(self._spec) else GroupAppend
         step = step_type(folder, self.model_runner.get_model(), armed, req, self._g2_state, layout=self._cfg)
         step.prepare(peers, self._g2_prefix, self._g2_channel)
+        if entered is not None:
+            step.record["g516"] = dict(worker_entry_ns=entered)
         if self._spec.get("g511"):
             check = self._trials[self._index]["check"]
             step.record["g511"] = dict(check="serial" if check == "drain" else check, **self._g511_warm)
@@ -435,11 +445,13 @@ class G5Worker(G2Worker):
         _record_projections(step.record, self._spec, evidence)
         if self._spec.get("g52"):
             step.record["mixed_start_ns"] = step.model_start
+        if entered is not None:
+            step.record["g516"]["mixed_start_ns"] = step.model_start
         self._g2_step = step
         step.channel = None
         if self._wire is not None:
             self._wire.finish()
-            if self._spec.get("g515"):
+            if _layer_experiment(self._spec):
                 step.record["g515"] = self._wire.hot.receipt()
         self._close_link(step)
         if _link_experiment(self._spec) and self._wire is not None:
@@ -480,7 +492,7 @@ class G5Worker(G2Worker):
             if hot:
                 wire.configure_hot(hot["hot_method"])
             warm = dict(request=opened["request"], prefix_sha256=signature, **options)
-            if self._spec.get("g514") or self._spec.get("g515"):
+            if self._spec.get("g514") or _layer_experiment(self._spec):
                 warm["transport"] = wire.prefix_stats
             save(folder / f"warm-{device}.json", warm)
             entry = wait_record(folder, "entry", self._spec["timeout"], poll_ms=hot.get("poll_ms", 10))

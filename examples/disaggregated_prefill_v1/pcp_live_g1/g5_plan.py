@@ -49,7 +49,7 @@ def trials(spec):
         from g514_plan import sequence
 
         return sequence(spec)
-    if spec.get("g513"):
+    if spec.get("g513") or spec.get("g516"):
         from g513_plan import sequence
 
         return sequence(spec)
@@ -112,7 +112,8 @@ def wake_prompt(ticket):
     return [rng.randrange(1000, 30000) for _ in range(256)]
 
 
-def save(path, data):
+def save(path, data, *, compact=False):
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=2, default=str) + "\n")
+    options = {"separators": (",", ":")} if compact else {"indent": 2}
+    tmp.write_text(json.dumps(data, default=str, **options) + "\n")
     tmp.replace(path)

@@ -12,7 +12,14 @@ SLOTS = (*TIMED, "audit")
 HOT = ("native", "packed", "poll", "layer")
 
 
-def hot_settings(slot):
+def hot_settings(slot, *, repeated=False):
+    if repeated:
+        if slot in ("native1", "native2"):
+            slot = "native"
+        elif slot in ("pcp1", "pcp2"):
+            slot = "layer"
+        elif slot not in ("audit", "drain"):
+            raise ValueError("Invalid G5.16 slot")
     if slot == "native":
         return dict(poll_ms=0, hot_method="native")
     if slot == "packed":

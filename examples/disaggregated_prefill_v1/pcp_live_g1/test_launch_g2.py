@@ -113,7 +113,8 @@ class TestLaunchG2(unittest.TestCase):
             ),
             patch.object(launch_g1.shutil, "which", return_value="/bin/vllm"),
             patch.object(launch_g1, "preflight"),
-            patch.object(launch_g1.socket, "socket"),
+            # Keep asyncio's loopback sockets real when stdout is redirected.
+            patch.object(launch_g1, "socket"),
             patch.object(launch_g1.subprocess, "Popen", side_effect=start),
             patch.object(launch_g1, "wait_helper"),
             patch.object(run, "check_ports"),

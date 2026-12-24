@@ -51,20 +51,20 @@ def _helpers(folder, spec, trial, route, warm, worker):
         wake = _read(folder / f"wake-{device}.json")
         prefix = _read(folder / f"warm-{device}.json")
         helper = _read(folder / f"helper-{device}.json")
-        if spec.get("g513") or spec.get("g514") or spec.get("g515"):
+        if spec.get("g513") or spec.get("g514") or spec.get("g515") or spec.get("g516"):
             require(
                 all(r.get("prefix_audit") is trial["prefix_audit"] for r in (join, opened, prefix, helper)),
                 f"Inconsistent D{device} prefix audit mode",
             )
-        if spec.get("g514") or spec.get("g515"):
+        if spec.get("g514") or spec.get("g515") or spec.get("g516"):
             require(
                 all(r.get("prefix_method") == trial["prefix_method"] for r in (join, opened, prefix, helper)),
                 f"Inconsistent D{device} prefix method",
             )
-        if spec.get("g515"):
+        if spec.get("g515") or spec.get("g516"):
             from g515_verify import check_exchange, check_settings
 
-            check_settings(trial, join, opened, prefix, helper)
+            check_settings(trial, join, opened, prefix, helper, repeated=spec.get("g516"))
             check_exchange(helper, trial, route.width)
         _device(join, helper, str(spec["model"]), device)
         _traffic(helper, _hot(route, rank))
@@ -108,7 +108,7 @@ def verify_trial(root, spec, trial):
     salt = cache_salt(spec["nonce"], trial["index"])
     require(all(r["cache_salt"] == salt for r in rows), "Wrong trial cache salt")
     mode, suffix, n = trial["mode"], trial["suffix"], spec["background"]
-    if any(spec.get(f"g5{i}") for i in range(3, 16)):
+    if any(spec.get(f"g5{i}") for i in range(3, 17)):
         spec = dict(spec, seed=trial["seed"], pad_projections=trial["pad_projections"])
     elif spec.get("g52"):
         from g52_plan import seed_for
@@ -141,9 +141,9 @@ def verify_trial(root, spec, trial):
     )
     prefix = warm["prefix_sha256"]
     diagnostic = True
-    if spec.get("g514") or spec.get("g515"):
+    if spec.get("g514") or spec.get("g515") or spec.get("g516"):
         require(warm.get("prefix_method") == trial["prefix_method"], "Unexpected G5.14 owner prefix method")
-    if spec.get("g513") or spec.get("g514") or spec.get("g515"):
+    if spec.get("g513") or spec.get("g514") or spec.get("g515") or spec.get("g516"):
         diagnostic = trial["check"] in ("batched", "drain")
         require(
             trial["prefix_audit"] is diagnostic and warm.get("prefix_audit") is diagnostic,
@@ -168,7 +168,13 @@ def verify_trial(root, spec, trial):
         "G5 route, projection padding or shard mismatch",
     )
     skip_readback = (
-        (spec.get("g512") is True or spec.get("g513") is True or spec.get("g514") is True or spec.get("g515") is True)
+        (
+            spec.get("g512") is True
+            or spec.get("g513") is True
+            or spec.get("g514") is True
+            or spec.get("g515") is True
+            or spec.get("g516") is True
+        )
         and trial.get("check") == "no_readback"
         and trial.get("variant") == "resident"
     )
@@ -193,10 +199,10 @@ def verify_trial(root, spec, trial):
         and all(max(r["prompt_ids"] + r["output_ids"]) < worker["vocab_size"] for r in rows),
         "Token outside model vocabulary",
     )
-    if spec.get("g515"):
+    if spec.get("g515") or spec.get("g516"):
         from g515_verify import check_exchange, check_settings
 
-        check_settings(trial, warm)
+        check_settings(trial, warm, repeated=spec.get("g516"))
         check_exchange(worker, trial, route.width)
     _helpers(folder, spec, trial, route, warm, worker)
     record = dict(
@@ -217,6 +223,10 @@ def verify_trial(root, spec, trial):
 
 def verify(root):
     spec = _read(root / "plan.json")
+    if spec.get("g516"):
+        from g516_verify import verify as verify_repeats
+
+        return verify_repeats(root)
     if spec.get("g515"):
         from g515_verify import verify as verify_exchange
 

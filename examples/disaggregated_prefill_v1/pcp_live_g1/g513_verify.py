@@ -21,18 +21,18 @@ MATCHED = (("native1", "pcp1"), ("native2", "pcp2"), ("native1", "native2"), ("p
 PAIRS = (*MATCHED, ("audit", "pcp1"), ("audit", "pcp2"))
 
 
-def _case(root, spec, pool, group, residents, active):
+def _case(root, spec, pool, group, residents, active, observe):
     first = group[0]
     task = g59_inputs.build(spec["model"], first["seed"], first["suffix"])
     data, traces, comparisons = {}, {}, {}
     for trial in group:
         key = trial["slot"]
-        data[key], traces[key] = g512_verify._observe(root, spec, pool, trial, residents, active, task)
+        data[key], traces[key] = observe(root, spec, pool, trial, residents, active, task)
         data[key][0]["prefix_audit"] = trial["prefix_audit"]
     order = None
     if not first["warmup"] and first["variant"] != "drain":
         slots = tuple(data)
-        require(slots in ((*ABBA, "audit"), (*BAAB, "audit")), "Incomplete G5.13 timing block")
+        require(slots in ((*ABBA, "audit"), (*BAAB, "audit")), "Incomplete repeated timing block")
         order = "ABBA" if slots[:-1] == ABBA else "BAAB"
         for left, right in PAIRS:
             pair = g59_verify._compare(data[left], data[right], match_tokens=True)
@@ -85,7 +85,7 @@ def _block(cases):
     return dict(cases=len(cases), timing={key: _timing(cases, key) for key in metrics})
 
 
-def _report(cases):
+def _report(cases, label="G513"):
     by_length, review, compatible = {}, set(), True
     for suffix in (2048, 4096):
         rows = [case for case in cases if case["suffix"] == suffix]
@@ -114,7 +114,7 @@ def _report(cases):
                     review.add("audit_trajectory_changed")
                 elif key in ("native1_vs_native2", "pcp1_vs_pcp2"):
                     review.add("repeat_trajectory_changed")
-    status = "G513_REVIEW" if review else "G513_PASS" if compatible else "G513_CANDIDATE"
+    status = f"{label}_REVIEW" if review else f"{label}_PASS" if compatible else f"{label}_CANDIDATE"
     return dict(
         status=status,
         review_reasons=sorted(review),
@@ -125,8 +125,12 @@ def _report(cases):
 
 
 def verify(root):
+    return verify_repeats(root, "G513", g512_verify._observe)
+
+
+def verify_repeats(root, label, observe):
     spec = _read(root / "plan.json")
-    require(spec.get("g513") is True, "Expected a G5.13 archive")
+    require(spec.get(label.lower()) is True, f"Expected a {label} archive")
     sequence, pool = trials(spec), topology(spec)
     residents, active = {}, {}
     cases, warmup, drain = [], [], []
@@ -135,7 +139,7 @@ def verify(root):
         first = sequence[start]
         closing = first["variant"] == "drain"
         size = 1 if closing else 3 if first["warmup"] else 5
-        case = _case(root, spec, pool, sequence[start : start + size], residents, active)
+        case = _case(root, spec, pool, sequence[start : start + size], residents, active, observe)
         if closing:
             drain.append(case)
         elif first["warmup"]:
@@ -143,8 +147,8 @@ def verify(root):
         else:
             cases.append(case)
         start += size
-    require(not active and len(drain) == 3 and len(cases) == 24, "Incomplete G5.13 run")
-    require(len({pid for pid, _ in residents.values()}) == len(pool.devices), "Missing or duplicate G5.13 process")
+    require(not active and len(drain) == 3 and len(cases) == 24, f"Incomplete {label} run")
+    require(len({pid for pid, _ in residents.values()}) == len(pool.devices), f"Missing or duplicate {label} process")
     return dict(
         devices=spec["devices"],
         trials=len(sequence),
@@ -157,7 +161,7 @@ def verify(root):
         prefix_match_basis="tokens",
         warmup=warmup,
         drain=drain,
-        **_report(cases),
+        **_report(cases, label),
     )
 
 
