@@ -47,7 +47,7 @@ def _link_experiment(spec):
 
 
 def _layer_experiment(spec):
-    return spec.get("g515") or spec.get("g516") or spec.get("g517") or spec.get("g518")
+    return spec.get("g515") or spec.get("g516") or spec.get("g517") or spec.get("g518") or spec.get("g520")
 
 
 def _readback_control(spec):
@@ -241,6 +241,9 @@ class G5Worker(G2Worker):
                 "G5.9 must run without tensor probes",
             )
             self._active_spec = dict(self._spec, g59_trial=trial)
+            if self._spec.get("g520"):
+                # One resident worker serves both concurrency levels. Never change the shared plan.
+                self._active_spec["background"] = trial["background"]
         elif _reuse_probe(self._spec):
             require(getattr(self, "_g53_pending", None) is None, "Incomplete G5.3 reuse sampler")
             self._active_spec = dict(self._spec, pad_projections=trial["pad_projections"])
@@ -254,7 +257,10 @@ class G5Worker(G2Worker):
         if hasattr(self, "_g2_prefix"):
             del self._g2_prefix
         self._g2_plan = dict(
-            mode=trial["mode"], port=trial["port"], model=self._spec["model"], background=self._spec["background"]
+            mode=trial["mode"],
+            port=trial["port"],
+            model=self._spec["model"],
+            background=self._active_spec["background"],
         )
         return True
 
@@ -280,7 +286,11 @@ class G5Worker(G2Worker):
         from g514_plan import hot_settings
 
         trial = self._trials[self._index]
-        if self._spec.get("g518"):
+        if self._spec.get("g520"):
+            from g520_plan import projection_settings
+
+            options = projection_settings(trial)
+        elif self._spec.get("g518"):
             from g518_plan import projection_settings
 
             options = projection_settings(trial)
@@ -401,7 +411,9 @@ class G5Worker(G2Worker):
 
     def _mixed(self, call, output, folder, plan):
         entered = (
-            time.monotonic_ns() if self._spec.get("g516") or self._spec.get("g517") or self._spec.get("g518") else None
+            time.monotonic_ns()
+            if self._spec.get("g516") or self._spec.get("g517") or self._spec.get("g518") or self._spec.get("g520")
+            else None
         )
         armed = read(folder, "armed")
         require(all(armed.get(k) == v for k, v in plan.items()), "G5 armed config changed")

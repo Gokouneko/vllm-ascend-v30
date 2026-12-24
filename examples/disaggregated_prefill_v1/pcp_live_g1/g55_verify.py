@@ -19,6 +19,7 @@ from g55_plan import CASES, MASKS, MODULES
 def _operator_receipts(root, spec, trial, pool):
     folder = trial_dir(root, trial)
     route = resolve(pool, trial, trial["suffix"])
+    background = trial["background"] if spec.get("g520") else spec["background"]
     selected = trial["operators"]
     counts = {key: LAYERS if key in selected else 0 for key in MODULES}
     for rank, device in enumerate(route.order):
@@ -29,7 +30,7 @@ def _operator_receipts(root, spec, trial, pool):
             and evidence.get("backend") == spec["linear_backend"]
             and evidence.get("operators") == selected
             and ("gate_impl" not in trial or evidence.get("gate_impl") == trial["gate_impl"])
-            and evidence.get("rows") == route.shard + (0 if rank else spec["background"])
+            and evidence.get("rows") == route.shard + (0 if rank else background)
             and evidence.get("counts") == counts,
             f"Wrong G5.5 operator evidence on D{device}",
         )
@@ -44,6 +45,7 @@ def _operator_receipts(root, spec, trial, pool):
             or spec.get("g516")
             or spec.get("g517")
             or spec.get("g518")
+            or spec.get("g520")
         ):
             require(
                 record.get("g59_arm") == trial["arm"] and not ({"g53_arm", "g53_mixed_logits", "g54"} & record.keys()),

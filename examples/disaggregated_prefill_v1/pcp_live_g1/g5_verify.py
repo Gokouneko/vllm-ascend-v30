@@ -58,17 +58,25 @@ def _helpers(folder, spec, trial, route, warm, worker):
             or spec.get("g516")
             or spec.get("g517")
             or spec.get("g518")
+            or spec.get("g520")
         ):
             require(
                 all(r.get("prefix_audit") is trial["prefix_audit"] for r in (join, opened, prefix, helper)),
                 f"Inconsistent D{device} prefix audit mode",
             )
-        if spec.get("g514") or spec.get("g515") or spec.get("g516") or spec.get("g517") or spec.get("g518"):
+        if (
+            spec.get("g514")
+            or spec.get("g515")
+            or spec.get("g516")
+            or spec.get("g517")
+            or spec.get("g518")
+            or spec.get("g520")
+        ):
             require(
                 all(r.get("prefix_method") == trial["prefix_method"] for r in (join, opened, prefix, helper)),
                 f"Inconsistent D{device} prefix method",
             )
-        if spec.get("g515") or spec.get("g516") or spec.get("g517") or spec.get("g518"):
+        if spec.get("g515") or spec.get("g516") or spec.get("g517") or spec.get("g518") or spec.get("g520"):
             from g515_verify import check_exchange, check_settings
 
             check_settings(
@@ -80,6 +88,7 @@ def _helpers(folder, spec, trial, route, warm, worker):
                 repeated=spec.get("g516"),
                 collective=spec.get("g517"),
                 projections=spec.get("g518"),
+                stock=spec.get("g520"),
             )
             check_exchange(helper, trial, route.width)
             if trial["hot_method"] == "gather" and trial["prefix_audit"]:
@@ -128,8 +137,10 @@ def verify_trial(root, spec, trial):
     rows = [json.loads(line) for line in (folder / "requests.jsonl").read_text().splitlines() if line.strip()]
     salt = cache_salt(spec["nonce"], trial["index"])
     require(all(r["cache_salt"] == salt for r in rows), "Wrong trial cache salt")
+    if spec.get("g520"):
+        spec = dict(spec, background=trial["background"])
     mode, suffix, n = trial["mode"], trial["suffix"], spec["background"]
-    if any(spec.get(f"g5{i}") for i in range(3, 19)):
+    if spec.get("g520") or any(spec.get(f"g5{i}") for i in range(3, 19)):
         spec = dict(spec, seed=trial["seed"], pad_projections=trial["pad_projections"])
     elif spec.get("g52"):
         from g52_plan import seed_for
@@ -162,7 +173,14 @@ def verify_trial(root, spec, trial):
     )
     prefix = warm["prefix_sha256"]
     diagnostic = True
-    if spec.get("g514") or spec.get("g515") or spec.get("g516") or spec.get("g517") or spec.get("g518"):
+    if (
+        spec.get("g514")
+        or spec.get("g515")
+        or spec.get("g516")
+        or spec.get("g517")
+        or spec.get("g518")
+        or spec.get("g520")
+    ):
         require(warm.get("prefix_method") == trial["prefix_method"], "Unexpected G5.14 owner prefix method")
     if (
         spec.get("g513")
@@ -171,6 +189,7 @@ def verify_trial(root, spec, trial):
         or spec.get("g516")
         or spec.get("g517")
         or spec.get("g518")
+        or spec.get("g520")
     ):
         diagnostic = trial["check"] in ("batched", "drain")
         require(
@@ -204,6 +223,7 @@ def verify_trial(root, spec, trial):
             or spec.get("g516") is True
             or spec.get("g517") is True
             or spec.get("g518") is True
+            or spec.get("g520") is True
         )
         and trial.get("check") == "no_readback"
         and trial.get("variant") == "resident"
@@ -229,11 +249,16 @@ def verify_trial(root, spec, trial):
         and all(max(r["prompt_ids"] + r["output_ids"]) < worker["vocab_size"] for r in rows),
         "Token outside model vocabulary",
     )
-    if spec.get("g515") or spec.get("g516") or spec.get("g517") or spec.get("g518"):
+    if spec.get("g515") or spec.get("g516") or spec.get("g517") or spec.get("g518") or spec.get("g520"):
         from g515_verify import check_exchange, check_settings
 
         check_settings(
-            trial, warm, repeated=spec.get("g516"), collective=spec.get("g517"), projections=spec.get("g518")
+            trial,
+            warm,
+            repeated=spec.get("g516"),
+            collective=spec.get("g517"),
+            projections=spec.get("g518"),
+            stock=spec.get("g520"),
         )
         check_exchange(worker, trial, route.width)
     _helpers(folder, spec, trial, route, warm, worker)
@@ -255,6 +280,10 @@ def verify_trial(root, spec, trial):
 
 def verify(root):
     spec = _read(root / "plan.json")
+    if spec.get("g520"):
+        from g520_verify import verify as verify_loads
+
+        return verify_loads(root)
     if spec.get("g518"):
         from g518_verify import verify as verify_projections
 

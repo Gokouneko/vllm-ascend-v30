@@ -16,7 +16,18 @@ def operators(model, trial, backend, rows, *, g58=False):
     counts = dict.fromkeys(MODULES, 0)
     receipt = dict(backend=backend, operators=selected, rows=rows, counts=counts)
     gate_backend = backend
-    if g58:
+    if backend == "original":
+        require(
+            g58
+            and arm in ("native", "split")
+            and selected == []
+            and trial.get("gate_impl") == "original"
+            and trial.get("pad_projections") is False
+            and trial.get("projections") == [],
+            "G5.20 requires unchanged, unpadded projections",
+        )
+        receipt["gate_impl"] = "original"
+    elif g58:
         from g58_plan import GATES
         from g58_plan import MASKS as G58_MASKS
 

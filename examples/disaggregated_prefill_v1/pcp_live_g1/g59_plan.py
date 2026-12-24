@@ -13,20 +13,20 @@ def check_retrieval(spec, stage):
     devices = spec["devices"]
     require(
         spec.get(stage) is True
-        and sum(bool(spec.get(f"g5{i}")) for i in range(1, 19)) == 1
+        and sum(bool(spec.get(f"g5{i}")) for i in range(1, 21)) == 1
         and spec.get("experiment") == "G5"
         and spec.get("wake_match") == WAKE_MATCH
-        and spec.get("linear_backend") == "triton"
+        and spec.get("linear_backend") == ("original" if stage == "g520" else "triton")
         and len(devices) == 4
         and spec["owners"] == devices
         and spec["rules"] == RULES
         and spec["lengths"] == [2048, 4096]
-        and spec["background"] == 8
+        and (spec["background"] is None if stage == "g520" else spec["background"] == 8)
         and spec["bg_output"] == 128
         and spec["pad_projections"] is False
         and type(spec["seed"]) is int
         and spec["seed"] > 0,
-        "Retrieval expects four D, all owners, 2048:2,4096:4, 8 streams of 128 tokens and no padding",
+        "Retrieval expects four D, all owners, 2048:2,4096:4, the planned decode load, 128 outputs and no padding",
     )
 
 

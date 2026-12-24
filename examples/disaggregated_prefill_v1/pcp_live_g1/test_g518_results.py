@@ -46,6 +46,18 @@ class TestResults(unittest.TestCase):
                 self.assertFalse((self.root / name).exists())
                 self.assertEqual(g518_results.pack(self.root, run), (archive, manifest))
 
+    def test_g520_is_explicit_and_checks_both_files(self):
+        self.source.write_text('{"status":"G520_REVIEW"}')
+        with self.assertRaises(ValueError):
+            g518_results.pack(self.root)
+        archive, manifest = g518_results.pack(self.root, stage="g520")
+        self.assertEqual(archive.name, "pcp-live-g520-run1-summary.json.xz")
+        self.assertEqual(lzma.decompress(archive.read_bytes()), self.source.read_bytes())
+        self.assertIn(hashlib.sha256(archive.read_bytes()).hexdigest(), manifest.read_text())
+        self.source.write_text('{"status":"G518_REVIEW"}')
+        with self.assertRaises(ValueError):
+            g518_results.pack(self.root, stage="g520")
+
     def test_reject_foreign_or_missing_status_and_invalid_runs(self):
         for value in ([], {}, {"status": "G517_PASS"}, {"status": "G518_OTHER"}, {"status": None}):
             with self.subTest(value=value), self.assertRaises(ValueError):

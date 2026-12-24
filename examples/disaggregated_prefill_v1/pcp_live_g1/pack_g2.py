@@ -42,6 +42,9 @@ def main():
         "--g54", action="store_const", const="g54", dest="version", help="Bundle G5.4 and G5.3 review"
     )
     variants.add_argument(
+        "--g520", action="store_const", const="g520", dest="version", help="Bundle the G5.20 decode load comparison"
+    )
+    variants.add_argument(
         "--g519", action="store_const", const="g519", dest="version", help="Bundle G5.19 offline G5.18 review"
     )
     variants.add_argument(

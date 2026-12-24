@@ -21,7 +21,7 @@ MATCHED = (("native1", "pcp1"), ("native2", "pcp2"), ("native1", "native2"), ("p
 PAIRS = (*MATCHED, ("audit", "pcp1"), ("audit", "pcp2"))
 
 
-def _case(root, spec, pool, group, residents, active, observe, orders, pairs, audits):
+def _case(root, spec, pool, group, residents, active, observe, orders, pairs, audits, case_details=None):
     first = group[0]
     task = g59_inputs.build(spec["model"], first["seed"], first["suffix"])
     data, traces, comparisons = {}, {}, {}
@@ -42,7 +42,9 @@ def _case(root, spec, pool, group, residents, active, observe, orders, pairs, au
                 if diff["turn"] == "bg"
             ]
             comparisons[f"{left}_vs_{right}"] = pair
+    extra = case_details(spec, group, task, data, comparisons) if case_details else {}
     return dict(
+        **extra,
         owner=first["owner"],
         suffix=first["suffix"],
         iteration=first["iteration"],
@@ -128,7 +130,18 @@ def verify(root):
     return verify_repeats(root, "G513", g512_verify._observe)
 
 
-def verify_repeats(root, label, observe, *, orders=None, pairs=PAIRS, summarize=_report, audits=("audit",)):
+def verify_repeats(
+    root,
+    label,
+    observe,
+    *,
+    orders=None,
+    pairs=PAIRS,
+    summarize=_report,
+    audits=("audit",),
+    case_details=None,
+    expected_cases=24,
+):
     if orders is None:
         orders = {ABBA: "ABBA", BAAB: "BAAB"}
     timed_slots = len(next(iter(orders)))
@@ -144,7 +157,17 @@ def verify_repeats(root, label, observe, *, orders=None, pairs=PAIRS, summarize=
         closing = first["variant"] == "drain"
         size = 1 if closing else warmup_slots if first["warmup"] else timed_slots + len(audits)
         case = _case(
-            root, spec, pool, sequence[start : start + size], residents, active, observe, orders, pairs, audits
+            root,
+            spec,
+            pool,
+            sequence[start : start + size],
+            residents,
+            active,
+            observe,
+            orders,
+            pairs,
+            audits,
+            case_details,
         )
         if closing:
             drain.append(case)
@@ -153,7 +176,7 @@ def verify_repeats(root, label, observe, *, orders=None, pairs=PAIRS, summarize=
         else:
             cases.append(case)
         start += size
-    require(not active and len(drain) == 3 and len(cases) == 24, f"Incomplete {label} run")
+    require(not active and len(drain) == 3 and len(cases) == expected_cases, f"Incomplete {label} run")
     require(len({pid for pid, _ in residents.values()}) == len(pool.devices), f"Missing or duplicate {label} process")
     return dict(
         devices=spec["devices"],

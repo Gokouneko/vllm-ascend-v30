@@ -62,7 +62,7 @@ def check_g58(config):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", required=True, type=Path)
-    parser.add_argument("--linear-backend", choices=("triton", "ascendc"), default="triton")
+    parser.add_argument("--linear-backend", choices=("triton", "ascendc", "original"), default="triton")
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--tile-k", type=int, nargs="+", choices=(64, 128, 256))
     variants.add_argument("--g57", action="store_true")
@@ -70,6 +70,10 @@ def main():
     parser.add_argument("--no-split-k", action="store_true")
     parser.add_argument("--check-all-gather", action="store_true")
     args = parser.parse_args()
+    if args.linear_backend == "original" and (
+        not args.check_all_gather or args.tile_k or args.g57 or args.g58 or args.no_split_k
+    ):
+        parser.error("G5.20 requires --check-all-gather with no replacement kernel options")
     if args.g58 and (args.linear_backend != "triton" or args.no_split_k):
         parser.error("G5.8 requires Triton and does not support split-K flags")
     import torch
@@ -83,6 +87,9 @@ def main():
 
         g517_link.preflight()
         print("G5.17 HcclAllGather symbol and BF16 type resolved", flush=True)
+    if args.linear_backend == "original":
+        print("G5.20 original projections, no replacement kernels requested", flush=True)
+        return
     config = json.loads((args.model / "config.json").read_text())
     if args.g58:
         check_g58(config)

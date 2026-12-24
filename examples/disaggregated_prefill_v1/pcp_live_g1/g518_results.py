@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Compress the G5.18 summary and verify the exact bytes of both checksum entries locally."""
+"""Compress a G5.18 or G5.20 summary and verify the exact bytes of both checksum entries locally."""
 
 from __future__ import annotations
 
@@ -9,18 +9,21 @@ import json
 import lzma
 from pathlib import Path
 
-STATUSES = ("G518_PASS", "G518_CANDIDATE", "G518_REVIEW", "G518_FAIL")
+STATUSES = ("PASS", "CANDIDATE", "REVIEW", "FAIL")
 
 
-def pack(root: Path, run: int = 1) -> tuple[Path, Path]:
+def pack(root: Path, run: int = 1, *, stage="g518") -> tuple[Path, Path]:
+    if stage not in ("g518", "g520"):
+        raise ValueError("Unknown experiment")
+    label = stage.upper()
     if type(run) is not int or run < 1:
         raise ValueError("--run must be a positive integer")
     raw = (root / "summary.json").read_bytes()
     summary = json.loads(raw)
-    if not isinstance(summary, dict) or summary.get("status") not in STATUSES:
-        raise ValueError("Expected a G5.18 summary.json")
+    if not isinstance(summary, dict) or summary.get("status") not in {f"{label}_{s}" for s in STATUSES}:
+        raise ValueError(f"Expected a {label} summary.json")
 
-    name = f"pcp-live-g518-run{run}-summary.json"
+    name = f"pcp-live-{stage}-run{run}-summary.json"
     archive = root / f"{name}.xz"
     manifest = root / f"{name}.sha256"
     compressed = lzma.compress(raw, format=lzma.FORMAT_XZ)
@@ -35,7 +38,7 @@ def pack(root: Path, run: int = 1) -> tuple[Path, Path]:
     # Hash the published archive itself. Recompressing the JSON can change the XZ stream.
     stored = archive.read_bytes()
     if lzma.decompress(stored, format=lzma.FORMAT_XZ) != raw:
-        raise ValueError("G5.18 archive does not reproduce summary.json")
+        raise ValueError(f"{label} archive does not reproduce summary.json")
     checksums = (
         f"{hashlib.sha256(raw).hexdigest()}  {name}\n{hashlib.sha256(stored).hexdigest()}  {archive.name}\n"
     ).encode("ascii")
@@ -50,11 +53,12 @@ def pack(root: Path, run: int = 1) -> tuple[Path, Path]:
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("root", type=Path, help="G5.18 output directory containing summary.json")
+    parser.add_argument("root", type=Path, help="Experiment output directory containing summary.json")
+    parser.add_argument("--g520", action="store_true", help="Require G5.20 instead of G5.18")
     parser.add_argument("--run", type=int, default=1, help="Positive run number for output names")
     args = parser.parse_args(argv)
     try:
-        archive, manifest = pack(args.root, args.run)
+        archive, manifest = pack(args.root, args.run, stage="g520" if args.g520 else "g518")
     except (OSError, ValueError, lzma.LZMAError) as exc:
         parser.error(str(exc))
     print(archive)
