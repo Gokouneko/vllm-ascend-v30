@@ -21,7 +21,7 @@ MATCHED = (("native1", "pcp1"), ("native2", "pcp2"), ("native1", "native2"), ("p
 PAIRS = (*MATCHED, ("audit", "pcp1"), ("audit", "pcp2"))
 
 
-def _case(root, spec, pool, group, residents, active, observe, orders, pairs):
+def _case(root, spec, pool, group, residents, active, observe, orders, pairs, audits):
     first = group[0]
     task = g59_inputs.build(spec["model"], first["seed"], first["suffix"])
     data, traces, comparisons = {}, {}, {}
@@ -32,8 +32,8 @@ def _case(root, spec, pool, group, residents, active, observe, orders, pairs):
     order = None
     if not first["warmup"] and first["variant"] != "drain":
         slots = tuple(data)
-        order = orders.get(slots[:-1])
-        require(order is not None and slots[-1] == "audit", "Incomplete repeated timing block")
+        order = orders.get(slots[: -len(audits)])
+        require(order is not None and slots[-len(audits) :] == audits, "Incomplete repeated timing block")
         for left, right in pairs:
             pair = g59_verify._compare(data[left], data[right], match_tokens=True)
             pair["background_changes"] = [
@@ -128,11 +128,11 @@ def verify(root):
     return verify_repeats(root, "G513", g512_verify._observe)
 
 
-def verify_repeats(root, label, observe, *, orders=None, pairs=PAIRS, summarize=_report):
+def verify_repeats(root, label, observe, *, orders=None, pairs=PAIRS, summarize=_report, audits=("audit",)):
     if orders is None:
         orders = {ABBA: "ABBA", BAAB: "BAAB"}
     timed_slots = len(next(iter(orders)))
-    warmup_slots = timed_slots // 2 + 1
+    warmup_slots = timed_slots // 2 + len(audits)
     spec = _read(root / "plan.json")
     require(spec.get(label.lower()) is True, f"Expected a {label} archive")
     sequence, pool = trials(spec), topology(spec)
@@ -142,8 +142,10 @@ def verify_repeats(root, label, observe, *, orders=None, pairs=PAIRS, summarize=
     while start < len(sequence):
         first = sequence[start]
         closing = first["variant"] == "drain"
-        size = 1 if closing else warmup_slots if first["warmup"] else timed_slots + 1
-        case = _case(root, spec, pool, sequence[start : start + size], residents, active, observe, orders, pairs)
+        size = 1 if closing else warmup_slots if first["warmup"] else timed_slots + len(audits)
+        case = _case(
+            root, spec, pool, sequence[start : start + size], residents, active, observe, orders, pairs, audits
+        )
         if closing:
             drain.append(case)
         elif first["warmup"]:
@@ -159,7 +161,7 @@ def verify_repeats(root, label, observe, *, orders=None, pairs=PAIRS, summarize=
         pcp_trials=sum(t["mode"] == "C" for t in sequence),
         warmup_trials=len(warmup) * warmup_slots,
         timing_trials=len(cases) * timed_slots,
-        audit_trials=len(cases),
+        audit_trials=len(cases) * len(audits),
         drain_trials=len(drain),
         groups_closed=len(drain),
         prefix_match_basis="tokens",

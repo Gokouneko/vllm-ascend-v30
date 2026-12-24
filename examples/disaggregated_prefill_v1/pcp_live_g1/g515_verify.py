@@ -19,8 +19,13 @@ from g514_plan import HOT, hot_settings
 CLOCKS = ("ids_exchange_ms", "kv_exchange_ms", "hidden_exchange_ms")
 
 
-def check_settings(trial, *rows, repeated=False, collective=False):
-    expected = hot_settings(trial["slot"], repeated=repeated, collective=collective)
+def check_settings(trial, *rows, repeated=False, collective=False, projections=False):
+    if projections:
+        from g518_plan import projection_settings
+
+        expected = projection_settings(trial)
+    else:
+        expected = hot_settings(trial["slot"], repeated=repeated, collective=collective)
     require(
         all(
             row.get("hot_method") == expected["hot_method"]

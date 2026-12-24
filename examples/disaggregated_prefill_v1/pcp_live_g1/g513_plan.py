@@ -20,21 +20,26 @@ def sequence(spec):
     return repeated_trials(spec, ("native1", "audit", "pcp1"), order_for, repeated=layer)
 
 
-def repeated_trials(spec, warmup, order_for, *, repeated=False, collective=False):
+def repeated_trials(spec, warmup, order_for, *, repeated=False, collective=False, audits=("audit",), arm_for=None):
     pool = topology(spec)
     result, groups = [], {}
 
     def add(case, iteration, slot):
         native = slot.startswith("native")
-        audit = slot in ("audit", "drain")
-        trial = retrieval_trial(spec, len(result), case, iteration, "native" if native else "n6144")
+        audit = slot in audits or slot == "drain"
+        arm = arm_for(slot) if arm_for else ("native" if native else "n6144")
+        trial = retrieval_trial(spec, len(result), case, iteration, arm)
         trial.update(
             slot=slot,
             variant="native" if native else "drain" if slot == "drain" else "resident",
             check=("drain" if slot == "drain" else "batched") if audit else "native" if native else "no_readback",
             prefix_audit=audit,
         )
-        if repeated or collective:
+        if spec.get("g518"):
+            from g518_plan import projection_settings
+
+            trial.update(prefix_method="native" if native else "packed", **projection_settings(trial))
+        elif repeated or collective:
             from g514_plan import hot_settings
 
             trial.update(
@@ -51,7 +56,7 @@ def repeated_trials(spec, warmup, order_for, *, repeated=False, collective=False
     for iteration in range(1, 7):
         for case in range(len(CASES)):
             order = order_for(iteration, case)
-            for slot in (*order, "audit"):
+            for slot in (*order, *audits):
                 add(case, iteration, slot)
     for case in groups.values():
         add(case, 7, "drain")

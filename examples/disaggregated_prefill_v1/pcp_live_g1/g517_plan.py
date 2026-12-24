@@ -10,9 +10,9 @@ METHODS = ("native", "layer", "gather")
 WARMUP = ("native1", "audit", "layer1", "gather1")
 
 
-def _orders():
+def _orders(methods=METHODS):
     result = {}
-    for order in permutations(METHODS):
+    for order in permutations(methods):
         slots = tuple(f"{m}1" for m in order) + tuple(f"{m}2" for m in reversed(order))
         result[slots] = "".join(m[0].upper() for m in (*order, *reversed(order)))
     return result

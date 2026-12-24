@@ -35,24 +35,29 @@ KEY_METRICS = (
 )
 
 
-def _timings(rows, metrics):
-    return {f"{a}_vs_{b}": {key: _timing(rows, key, a, b) for key in metrics} for a, b in CONTRASTS}
+def _timings(rows, metrics, contrasts):
+    return {f"{a}_vs_{b}": {key: _timing(rows, key, a, b) for key in metrics} for a, b in contrasts}
 
 
 def _report(cases, label):
+    return summarize_three(cases, label, METHODS, ORDERS, PAIRS, "collective_trajectory_changed")
+
+
+def summarize_three(cases, label, methods, orders, pairs, change_reason):
+    contrasts = tuple(combinations(methods, 2))
     by_length, by_owner, review = {}, {}, set()
     compatible = True
-    repeat_keys = {f"{a}_vs_{b}" for a, b in REPEATS}
+    repeat_keys = {f"{name}1_vs_{name}2" for name in methods}
     for owner in sorted({case["owner"] for case in cases}):
         rows = [case for case in cases if case["owner"] == owner]
-        require(len(rows) == 6 and {r["order"] for r in rows} == set(ORDERS.values()), "Unbalanced G5.17 order")
-        by_owner[str(owner)] = dict(cases=len(rows), timing=_timings(rows, KEY_METRICS))
+        require(len(rows) == 6 and {r["order"] for r in rows} == set(orders.values()), f"Unbalanced {label} order")
+        by_owner[str(owner)] = dict(cases=len(rows), timing=_timings(rows, KEY_METRICS, contrasts))
     for suffix in (2048, 4096):
         rows = [case for case in cases if case["suffix"] == suffix]
-        require(len(rows) == 12, "Incomplete G5.17 length")
+        require(len(rows) == 12, f"Incomplete {label} length")
         metrics = rows[0]["arms"]["native1"]["timing"]
-        block = dict(cases=len(rows), timing=_timings(rows, metrics), pairs={})
-        for a, b in PAIRS:
+        block = dict(cases=len(rows), timing=_timings(rows, metrics, contrasts), pairs={})
+        for a, b in pairs:
             key = f"{a}_vs_{b}"
             pair = g59_verify._paired(rows, a, b)
             # Each timing estimate uses both repeats. Single pairs are for correctness only.
@@ -74,8 +79,8 @@ def _report(cases, label):
                     review.add("audit_trajectory_changed")
                 elif key in repeat_keys:
                     review.add("repeat_trajectory_changed")
-                elif key.startswith("layer"):
-                    review.add("collective_trajectory_changed")
+                elif key.startswith(methods[1]):
+                    review.add(change_reason)
     status = "REVIEW" if review else "PASS" if compatible else "CANDIDATE"
     return dict(
         status=f"{label}_{status}",

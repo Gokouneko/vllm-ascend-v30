@@ -42,6 +42,9 @@ def main():
         "--g54", action="store_const", const="g54", dest="version", help="Bundle G5.4 and G5.3 review"
     )
     variants.add_argument(
+        "--g518", action="store_const", const="g518", dest="version", help="Bundle G5.18 AllGather projection controls"
+    )
+    variants.add_argument(
         "--g517", action="store_const", const="g517", dest="version", help="Bundle G5.17 KV AllGather comparison"
     )
     variants.add_argument(
@@ -121,6 +124,7 @@ def main():
                 "g515",
                 "g516",
                 "g517",
+                "g518",
             ):
                 # Pin the kernel to the same commit as the experiment, without replacing the installed plugin.
                 kernel = "vllm_ascend/ops/triton/batch_invariant/matmul.py"
