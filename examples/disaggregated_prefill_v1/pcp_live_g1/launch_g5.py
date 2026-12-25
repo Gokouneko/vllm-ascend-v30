@@ -39,6 +39,7 @@ def parse(argv=None):
     variants.add_argument("--g57", action="store_true", help="Replay output and gate_up projections on one D")
     variants.add_argument("--g58", action="store_true", help="Compare unpadded Triton and n6144 gates on live PCP")
     variants.add_argument("--g59", action="store_true", help="Run paired retrieval and latency checks on four D")
+    variants.add_argument("--g524", action="store_true", help="Compare prime and append prefix transfer on PCP4")
     variants.add_argument("--g523", action="store_true", help="Compare 2048/3072/4096 on the same two owners")
     variants.add_argument("--g521", action="store_true", help="Compare local, two and four ranks per input")
     variants.add_argument(
@@ -66,7 +67,7 @@ def parse(argv=None):
     p.add_argument("--owners", default="all", help="Comma-separated physical initiators, default all")
     p.add_argument("--rules", help="Exact new tokens:PCP width table (G5 default 2048:2,4096:4)")
     p.add_argument("--lengths", type=numbers, help="New tokens to test, default all rule keys")
-    p.add_argument("--background", type=int, help="Owner streams (default 8, G5.20 uses 4/16, G5.21/23 use 16)")
+    p.add_argument("--background", type=int, help="Owner streams (default 8, G5.20 uses 4/16, G5.21/23/24 use 16)")
     p.add_argument("--bg-output", type=int, default=128)
     p.add_argument("--pad-projections", action="store_true", help="Accuracy control with native dense row counts")
     p.add_argument("--port", type=int, default=19000)
@@ -78,11 +79,11 @@ def parse(argv=None):
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(experiment="G5", served_name="qwen", async_scheduling=False, connector="v1", wake_match=WAKE_MATCH)
     a = p.parse_args(argv)
-    if a.g521 or a.g523:
+    if a.g521 or a.g523 or a.g524:
         if a.background is not None or a.linear_backend is not None:
             p.error("This width experiment fixes 16 decode streams and uses only the original linear projections")
         a.background = 16
-        if a.g523 and a.lengths is None:
+        if (a.g523 or a.g524) and a.lengths is None:
             a.lengths = [2048, 3072, 4096]
         a.linear_backend = "original"
     elif a.g520:
@@ -122,7 +123,7 @@ def parse(argv=None):
         ) and a.linear_backend == "ascendc":
             p.error("G5.8 through G5.18 require the triton backend")
         a.linear_backend = a.linear_backend or "triton"
-    elif a.linear_backend and not (a.g520 or a.g521 or a.g523):
+    elif a.linear_backend and not (a.g520 or a.g521 or a.g523 or a.g524):
         p.error("--linear-backend requires an experiment from --g55 through --g518")
     if a.g51:
         import g51_verify
@@ -147,6 +148,7 @@ def parse(argv=None):
         or a.g520
         or a.g521
         or a.g523
+        or a.g524
     )
     if a.devices is None:
         a.devices = list(range(4, 8)) if replay else list(range(4 if a.g51 else 8))
@@ -308,7 +310,9 @@ def run_matrix(a, sequence, pool):
     from g5_verify import verify_trial
     from report import read_shadow
 
-    if a.g523:
+    if a.g524:
+        from g524_verify import verify
+    elif a.g523:
         from g523_verify import verify
     elif a.g521:
         from g521_verify import verify
@@ -406,15 +410,18 @@ def main(argv=None):
                 "g520",
                 "g521",
                 "g523",
+                "g524",
             )
             if spec[v]
         ),
         "G5",
     )
-    retrieval = any(spec.get(f"g5{i}") for i in range(9, 24))
+    retrieval = any(spec.get(f"g5{i}") for i in range(9, 25))
     config = "widths=1,2,4 background=16" if a.g521 or a.g523 else f"rules={a.rules}"
+    if a.g524:
+        config = "widths=1,4 background=16"
     print(f"{label} seed={a.seed} trials={len(sequence)} {config}", flush=True)
-    for width in sorted(set(pool.rules.values())):
+    for width in (4,) if a.g524 else sorted(set(pool.rules.values())):
         print(f"PCP{width} {pool.groups(width)}")
     if a.g52:
         for number, wave in enumerate(g52_plan.waves(spec)):
@@ -422,7 +429,7 @@ def main(argv=None):
     for t in sequence:
         route = resolve(pool, t, t["suffix"])
         detail = f" source=D{t['source']} seed={t['seed']} arm={t['arm']}" if "arm" in t else ""
-        if a.g521 or a.g523:
+        if a.g521 or a.g523 or a.g524:
             detail += f" background={t['background']} width={route.width}"
         elif a.g520:
             detail += f" background={t['background']}"
@@ -434,11 +441,15 @@ def main(argv=None):
             detail += f" poll_ms={t['poll_ms']} hot_method={t['hot_method']}"
         if "prefix_method" in t:
             detail += f" prefix_method={t['prefix_method']}"
+        if "prefix_phase" in t:
+            detail += f" prefix_phase={t['prefix_phase']}"
         if "prefix_audit" in t:
             detail += f" slot={t['slot']} prefix_audit={t['prefix_audit']}"
         if retrieval:
             detail += f" iteration={t['iteration']} warmup={t['warmup']}"
         print(f"{trial_dir(a.out, t).name} order={route.order} shard={route.shard}{detail}")
+    if a.g524:
+        print("G5.24 lengths=2048,3072,4096: 30 warm-up, 216 timing, 72 audit and 1 drain trial")
     if a.g523:
         print("G5.23 lengths=2048,3072,4096: 30 warm-up, 216 timing, 72 audit and 3 drain trials")
     if a.g521:
@@ -522,7 +533,7 @@ def main(argv=None):
                     or a.g518
                 ):
                     command.append("--g58")
-                if a.g517 or a.g518 or a.g520 or a.g521 or a.g523:
+                if a.g517 or a.g518 or a.g520 or a.g521 or a.g523 or a.g524:
                     command.append("--check-all-gather")
                 check = subprocess.run(
                     command,
@@ -580,8 +591,8 @@ def main(argv=None):
         raise
     finally:
         run.shutdown(processes)
-    save(a.out / "summary.json", summary, compact=a.g516 or a.g517 or a.g518 or a.g520 or a.g521 or a.g523)
-    if a.g520 or a.g521 or a.g523:
+    save(a.out / "summary.json", summary, compact=a.g516 or a.g517 or a.g518 or a.g520 or a.g521 or a.g523 or a.g524)
+    if a.g520 or a.g521 or a.g523 or a.g524:
         from g518_results import result_files
 
         for path in result_files(a.out, stage=label.lower()):

@@ -12,17 +12,17 @@ ARMS = ("native", "split", "native_triton", "triton", "n6144")
 def check_retrieval(spec, stage):
     devices = spec["devices"]
     background = spec["background"]
-    expected_load = 16 if stage in ("g521", "g523") else 8
+    expected_load = 16 if stage in ("g521", "g523", "g524") else 8
     require(
         spec.get(stage) is True
-        and sum(bool(spec.get(f"g5{i}")) for i in range(1, 24)) == 1
+        and sum(bool(spec.get(f"g5{i}")) for i in range(1, 25)) == 1
         and spec.get("experiment") == "G5"
         and spec.get("wake_match") == WAKE_MATCH
-        and spec.get("linear_backend") == ("original" if stage in ("g520", "g521", "g523") else "triton")
+        and spec.get("linear_backend") == ("original" if stage in ("g520", "g521", "g523", "g524") else "triton")
         and len(devices) == 4
         and spec["owners"] == devices
         and spec["rules"] == RULES
-        and spec["lengths"] == ([2048, 3072, 4096] if stage == "g523" else [2048, 4096])
+        and spec["lengths"] == ([2048, 3072, 4096] if stage in ("g523", "g524") else [2048, 4096])
         and (background is None if stage == "g520" else type(background) is int and background == expected_load)
         and spec["bg_output"] == 128
         and spec["pad_projections"] is False

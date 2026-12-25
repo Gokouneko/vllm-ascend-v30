@@ -14,6 +14,10 @@ OWNERS = (0, 2)
 
 def sequence(spec):
     check_retrieval(spec, "g523")
+    return sweep(spec)
+
+
+def sweep(spec, **options):
     warmups = [(case, length) for length in LENGTHS for case in OWNERS]
 
     def cases_for(iteration):
@@ -22,4 +26,4 @@ def sequence(spec):
         lengths = LENGTH_ORDERS[iteration - 1]
         return [(case, length) for length in lengths for case in owners]
 
-    return width_trials(spec, warmups, cases_for)
+    return width_trials(spec, warmups, cases_for, **options)

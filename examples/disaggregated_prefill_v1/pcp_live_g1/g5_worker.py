@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import os
 import time
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import replace
 from pathlib import Path
 
@@ -47,7 +47,7 @@ def _link_experiment(spec):
 
 
 def _mixed_timing(spec):
-    return any(spec.get(stage) for stage in ("g516", "g517", "g518", "g520", "g521", "g523"))
+    return any(spec.get(stage) for stage in ("g516", "g517", "g518", "g520", "g521", "g523", "g524"))
 
 
 def _layer_experiment(spec):
@@ -56,6 +56,14 @@ def _layer_experiment(spec):
 
 def _readback_control(spec):
     return spec.get("g512") or spec.get("g513") or spec.get("g514") or _layer_experiment(spec)
+
+
+def _same_options(peer, options):
+    return (
+        peer.get("prefix_audit") is options.get("prefix_audit")
+        and peer.get("prefix_method") == options.get("prefix_method")
+        and all(peer.get(key) == value for key, value in options.items())
+    )
 
 
 def _record_projections(record, spec, evidence):
@@ -197,6 +205,34 @@ class ReadbackControl(GroupAppend):
         )
 
 
+class _AppendPrefix:
+    """G5.24 transfers KV only after MixedAppend validates the live batch and retained prefix pages."""
+
+    def __init__(self, worker, step):
+        self.worker = worker
+        self.step = step
+
+    def installed(self, model):
+        require(model is self.step.model, "Unexpected model for append prefix")
+        return nullcontext()
+
+    def history(self, layers, batch):
+        worker, step = self.worker, self.step
+        require(
+            worker._g524_pending is not None
+            and worker._wire is None
+            and step.channel is None
+            and step.record.get("warm_pages_match") is True,
+            "Invalid deferred G5.24 prefix handoff",
+        )
+        request, prefix, hot = worker._g524_pending
+        worker._transfer_prefix(step.folder, request, worker._g2_state, layers, step.prefix, prefix, hot)
+        step.channel = worker._g2_channel
+        step.started = counters(step.channel)
+        step.record["g512"].update(worker._g511_warm)
+        worker._g524_pending = None
+
+
 class G5Worker(G2Worker):
     """Single-host experiment. Each worker can take part in at most one append per wave."""
 
@@ -234,6 +270,8 @@ class G5Worker(G2Worker):
         self._wake_digest = None
         self._index = index
         self._route = resolve(self._pool, trial, trial["suffix"])
+        if self._spec.get("g524"):
+            self._g524_pending = self._g511_warm = None
         self._g2_done = self._device not in self._route.members
         if self._g2_done:
             return False
@@ -291,8 +329,11 @@ class G5Worker(G2Worker):
 
         trial = self._trials[self._index]
         audit_slots = ("audit", "audit_stock", "audit_tuned", "drain")
-        if self._spec.get("g521") or self._spec.get("g523"):
-            from g521_plan import AUDITS, projection_settings
+        if self._spec.get("g521") or self._spec.get("g523") or self._spec.get("g524"):
+            if self._spec.get("g524"):
+                from g524_plan import AUDITS, projection_settings
+            else:
+                from g521_plan import AUDITS, projection_settings
 
             options = projection_settings(trial)
             audit_slots = (*AUDITS, "drain")
@@ -354,17 +395,31 @@ class G5Worker(G2Worker):
                 and (method == "native") == (check == "native"),
                 "Invalid G5.14 prefix transport",
             )
-            return dict(prefix_audit=audit, prefix_method=method)
+            options = dict(prefix_audit=audit, prefix_method=method)
+            if self._spec.get("g524"):
+                options["prefix_phase"] = trial["prefix_phase"]
+            return options
         return dict(prefix_audit=audit)
 
     def _warm(self, folder, plan, model, request, metadata):
-        route, cfg = self._route, self._cfg
         prefix = self._prefix_options()
         hot = self._hot_options()
-        options = {**prefix, **hot}
         state = owner_state(self, plan["model"])
-        layers = attention_layers(model, cfg)
-        pages = layout_checks.check_prime(metadata, layers, cfg)
+        layers = attention_layers(model, self._cfg)
+        pages = layout_checks.check_prime(metadata, layers, self._cfg)
+        if prefix.get("prefix_phase") == "append":
+            # Retain only page IDs, not KV or the prime forward's attention metadata.
+            self._g2_state = state
+            self._g2_prefix = pages.clone()
+            self._g524_pending = (request, prefix, hot)
+            return
+        self._transfer_prefix(folder, request, state, layers, pages, prefix, hot)
+
+    def _transfer_prefix(self, folder, request, state, layers, pages, prefix, hot):
+        route, cfg = self._route, self._cfg
+        options = {**prefix, **hot}
+        # The phase is part of the handshake, never an argument to the wire protocol.
+        phase = prefix.pop("prefix_phase", None)
         timing = {} if _readback_control(self._spec) else None
         if self._spec.get("g511") or timing is not None:
             start = time.monotonic_ns()
@@ -375,9 +430,7 @@ class G5Worker(G2Worker):
                 require(
                     peer["visible"] == str(device)
                     and peer["model"] == state["model"]
-                    and peer.get("prefix_method") == options.get("prefix_method")
-                    and peer.get("prefix_audit") is options.get("prefix_audit")
-                    and all(peer.get(k) == v for k, v in hot.items())
+                    and _same_options(peer, options)
                     and peer.get("wake_prompt_sha256") == digest(wake_prompt(ticket))
                     and peer["route"] == details(route),
                     f"Unexpected helper or wake prompt on D{device}",
@@ -394,11 +447,7 @@ class G5Worker(G2Worker):
             for device in route.order[1:]:
                 peer = wait_record(folder, f"warm-{device}", self._spec["timeout"], poll_ms=hot.get("poll_ms", 10))
                 require(
-                    peer.get("prefix_method") == options.get("prefix_method")
-                    and peer.get("prefix_audit") is options.get("prefix_audit")
-                    and all(peer.get(k) == v for k, v in hot.items())
-                    and peer["prefix_sha256"] == signature
-                    and peer["request"] == request,
+                    _same_options(peer, options) and peer["prefix_sha256"] == signature and peer["request"] == request,
                     "Warm prefix mismatch",
                 )
             if self._spec.get("g514") or _layer_experiment(self._spec):
@@ -418,12 +467,15 @@ class G5Worker(G2Worker):
             )
         if self._spec.get("g511") or timing is not None:
             self._g511_warm = dict(warm_start_ns=start, warm_end_ns=time.monotonic_ns())
+            if phase is not None:
+                self._g511_warm["prefix_phase"] = phase
             if timing is not None:
                 self._g511_warm["prefix"] = timing
                 if (self._spec.get("g514") or _layer_experiment(self._spec)) and route.width > 1:
                     self._g511_warm["transport"] = self._wire.prefix_stats
-        self._g2_state = state
-        self._g2_prefix = pages.clone()
+        if phase != "append":
+            self._g2_state = state
+            self._g2_prefix = pages.clone()
         save(folder / "warm.json", dict(**state, request=request, prefix_sha256=signature, **options))
 
     def _mixed(self, call, output, folder, plan):
@@ -437,14 +489,21 @@ class G5Worker(G2Worker):
         step_type = ReadbackControl if _readback_control(self._spec) else GroupAppend
         step = step_type(folder, self.model_runner.get_model(), armed, req, self._g2_state, layout=self._cfg)
         step.prepare(peers, self._g2_prefix, self._g2_channel)
+        probe = None
         if entered is not None:
             step.record["g516"] = dict(worker_entry_ns=entered)
         if self._spec.get("g511"):
             check = self._trials[self._index]["check"]
             step.record["g511"] = dict(check="serial" if check == "drain" else check, **self._g511_warm)
         if _readback_control(self._spec):
-            check = self._trials[self._index]["check"]
-            step.record["g512"] = dict(check="batched" if check == "drain" else check, **self._g511_warm)
+            trial = self._trials[self._index]
+            check = trial["check"]
+            step.record["g512"] = dict(check="batched" if check == "drain" else check)
+            if self._spec.get("g524") and trial["prefix_phase"] == "append":
+                require(self._g524_pending is not None and step.split, "Missing G5.24 deferred prime")
+                probe = _AppendPrefix(self, step)
+            else:
+                step.record["g512"].update(self._g511_warm)
         hashes = [digest(step.tokens[j : j + route.shard]) for j in range(0, route.tokens, route.shard)]
         step.record.pop("suffix_ids_sha256")
         step.record.update(
@@ -471,10 +530,12 @@ class G5Worker(G2Worker):
                 require(route.width == 1 and not step.split, "Projection replay requires native mixed steps")
                 selected = FOCUSED if self._spec.get("g57") else PROJECTIONS
                 snapshot = stack.enter_context(capture(step.model, step.n + route.tokens, selected))
-            stack.enter_context(step.model_step())
+            stack.enter_context(step.model_step(probe=probe) if probe is not None else step.model_step())
             stack.enter_context(step.sampler())
             evidence = stack.enter_context(projections(step.model, self._active_spec, route, 0))
             result = call()
+        if probe is not None:
+            require(self._g524_pending is None, "Missing G5.24 append handoff")
         if self._spec.get("g57"):
             from g57_probe import replay
 
@@ -505,6 +566,7 @@ class G5Worker(G2Worker):
         prefix = self._prefix_options()
         hot = self._hot_options()
         options = {**prefix, **hot}
+        phase = prefix.pop("prefix_phase", None)
         folder, plan = self._g2_folder, self._g2_plan
         state = owner_state(self, plan["model"])
         model = self.model_runner.get_model()
@@ -521,10 +583,7 @@ class G5Worker(G2Worker):
         )
         opened = wait_record(folder, "open", self._spec["timeout"], poll_ms=hot.get("poll_ms", 10))
         require(
-            opened["route"] == details(route)
-            and opened.get("prefix_method") == options.get("prefix_method")
-            and opened.get("prefix_audit") is options.get("prefix_audit")
-            and all(opened.get(k) == v for k, v in hot.items()),
+            opened["route"] == details(route) and _same_options(opened, options),
             "Owner opened a different group or prefix audit mode",
         )
         with self._trial_link() as wire:
@@ -537,6 +596,8 @@ class G5Worker(G2Worker):
             save(folder / f"warm-{device}.json", warm)
             entry = wait_record(folder, "entry", self._spec["timeout"], poll_ms=hot.get("poll_ms", 10))
             require(entry["route"] == details(route) and entry["mode"] == "C", "Unexpected group entry")
+            if self._spec.get("g524"):
+                require(entry["g512"]["prefix_phase"] == phase, "Unexpected G5.24 entry prefix phase")
             start = counters(wire.hot)
             with ExitStack() as stack:
                 stack.enter_context(set_current_vllm_config(self.vllm_config))

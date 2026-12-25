@@ -34,7 +34,13 @@ def _timing(trial, worker, turns):
         and worker.get("kv_checked") is bool(checked),
         "Incorrect G5.12 readback control or tensor coverage",
     )
-    times = g511_verify.phase_times(trace, checked, turns)
+    clocks = None
+    if "prefix_phase" in trial:
+        require(trace.get("prefix_phase") == trial["prefix_phase"], "Mismatched G5.24 worker prefix phase")
+        if trial["prefix_phase"] == "append":
+            clocks = worker.get("g516")
+            require(isinstance(clocks, dict), "Missing G5.24 append clocks")
+    times = g511_verify.phase_times(trace, checked, turns, append_clocks=clocks)
     release = trace.get("release_start_ns")
     require(
         type(release) is int

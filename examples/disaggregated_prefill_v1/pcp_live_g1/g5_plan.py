@@ -24,8 +24,11 @@ def resolve(pool, trial, actual_tokens):
     require(actual_tokens == trial["suffix"], "Unexpected or chunked append")
     require(trial["mode"] in ("B1", "C"), "Unknown G5 mode")
     if "g521_width" in trial:
-        # Only the width experiment overrides the static length mapping for each replay.
-        from g521_plan import projection_settings
+        # Only fixed-width replays override the static length mapping for each replay.
+        if "prefix_phase" in trial:
+            from g524_plan import projection_settings
+        else:
+            from g521_plan import projection_settings
 
         projection_settings(trial)
         pool = groups.FixedGroups(pool.devices, {actual_tokens: trial["g521_width"]})
@@ -51,6 +54,10 @@ def details(route):
 def trials(spec):
     pool = topology(spec)
     require(spec["p_device"] >= 0 and spec["p_device"] not in pool.devices, "P needs a separate device")
+    if spec.get("g524"):
+        from g524_plan import sequence
+
+        return sequence(spec)
     if spec.get("g523"):
         from g523_plan import sequence
 

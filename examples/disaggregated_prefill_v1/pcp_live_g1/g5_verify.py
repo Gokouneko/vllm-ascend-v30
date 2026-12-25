@@ -23,7 +23,7 @@ from g2_verify import (
 from g5_plan import WAKE_MATCH, details, resolve, topology, trial_dir, trials, wake_id, wake_prompt
 from g22_plan import cache_salt
 
-LAYER_STAGES = ("g515", "g516", "g517", "g518", "g520", "g521", "g523")
+LAYER_STAGES = ("g515", "g516", "g517", "g518", "g520", "g521", "g523", "g524")
 TRANSPORT_STAGES = ("g514", *LAYER_STAGES)
 PREFIX_STAGES = ("g513", *TRANSPORT_STAGES)
 
@@ -38,7 +38,7 @@ def _check_layer(spec, trial, width, worker, *rows):
         collective=spec.get("g517"),
         projections=spec.get("g518"),
         stock=spec.get("g520"),
-        widths=spec.get("g521") or spec.get("g523"),
+        widths=spec.get("g521") or spec.get("g523") or spec.get("g524"),
     )
     check_exchange(worker, trial, width)
 
@@ -70,6 +70,11 @@ def _helpers(folder, spec, trial, route, warm, worker):
         wake = _read(folder / f"wake-{device}.json")
         prefix = _read(folder / f"warm-{device}.json")
         helper = _read(folder / f"helper-{device}.json")
+        if spec.get("g524"):
+            require(
+                all(r.get("prefix_phase") == trial["prefix_phase"] for r in (join, opened, prefix, helper)),
+                f"Inconsistent D{device} prefix phase",
+            )
         if any(spec.get(stage) for stage in PREFIX_STAGES):
             require(
                 all(r.get("prefix_audit") is trial["prefix_audit"] for r in (join, opened, prefix, helper)),
@@ -131,7 +136,7 @@ def verify_trial(root, spec, trial):
     require(all(r["cache_salt"] == salt for r in rows), "Wrong trial cache salt")
     if spec.get("g520"):
         spec = dict(spec, background=trial["background"])
-    widths = spec.get("g521") or spec.get("g523")
+    widths = spec.get("g521") or spec.get("g523") or spec.get("g524")
     if widths:
         require(spec["background"] == trial["background"], "Fixed decode load changed")
     mode, suffix, n = trial["mode"], trial["suffix"], spec["background"]
@@ -168,6 +173,15 @@ def verify_trial(root, spec, trial):
     )
     prefix = warm["prefix_sha256"]
     diagnostic = True
+    if spec.get("g524"):
+        require(
+            warm.get("prefix_phase") == worker.get("g512", {}).get("prefix_phase") == trial["prefix_phase"]
+            and all(
+                entry.get("g512", {}).get(key) == worker["g512"].get(key)
+                for key in ("prefix_phase", "warm_start_ns", "warm_end_ns")
+            ),
+            "Inconsistent G5.24 owner prefix phase or timestamps",
+        )
     if any(spec.get(stage) for stage in TRANSPORT_STAGES):
         require(warm.get("prefix_method") == trial["prefix_method"], "Unexpected G5.14 owner prefix method")
     if any(spec.get(stage) for stage in PREFIX_STAGES):
@@ -241,6 +255,10 @@ def verify_trial(root, spec, trial):
 
 def verify(root):
     spec = _read(root / "plan.json")
+    if spec.get("g524"):
+        from g524_verify import verify as verify_prefix_phase
+
+        return verify_prefix_phase(root)
     if spec.get("g523"):
         from g523_verify import verify as verify_lengths
 
@@ -381,6 +399,7 @@ if __name__ == "__main__":
             "G513_PASS",
             "G521_PASS",
             "G523_PASS",
+            "G524_PASS",
         )
         else 1
     )

@@ -91,6 +91,7 @@ async def turns(a, mode, folder, client, *, cache_salt=None, suffix=4096):
         or getattr(a, "g520", False)
         or getattr(a, "g521", False)
         or getattr(a, "g523", False)
+        or getattr(a, "g524", False)
     ):
         from g59_inputs import for_run
 

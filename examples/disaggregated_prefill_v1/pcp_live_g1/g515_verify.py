@@ -21,7 +21,10 @@ CLOCKS = ("ids_exchange_ms", "kv_exchange_ms", "hidden_exchange_ms")
 
 def check_settings(trial, *rows, repeated=False, collective=False, projections=False, stock=False, widths=False):
     if widths:
-        from g521_plan import projection_settings
+        if "prefix_phase" in trial:
+            from g524_plan import projection_settings
+        else:
+            from g521_plan import projection_settings
 
         expected = projection_settings(trial)
     elif stock:

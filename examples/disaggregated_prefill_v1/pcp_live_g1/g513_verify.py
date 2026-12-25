@@ -141,6 +141,7 @@ def verify_repeats(
     audits=("audit",),
     case_details=None,
     expected_cases=24,
+    expected_groups=3,
 ):
     if orders is None:
         orders = {ABBA: "ABBA", BAAB: "BAAB"}
@@ -176,7 +177,7 @@ def verify_repeats(
         else:
             cases.append(case)
         start += size
-    require(not active and len(drain) == 3 and len(cases) == expected_cases, f"Incomplete {label} run")
+    require(not active and len(drain) == expected_groups and len(cases) == expected_cases, f"Incomplete {label} run")
     require(len({pid for pid, _ in residents.values()}) == len(pool.devices), f"Missing or duplicate {label} process")
     return dict(
         devices=spec["devices"],

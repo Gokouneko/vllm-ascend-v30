@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Compress a G5.18, G5.20, G5.21 or G5.23 summary and verify the exact bytes of both checksum entries locally."""
+"""Compress a G5 summary and verify both the raw and the archived bytes locally."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ STATUSES = ("PASS", "CANDIDATE", "REVIEW", "FAIL")
 
 
 def pack(root: Path, run: int = 1, *, stage="g518") -> tuple[Path, Path]:
-    if stage not in ("g518", "g520", "g521", "g523"):
+    if stage not in ("g518", "g520", "g521", "g523", "g524"):
         raise ValueError("Unknown experiment")
     label = stage.upper()
     if type(run) is not int or run < 1:
@@ -55,7 +55,7 @@ def result_files(root: Path, run: int = 1, *, stage="g518") -> tuple[Path, ...]:
     """Keep the complete archive locally. Return only the files needed to reconstruct it."""
     archive, manifest = pack(root, run, stage=stage)
     limit = 75_000
-    if stage not in ("g521", "g523") or archive.stat().st_size <= limit:
+    if stage not in ("g521", "g523", "g524") or archive.stat().st_size <= limit:
         return archive, manifest
     data = archive.read_bytes()
     parts = []
@@ -78,6 +78,7 @@ def main(argv=None):
     stage.add_argument("--g520", action="store_const", dest="stage", const="g520", help="Require G5.20")
     stage.add_argument("--g521", action="store_const", dest="stage", const="g521", help="Require G5.21")
     stage.add_argument("--g523", action="store_const", dest="stage", const="g523", help="Require G5.23")
+    stage.add_argument("--g524", action="store_const", dest="stage", const="g524", help="Require G5.24")
     parser.add_argument("--run", type=int, default=1, help="Positive run number for output names")
     args = parser.parse_args(argv)
     try:

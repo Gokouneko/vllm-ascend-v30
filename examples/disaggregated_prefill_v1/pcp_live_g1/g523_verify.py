@@ -26,7 +26,7 @@ def _observe(root, spec, pool, trial, residents, active, task):
     return data, traces
 
 
-def _report(cases, label):
+def check_sweep(cases, *slots):
     owners = {case["owner"] for case in cases}
     require(len(owners) == 2, "Expected two initiating devices")
     for owner in owners:
@@ -40,8 +40,13 @@ def _report(cases, label):
         for length in LENGTHS:
             selected = [r for r in rows if r["suffix"] == length]
             for turn in ("append", "reuse"):
-                ranks = {r["shards"]["four1"][turn] for r in selected}
-                require(ranks == set(range(4)), "Missing four-way retrieval coverage")
+                for slot in slots:
+                    ranks = {r["shards"][slot][turn] for r in selected}
+                    require(ranks == set(range(4)), "Missing four-way retrieval coverage")
+
+
+def _report(cases, label):
+    check_sweep(cases, "four1")
     report = g521_verify._report(cases, label, lengths=LENGTHS, owner_metrics=OWNER_METRICS)
     report["prefix_timing"] = "prepared_during_prime"
     return report

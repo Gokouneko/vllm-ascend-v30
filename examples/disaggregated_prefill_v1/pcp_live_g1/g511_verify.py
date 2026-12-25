@@ -31,13 +31,32 @@ def _timing(trial, worker, turns):
     return phase_times(trace, count, turns)
 
 
-def phase_times(trace, count, turns):
+def phase_times(trace, count, turns, *, append_clocks=None):
     keys = ("warm_start_ns", "warm_end_ns", "check_start_ns", "check_end_ns")
     require(all(type(trace.get(key)) is int for key in keys), "Missing or invalid readback clock")
     begin, end, start, stop = (trace[key] for key in keys)
     prime, reuse = turns["prime"], turns["reuse"]
+    if append_clocks is None:
+        in_window = prime["send_ns"] <= begin < end <= prime["last_ns"]
+    else:
+        append = turns["append"]
+        entry = append_clocks.get("worker_entry_ns")
+        mixed = append_clocks.get("mixed_start_ns")
+        in_window = (
+            type(entry) is int
+            and type(mixed) is int
+            and prime["last_ns"]
+            <= append["send_ns"]
+            <= entry
+            <= begin
+            < end
+            <= mixed
+            <= append["first_ns"]
+            <= reuse["send_ns"]
+        )
     require(
-        prime["send_ns"] <= begin < end <= prime["last_ns"] <= reuse["send_ns"] <= start <= stop <= reuse["first_ns"]
+        in_window
+        and prime["last_ns"] <= reuse["send_ns"] <= start <= stop <= reuse["first_ns"]
         and (not count or stop > start),
         "Prefix or KV verification outside its client window",
     )
