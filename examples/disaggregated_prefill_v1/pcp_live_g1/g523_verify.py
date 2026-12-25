@@ -26,7 +26,7 @@ def _observe(root, spec, pool, trial, residents, active, task):
     return data, traces
 
 
-def check_sweep(cases, *slots):
+def check_sweep(cases, *slots, length_orders=LENGTH_ORDERS):
     owners = {case["owner"] for case in cases}
     require(len(owners) == 2, "Expected two initiating devices")
     for owner in owners:
@@ -36,8 +36,8 @@ def check_sweep(cases, *slots):
             block = [r for r in rows if r["iteration"] == iteration]
             require(len({(r["seed"], r["order"]) for r in block}) == 1, "Unmatched length sweep")
             orders.append(tuple(r["suffix"] for r in block))
-        require(Counter(orders) == Counter(LENGTH_ORDERS), "Uneven length order")
-        for length in LENGTHS:
+        require(Counter(orders) == Counter(length_orders), "Uneven length order")
+        for length in length_orders[0]:
             selected = [r for r in rows if r["suffix"] == length]
             for turn in ("append", "reuse"):
                 for slot in slots:

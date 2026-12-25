@@ -9,6 +9,7 @@ from itertools import groupby
 from pathlib import Path
 
 from g1_verify import require
+from g5_sweeps import LENGTHS, LONG_LENGTHS, phase_sweep
 
 SHARD = 1024
 
@@ -33,8 +34,9 @@ def build(model, seed, suffix):
 
 def for_run(spec, seed, suffix):
     """Use identical prime text, questions and answers across matched length sweeps."""
-    if spec.get("g523") or spec.get("g524"):
-        require(type(suffix) is int and suffix in (2048, 3072, 4096), "Unexpected length sweep input")
+    if spec.get("g523") or phase_sweep(spec):
+        lengths = LONG_LENGTHS if spec.get("g525") else LENGTHS
+        require(type(suffix) is int and suffix in lengths, "Unexpected length sweep input")
         # Start from the G5.21 4096-token RNG state, including the same four record buckets.
         return warehouse(spec["model"], seed, suffix, suffix // 4, rng_suffix=4096)
     return build(spec["model"], seed, suffix)

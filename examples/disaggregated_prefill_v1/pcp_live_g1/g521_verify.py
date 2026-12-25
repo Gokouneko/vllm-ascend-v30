@@ -9,6 +9,7 @@ from itertools import combinations
 from pathlib import Path
 
 import g520_verify
+from g5_sweeps import phase_sweep
 from g59_inputs import SHARD
 from g513_verify import verify_repeats
 from g517_verify import summarize_three
@@ -34,7 +35,7 @@ def _observe(root, spec, pool, trial, residents, active, task):
     pre = timing["bg_pre16_ms"]
     # The send window is measurable even when the exact mixed output index is ambiguous.
     timing["full_adjusted_tpot_ms"] = timing["bg_tpot_mean_ms"] - pre if pre is not None else None
-    if not spec.get("g524"):
+    if not phase_sweep(spec):
         timing["warm_plus_ttft_ms"] = timing["warm_ms"] + timing["append_ttft_ms"]
     return data, traces
 
@@ -42,7 +43,7 @@ def _observe(root, spec, pool, trial, residents, active, task):
 def _details(spec, group, task, data, comparisons):
     extra = g520_verify._details(spec, group, task, data, comparisons)
     # The last prime token is position zero. G5.23 places one bucket per four-way shard.
-    size = group[0]["suffix"] // 4 if spec.get("g523") or spec.get("g524") else SHARD
+    size = group[0]["suffix"] // 4 if spec.get("g523") or phase_sweep(spec) else SHARD
     offsets = {turn: bucket * size + size // 2 for turn, bucket in task["shards"].items()}
     extra.update(
         record_offsets=offsets,

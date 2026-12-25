@@ -10,7 +10,7 @@ from pathlib import Path
 import g521_verify
 from g513_verify import verify_repeats
 from g517_verify import KEY_METRICS
-from g523_plan import LENGTHS
+from g523_plan import LENGTH_ORDERS
 from g523_verify import check_sweep
 from g524_plan import AUDITS, METHODS, ORDERS
 
@@ -42,15 +42,15 @@ def _observe(root, spec, pool, trial, residents, active, task):
     return data, traces
 
 
-def _report(cases, label):
-    check_sweep(cases, "early1", "late1")
+def _report(cases, label, *, length_orders=LENGTH_ORDERS):
+    check_sweep(cases, "early1", "late1", length_orders=length_orders)
     report = g521_verify._report(
         cases,
         label,
         methods=METHODS,
         orders=ORDERS,
         change_reason="prefix_trajectory_changed",
-        lengths=LENGTHS,
+        lengths=length_orders[0],
         owner_metrics=OWNER_METRICS,
     )
     report["prefix_timing"] = "prime_vs_append_with_prejoined_helpers"
@@ -58,16 +58,20 @@ def _report(cases, label):
 
 
 def verify(root):
+    return verify_sweep(root, "G524", _report, expected_cases=36)
+
+
+def verify_sweep(root, label, summarize, *, expected_cases):
     return verify_repeats(
         root,
-        "G524",
+        label,
         _observe,
         orders=ORDERS,
         pairs=PAIRS,
-        summarize=_report,
+        summarize=summarize,
         audits=AUDITS,
         case_details=g521_verify._details,
-        expected_cases=36,
+        expected_cases=expected_cases,
         expected_groups=1,
     )
 

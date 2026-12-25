@@ -20,6 +20,7 @@ from g2_worker import G2Worker, MixedAppend, admit, layout_checks, read
 from g2_worker import execution as append_execution
 from g5_link import group_link
 from g5_plan import details, resolve, topology, trial_dir, trials, wake_id, wake_prompt
+from g5_sweeps import WIDTH_STAGES, fixed_width, phase_sweep
 from vllm.config import set_current_vllm_config
 from vllm.forward_context import set_forward_context
 
@@ -47,7 +48,7 @@ def _link_experiment(spec):
 
 
 def _mixed_timing(spec):
-    return any(spec.get(stage) for stage in ("g516", "g517", "g518", "g520", "g521", "g523", "g524"))
+    return any(spec.get(stage) for stage in ("g516", "g517", "g518", "g520", *WIDTH_STAGES))
 
 
 def _layer_experiment(spec):
@@ -270,7 +271,7 @@ class G5Worker(G2Worker):
         self._wake_digest = None
         self._index = index
         self._route = resolve(self._pool, trial, trial["suffix"])
-        if self._spec.get("g524"):
+        if phase_sweep(self._spec):
             self._g524_pending = self._g511_warm = None
         self._g2_done = self._device not in self._route.members
         if self._g2_done:
@@ -329,8 +330,8 @@ class G5Worker(G2Worker):
 
         trial = self._trials[self._index]
         audit_slots = ("audit", "audit_stock", "audit_tuned", "drain")
-        if self._spec.get("g521") or self._spec.get("g523") or self._spec.get("g524"):
-            if self._spec.get("g524"):
+        if fixed_width(self._spec):
+            if phase_sweep(self._spec):
                 from g524_plan import AUDITS, projection_settings
             else:
                 from g521_plan import AUDITS, projection_settings
@@ -396,7 +397,7 @@ class G5Worker(G2Worker):
                 "Invalid G5.14 prefix transport",
             )
             options = dict(prefix_audit=audit, prefix_method=method)
-            if self._spec.get("g524"):
+            if phase_sweep(self._spec):
                 options["prefix_phase"] = trial["prefix_phase"]
             return options
         return dict(prefix_audit=audit)
@@ -499,7 +500,7 @@ class G5Worker(G2Worker):
             trial = self._trials[self._index]
             check = trial["check"]
             step.record["g512"] = dict(check="batched" if check == "drain" else check)
-            if self._spec.get("g524") and trial["prefix_phase"] == "append":
+            if phase_sweep(self._spec) and trial["prefix_phase"] == "append":
                 require(self._g524_pending is not None and step.split, "Missing G5.24 deferred prime")
                 probe = _AppendPrefix(self, step)
             else:
@@ -596,7 +597,7 @@ class G5Worker(G2Worker):
             save(folder / f"warm-{device}.json", warm)
             entry = wait_record(folder, "entry", self._spec["timeout"], poll_ms=hot.get("poll_ms", 10))
             require(entry["route"] == details(route) and entry["mode"] == "C", "Unexpected group entry")
-            if self._spec.get("g524"):
+            if phase_sweep(self._spec):
                 require(entry["g512"]["prefix_phase"] == phase, "Unexpected G5.24 entry prefix phase")
             start = counters(wire.hot)
             with ExitStack() as stack:

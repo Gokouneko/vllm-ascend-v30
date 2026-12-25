@@ -5,7 +5,7 @@ import g521_plan
 from g1_verify import require
 from g59_plan import check_retrieval
 from g517_plan import _orders
-from g523_plan import sweep
+from g523_plan import LENGTH_ORDERS, LONG_ORDERS, sweep
 
 METHODS = ("native", "early", "late")
 ORDERS = _orders(METHODS)
@@ -27,5 +27,13 @@ def projection_settings(trial):
 
 
 def sequence(spec):
-    check_retrieval(spec, "g524")
-    return sweep(spec, widths=WIDTHS, audits=AUDITS, warmup=WARMUP, orders=ORDERS, phase_for=phase_for)
+    check_retrieval(spec, "g525" if spec.get("g525") else "g524")
+    return sweep(
+        spec,
+        length_orders=LONG_ORDERS if spec.get("g525") else LENGTH_ORDERS,
+        widths=WIDTHS,
+        audits=AUDITS,
+        warmup=WARMUP,
+        orders=ORDERS,
+        phase_for=phase_for,
+    )

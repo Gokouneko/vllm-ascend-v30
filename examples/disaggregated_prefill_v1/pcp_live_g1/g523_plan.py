@@ -3,11 +3,13 @@
 
 from itertools import permutations
 
+from g5_sweeps import LENGTHS, LONG_LENGTHS
 from g59_plan import check_retrieval
 from g521_plan import width_trials
 
-LENGTHS = (2048, 3072, 4096)
 LENGTH_ORDERS = tuple(permutations(LENGTHS))
+# Three iterations in each direction for the matched 4K / 8K comparison.
+LONG_ORDERS = tuple(permutations(LONG_LENGTHS)) * 3
 # Cases 0 and 2 retain the G5.21 4096 owners, on opposite physical pairs.
 OWNERS = (0, 2)
 
@@ -17,13 +19,13 @@ def sequence(spec):
     return sweep(spec)
 
 
-def sweep(spec, **options):
-    warmups = [(case, length) for length in LENGTHS for case in OWNERS]
+def sweep(spec, *, length_orders=LENGTH_ORDERS, **options):
+    warmups = [(case, length) for length in length_orders[0] for case in OWNERS]
 
     def cases_for(iteration):
-        # Rotate the starting owner. Each owner visits all length permutations once.
+        # Rotate the starting owner while keeping the length order identical on both owners.
         owners = OWNERS if iteration % 2 else OWNERS[::-1]
-        lengths = LENGTH_ORDERS[iteration - 1]
+        lengths = length_orders[iteration - 1]
         return [(case, length) for length in lengths for case in owners]
 
     return width_trials(spec, warmups, cases_for, **options)

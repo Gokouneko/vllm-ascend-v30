@@ -29,7 +29,13 @@ class TestG524Worker(WorkerFixture):
         self.g5 = importlib.import_module("g5_worker")
 
     def test_real_plan_worker_settings(self):
-        args = ["--g524", "--dry-run", "--exp-dir", str(SHADOW), "--model", "/local/qwen", "--out", str(self.folder)]
+        self.check_plan("--g524", (2048, 3072, 4096))
+
+    def test_long_plan_worker_settings(self):
+        self.check_plan("--g525", (4096, 8192))
+
+    def check_plan(self, stage, lengths):
+        args = [stage, "--dry-run", "--exp-dir", str(SHADOW), "--model", "/local/qwen", "--out", str(self.folder)]
         worker = self.g5.G5Worker()
         with patch.object(sys, "path", sys.path[:]):
             worker._spec = vars(launch_g5.parse(args))
@@ -51,9 +57,7 @@ class TestG524Worker(WorkerFixture):
                 worker._prefix_options(),
                 dict(prefix_phase=phase, prefix_audit=audit, prefix_method="native" if local else "packed"),
             )
-        self.assertEqual(
-            seen, {(d, n, p) for d in (7, 4) for n in (2048, 3072, 4096) for p in ("native", "prime", "append")}
-        )
+        self.assertEqual(seen, {(d, n, p) for d in (7, 4) for n in lengths for p in ("native", "prime", "append")})
         trial = next(t for t in worker._trials if t["slot"] == "audit_late")
         worker._route = g5_plan.resolve(pool, trial, trial["suffix"])
         worker._index = 0
@@ -61,7 +65,7 @@ class TestG524Worker(WorkerFixture):
         with self.assertRaises(ValueError):
             worker._hot_options()
 
-    def tiny_group(self, phase, audit):
+    def tiny_group(self, phase, audit, stage="g524"):
         # Scale the real batch down to 2 decode streams + 8 append tokens, retaining all four physical ranks.
         g5 = self.g5
         workers = test_g513_worker.TestPrefixControl.workers(self, 4, "batched" if audit else "no_readback")
@@ -76,9 +80,8 @@ class TestG524Worker(WorkerFixture):
             gate_impl="original",
             pad_projections=False,
         )
-        owner._spec.update(
-            g513=False, g524=True, g59_trial=trial, background=2, linear_backend="original", pad_projections=False
-        )
+        owner._spec.update(g513=False, g59_trial=trial, background=2, linear_backend="original", pad_projections=False)
+        owner._spec[stage] = True
         cfg = replace(CFG, layers=4)
         self.model.model.layers.extend(deepcopy(self.model.model.layers))
         self.layers = g5.attention_layers(self.model, cfg)
@@ -138,9 +141,9 @@ class TestG524Worker(WorkerFixture):
 
         return owner._mixed(run, self.output, self.folder, self.plan)
 
-    def exercise(self, phase, audit):
+    def exercise(self, phase, audit, stage="g524"):
         g5 = self.g5
-        owner, *helpers = self.tiny_group(phase, audit)
+        owner, *helpers = self.tiny_group(phase, audit, stage)
         expected = self.oracle([layer.kv_cache.clone() for layer in self.layers])
         with ThreadPoolExecutor(max_workers=3) as pool:
             tasks = [pool.submit(helper._help, "wake") for helper in helpers]
@@ -175,6 +178,12 @@ class TestG524Worker(WorkerFixture):
             self.assertLess(timing["worker_entry_ns"], warm["warm_start_ns"])
         else:
             self.assertLess(warm["warm_end_ns"], timing["worker_entry_ns"])
+
+    def test_long_experiment_append_timed(self):
+        self.exercise("append", False, "g525")
+
+    def test_long_experiment_prime_audit(self):
+        self.exercise("prime", True, "g525")
 
     def test_append_timed(self):
         self.exercise("append", False)

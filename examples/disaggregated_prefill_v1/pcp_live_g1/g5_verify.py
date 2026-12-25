@@ -21,9 +21,10 @@ from g2_verify import (
     _traffic,
 )
 from g5_plan import WAKE_MATCH, details, resolve, topology, trial_dir, trials, wake_id, wake_prompt
+from g5_sweeps import WIDTH_STAGES, fixed_width, phase_sweep
 from g22_plan import cache_salt
 
-LAYER_STAGES = ("g515", "g516", "g517", "g518", "g520", "g521", "g523", "g524")
+LAYER_STAGES = ("g515", "g516", "g517", "g518", "g520", *WIDTH_STAGES)
 TRANSPORT_STAGES = ("g514", *LAYER_STAGES)
 PREFIX_STAGES = ("g513", *TRANSPORT_STAGES)
 
@@ -38,7 +39,7 @@ def _check_layer(spec, trial, width, worker, *rows):
         collective=spec.get("g517"),
         projections=spec.get("g518"),
         stock=spec.get("g520"),
-        widths=spec.get("g521") or spec.get("g523") or spec.get("g524"),
+        widths=fixed_width(spec),
     )
     check_exchange(worker, trial, width)
 
@@ -70,7 +71,7 @@ def _helpers(folder, spec, trial, route, warm, worker):
         wake = _read(folder / f"wake-{device}.json")
         prefix = _read(folder / f"warm-{device}.json")
         helper = _read(folder / f"helper-{device}.json")
-        if spec.get("g524"):
+        if phase_sweep(spec):
             require(
                 all(r.get("prefix_phase") == trial["prefix_phase"] for r in (join, opened, prefix, helper)),
                 f"Inconsistent D{device} prefix phase",
@@ -136,7 +137,7 @@ def verify_trial(root, spec, trial):
     require(all(r["cache_salt"] == salt for r in rows), "Wrong trial cache salt")
     if spec.get("g520"):
         spec = dict(spec, background=trial["background"])
-    widths = spec.get("g521") or spec.get("g523") or spec.get("g524")
+    widths = fixed_width(spec)
     if widths:
         require(spec["background"] == trial["background"], "Fixed decode load changed")
     mode, suffix, n = trial["mode"], trial["suffix"], spec["background"]
@@ -173,7 +174,7 @@ def verify_trial(root, spec, trial):
     )
     prefix = warm["prefix_sha256"]
     diagnostic = True
-    if spec.get("g524"):
+    if phase_sweep(spec):
         require(
             warm.get("prefix_phase") == worker.get("g512", {}).get("prefix_phase") == trial["prefix_phase"]
             and all(
@@ -255,6 +256,10 @@ def verify_trial(root, spec, trial):
 
 def verify(root):
     spec = _read(root / "plan.json")
+    if spec.get("g525"):
+        from g525_verify import verify as verify_long
+
+        return verify_long(root)
     if spec.get("g524"):
         from g524_verify import verify as verify_prefix_phase
 
@@ -400,6 +405,7 @@ if __name__ == "__main__":
             "G521_PASS",
             "G523_PASS",
             "G524_PASS",
+            "G525_PASS",
         )
         else 1
     )
