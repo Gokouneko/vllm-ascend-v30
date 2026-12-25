@@ -76,10 +76,11 @@ def _record_projections(record, spec, evidence):
         record["g54"] = evidence
 
 
-def wait_record(folder, name, timeout, *, poll_ms=10):
+def wait_record(folder, name, timeout, *, poll_ms=10, root=None):
+    root = root or folder
     deadline = time.monotonic() + timeout
     while not (folder / f"{name}.json").is_file():
-        if (folder / "skipped.json").exists() or any(folder.glob("failed-*.json")):
+        if (root / "skipped.json").exists() or any(root.glob("failed-*.json")):
             raise RuntimeError(f"Group aborted before {name}")
         if time.monotonic() >= deadline:
             raise TimeoutError(f"No {name} in {folder}")
@@ -206,6 +207,12 @@ class ReadbackControl(GroupAppend):
         )
 
 
+class ChunkAppend(ReadbackControl):
+    @property
+    def intermediate(self):
+        return self.record["chunk_index"] + 1 < self.record["chunks"]
+
+
 class _AppendPrefix:
     """G5.24 transfers KV only after MixedAppend validates the live batch and retained prefix pages."""
 
@@ -227,7 +234,7 @@ class _AppendPrefix:
             "Invalid deferred G5.24 prefix handoff",
         )
         request, prefix, hot = worker._g524_pending
-        worker._transfer_prefix(step.folder, request, worker._g2_state, layers, step.prefix, prefix, hot)
+        worker._transfer_prefix(worker._g2_folder, request, worker._g2_state, layers, step.prefix, prefix, hot)
         step.channel = worker._g2_channel
         step.started = counters(step.channel)
         step.record["g512"].update(worker._g511_warm)
@@ -364,10 +371,17 @@ class G5Worker(G2Worker):
         )
         return options
 
-    @staticmethod
-    def _configure_hot(wire, hot, prefix):
+    def _chunked(self):
+        return self._spec.get("g526") and self._spec["chunks"] == 4
+
+    def _configure_hot(self, wire, hot, prefix):
         method = hot["hot_method"]
-        if method == "gather":
+        if self._chunked():
+            from g526_worker import chunk_view
+
+            require(method == "gather", "G5.26 expects AllGather on every PCP step")
+            wire.configure_chunk(chunk_view(self._cfg, self._route, 0)[0], audit=prefix["prefix_audit"])
+        elif method == "gather":
             wire.configure_hot(method, audit=prefix["prefix_audit"])
         else:
             wire.configure_hot(method)
@@ -483,13 +497,36 @@ class G5Worker(G2Worker):
         entered = time.monotonic_ns() if _mixed_timing(self._spec) else None
         armed = read(folder, "armed")
         require(all(armed.get(k) == v for k, v in plan.items()), "G5 armed config changed")
-        req, peers = admit(output, armed, self._cfg)
-        route = resolve(self._pool, self._trials[self._index], output.num_scheduled_tokens[req.req_id])
-        require(route == self._route and route.owner == self._device, "Actual append changed groups")
+        trial = self._trials[self._index]
+        cfg, route, fields = self._cfg, self._route, {}
+        index = 0
+        if self._chunked():
+            from g526_worker import ChunkSequence, chunk_view
+
+            if not hasattr(self, "_g526"):
+                self._g526 = ChunkSequence()
+            index = len(self._g526.steps)
+            cfg, route, fields = chunk_view(self._cfg, self._route, index)
+            req, peers = self._g526.admit(output, armed, self._cfg, cfg)
+            folder = folder / f"chunk-{index}"
+            folder.mkdir(exist_ok=True)
+            if index and route.width > 1:
+                self._wire.configure_chunk(cfg, audit=trial["prefix_audit"])
+                self._g2_channel = self._wire.hot
+            actual = armed["suffix"]
+            step_type = ChunkAppend
+        else:
+            req, peers = admit(output, armed, cfg)
+            actual = output.num_scheduled_tokens[req.req_id]
+            step_type = ReadbackControl if _readback_control(self._spec) else GroupAppend
+        require(
+            resolve(self._pool, trial, actual) == self._route and route.owner == self._device,
+            "Actual append changed groups",
+        )
         require(self._g2_state == owner_state(self, plan["model"]), "Owner changed since prime")
-        step_type = ReadbackControl if _readback_control(self._spec) else GroupAppend
-        step = step_type(folder, self.model_runner.get_model(), armed, req, self._g2_state, layout=self._cfg)
+        step = step_type(folder, self.model_runner.get_model(), armed, req, self._g2_state, layout=cfg)
         step.prepare(peers, self._g2_prefix, self._g2_channel)
+        step.record.update(fields)
         probe = None
         if entered is not None:
             step.record["g516"] = dict(worker_entry_ns=entered)
@@ -497,10 +534,11 @@ class G5Worker(G2Worker):
             check = self._trials[self._index]["check"]
             step.record["g511"] = dict(check="serial" if check == "drain" else check, **self._g511_warm)
         if _readback_control(self._spec):
-            trial = self._trials[self._index]
             check = trial["check"]
             step.record["g512"] = dict(check="batched" if check == "drain" else check)
-            if phase_sweep(self._spec) and trial["prefix_phase"] == "append":
+            if index:
+                step.record["g512"]["prefix_phase"] = trial["prefix_phase"]
+            elif phase_sweep(self._spec) and trial["prefix_phase"] == "append":
                 require(self._g524_pending is not None and step.split, "Missing G5.24 deferred prime")
                 probe = _AppendPrefix(self, step)
             else:
@@ -552,14 +590,34 @@ class G5Worker(G2Worker):
         self._g2_step = step
         step.channel = None
         if self._wire is not None:
-            self._wire.finish()
+            if step.intermediate:
+                self._wire.finish_step()
+            else:
+                self._wire.finish()
             if _layer_experiment(self._spec):
                 step.record["g515"] = self._wire.hot.receipt()
+        if step.intermediate:
+            self._g526.steps.append(step)
+            self._g2_prefix = step.pages
+            step.record["teardown_ms"] = 0.0
+            return result
         self._close_link(step)
         if _link_experiment(self._spec) and self._wire is not None:
             step.record["g510"] = self._wire.lifecycle
+            if self._chunked():
+                for previous in self._g526.steps:
+                    previous.record["g510"] = self._wire.lifecycle
         self._wire = None
         return result
+
+    def _reuse(self, step, req, size):
+        if not self._chunked():
+            return super()._reuse(step, req, size)
+        self._g526.verify_previous(step, req)
+        super()._reuse(step, req, size)
+        for previous in self._g526.steps:
+            previous.finish()
+        del self._g526
 
     @torch.inference_mode()
     def _help(self, local_request):
@@ -595,42 +653,63 @@ class G5Worker(G2Worker):
             if self._spec.get("g514") or _layer_experiment(self._spec):
                 warm["transport"] = wire.prefix_stats
             save(folder / f"warm-{device}.json", warm)
-            entry = wait_record(folder, "entry", self._spec["timeout"], poll_ms=hot.get("poll_ms", 10))
-            require(entry["route"] == details(route) and entry["mode"] == "C", "Unexpected group entry")
-            if phase_sweep(self._spec):
-                require(entry["g512"]["prefix_phase"] == phase, "Unexpected G5.24 entry prefix phase")
-            start = counters(wire.hot)
-            with ExitStack() as stack:
-                stack.enter_context(set_current_vllm_config(self.vllm_config))
-                stack.enter_context(set_forward_context(None, self.vllm_config, num_tokens=route.shard))
-                evidence = stack.enter_context(projections(model, self._active_spec, route, rank))
-                ids, counts = execution.helper_forward(
-                    model, wire.hot, cfg, route.width, rank, prefixes, update_cos_sin
+            receipts = []
+            steps = 4 if self._chunked() else 1
+            for index in range(steps):
+                target, part, fields = folder, route, {}
+                if steps > 1:
+                    from g526_worker import chunk_view
+
+                    target = folder / f"chunk-{index}"
+                    cfg, part, fields = chunk_view(self._cfg, route, index)
+                    if index:
+                        wire.configure_chunk(cfg, audit=prefix["prefix_audit"])
+                entry = wait_record(target, "entry", self._spec["timeout"], poll_ms=hot.get("poll_ms", 10), root=folder)
+                require(entry["route"] == details(part) and entry["mode"] == "C", "Unexpected group entry")
+                if phase_sweep(self._spec):
+                    require(entry["g512"]["prefix_phase"] == phase, "Unexpected entry prefix phase")
+                require(
+                    all(entry.get(k) == v for k, v in fields.items())
+                    and (not receipts or entry["request"] == receipts[0][1]["request"]),
+                    "Unexpected G5.26 continuation on helper",
                 )
-            wire.finish()
-            traffic = counters(wire.hot, start)
-            if hot:
-                traffic["g515"] = wire.hot.receipt()
-            _record_projections(traffic, self._spec, evidence)
-            token_hash = digest(ids.cpu().tolist())
-            require(token_hash == entry["shard_hashes"][rank], "Wrong helper shard")
-        if _link_experiment(self._spec):
-            traffic["g510"] = wire.lifecycle
+                start = counters(wire.hot)
+                with ExitStack() as stack:
+                    stack.enter_context(set_current_vllm_config(self.vllm_config))
+                    stack.enter_context(set_forward_context(None, self.vllm_config, num_tokens=part.shard))
+                    evidence = stack.enter_context(projections(model, self._active_spec, part, rank))
+                    history = {"retain": True} if index + 1 < steps else {}
+                    ids, counts = execution.helper_forward(
+                        model, wire.hot, cfg, part.width, rank, prefixes, update_cos_sin, **history
+                    )
+                if index + 1 < steps:
+                    wire.finish_step()
+                else:
+                    wire.finish()
+                traffic = counters(wire.hot, start)
+                if hot:
+                    traffic["g515"] = wire.hot.receipt()
+                _record_projections(traffic, self._spec, evidence)
+                token_hash = digest(ids.cpu().tolist())
+                require(token_hash == entry["shard_hashes"][rank], "Wrong helper shard")
+                record = dict(
+                    **state,
+                    **traffic,
+                    route=details(part),
+                    rank=rank,
+                    counts=counts,
+                    request=entry["request"],
+                    shard_sha256=token_hash,
+                    prefix_sha256=signature,
+                    **options,
+                    **fields,
+                )
+                receipts.append((target, record))
         require(owner_state(self, plan["model"]) == state, "Helper default group changed")
-        save(
-            folder / f"helper-{device}.json",
-            dict(
-                **state,
-                **traffic,
-                route=details(route),
-                rank=rank,
-                counts=counts,
-                request=entry["request"],
-                shard_sha256=token_hash,
-                prefix_sha256=signature,
-                **options,
-            ),
-        )
+        for target, record in receipts:
+            if _link_experiment(self._spec):
+                record["g510"] = wire.lifecycle
+            save(target / f"helper-{device}.json", record)
         self._g2_done = True
 
     def _wake_decode(self, output):

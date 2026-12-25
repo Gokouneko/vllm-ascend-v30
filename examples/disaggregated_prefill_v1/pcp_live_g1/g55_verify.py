@@ -16,8 +16,8 @@ from g5_plan import resolve, topology, trial_dir, trials
 from g55_plan import CASES, MASKS, MODULES
 
 
-def _operator_receipts(root, spec, trial, pool):
-    folder = trial_dir(root, trial)
+def _operator_receipts(root, spec, trial, pool, *, folder=None):
+    folder = folder or trial_dir(root, trial)
     route = resolve(pool, trial, trial["suffix"])
     background = trial["background"] if spec.get("g520") else spec["background"]
     selected = trial["operators"]
@@ -50,6 +50,7 @@ def _operator_receipts(root, spec, trial, pool):
             or spec.get("g523")
             or spec.get("g524")
             or spec.get("g525")
+            or spec.get("g526")
         ):
             require(
                 record.get("g59_arm") == trial["arm"] and not ({"g53_arm", "g53_mixed_logits", "g54"} & record.keys()),

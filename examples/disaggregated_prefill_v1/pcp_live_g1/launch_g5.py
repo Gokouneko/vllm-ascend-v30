@@ -21,7 +21,7 @@ import g52_plan
 import launch_g1
 from g1_verify import digest, require
 from g5_plan import WAKE_MATCH, cache_salt, groups, resolve, save, topology, trial_dir, trials, wake_id, wake_prompt
-from g5_sweeps import LONG_RULES, SWEEP_LENGTHS, fixed_width, phase_sweep
+from g5_sweeps import CHUNK_RULES, LONG_RULES, SWEEP_LENGTHS, fixed_width, phase_sweep
 
 
 def numbers(text):
@@ -40,6 +40,8 @@ def parse(argv=None):
     variants.add_argument("--g57", action="store_true", help="Replay output and gate_up projections on one D")
     variants.add_argument("--g58", action="store_true", help="Compare unpadded Triton and n6144 gates on live PCP")
     variants.add_argument("--g59", action="store_true", help="Run paired retrieval and latency checks on four D")
+    variants.add_argument("--g526", action="store_true", help="Compare 8192 vs 4 x 2048 on matched PCP4 appends")
+    p.add_argument("--chunks", type=int, choices=(1, 4), help="G5.26 schedule to run first (default 1). Both run.")
     variants.add_argument("--g525", action="store_true", help="Compare 4096/8192 with prime and append PCP4")
     variants.add_argument("--g524", action="store_true", help="Compare prime and append prefix transfer on PCP4")
     variants.add_argument("--g523", action="store_true", help="Compare 2048/3072/4096 on the same two owners")
@@ -69,7 +71,9 @@ def parse(argv=None):
     p.add_argument("--owners", default="all", help="Comma-separated physical initiators, default all")
     p.add_argument("--rules", help="Exact new tokens:PCP width table (G5 default 2048:2,4096:4)")
     p.add_argument("--lengths", type=numbers, help="New tokens to test, default all rule keys")
-    p.add_argument("--background", type=int, help="Owner streams (default 8, G5.20 uses 4/16, G5.21/23/24/25 use 16)")
+    p.add_argument(
+        "--background", type=int, help="Owner streams (default 8, G5.20 uses 4/16, G5.21/23/24/25/26 use 16)"
+    )
     p.add_argument("--bg-output", type=int, default=128)
     p.add_argument("--pad-projections", action="store_true", help="Accuracy control with native dense row counts")
     p.add_argument("--port", type=int, default=19000)
@@ -81,6 +85,13 @@ def parse(argv=None):
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(experiment="G5", served_name="qwen", async_scheduling=False, connector="v1", wake_match=WAKE_MATCH)
     a = p.parse_args(argv)
+    if a.g526:
+        a.chunks = a.chunks or 1
+        a.long_prefill_token_threshold = 2048 if a.chunks == 4 else 0
+    elif a.chunks is not None:
+        p.error("--chunks requires --g526")
+    else:
+        del a.chunks
     if fixed_width(vars(a)):
         if a.background is not None or a.linear_backend is not None:
             p.error("This width experiment fixes 16 decode streams and uses only the original linear projections")
@@ -153,7 +164,9 @@ def parse(argv=None):
     if a.devices is None:
         a.devices = list(range(4, 8)) if replay else list(range(4 if a.g51 else 8))
     if a.rules is None:
-        a.rules = LONG_RULES if a.g525 else g51_verify.RULES if a.g51 else g52_plan.RULES
+        a.rules = g51_verify.RULES if a.g51 else g52_plan.RULES
+        if a.g525 or a.g526:
+            a.rules = CHUNK_RULES if a.g526 else LONG_RULES
     if a.seed is None:
         a.seed = 19886 if a.g52 or replay else 19885 if a.g51 else 19884
     a.model = a.model.expanduser().resolve()
@@ -219,6 +232,8 @@ def services(a):
         kv.update(engine_id=str(i + 1), kv_port=a.kv_port + (i + 1) * 100)
         d[j] = json.dumps(kv)
         d.extend(["--worker-cls", "g5_worker.G5Worker"])
+        if a.g526 and a.long_prefill_token_threshold:
+            d.extend(["--long-prefill-token-threshold", str(a.long_prefill_token_threshold)])
         result[f"d{device}"] = (d, device, f"http://{run.HOST}:{port}/health")
         proxy = template["proxy"][0]
         proxy[proxy.index("--port") + 1] = str(proxy_port(a, device))
@@ -310,7 +325,10 @@ def run_matrix(a, sequence, pool):
     from g5_verify import verify_trial
     from report import read_shadow
 
-    if a.g525:
+    if a.g526:
+        from g526_evidence import verify_trial
+        from g526_plan import step_folders
+    elif a.g525:
         from g525_verify import verify
     elif a.g524:
         from g524_verify import verify
@@ -366,6 +384,9 @@ def run_matrix(a, sequence, pool):
             route = resolve(pool, trial, trial["suffix"])
             folder = trial_dir(a.out, trial)
             folder.mkdir()
+            if a.g526 and a.chunks > 1:
+                for step_folder in step_folders(folder, trial):
+                    step_folder.mkdir()
             print(f"{folder.name} group={route.members} order={route.order} local={route.shard}", flush=True)
             jobs.append((trial, route, folder))
         if a.g52:
@@ -375,12 +396,23 @@ def run_matrix(a, sequence, pool):
             save(folder / "shadow.json", read_shadow(a.out / f"d{route.owner}.log", rows))
             record, _ = verify_trial(a.out, vars(a), trial)
             save(folder / "checked.json", record)
+    if a.g526:
+        # The parent verifies the two deployments together after releasing all services.
+        return None
     return verify(a.out)
 
 
 def main(argv=None):
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     a = parse(argv)
+    if a.g526:
+        from g526_run import compare
+
+        return compare(a, run_deployment)
+    return run_deployment(a)
+
+
+def run_deployment(a):
     import run
 
     spec = vars(a)
@@ -414,12 +446,13 @@ def main(argv=None):
                 "g523",
                 "g524",
                 "g525",
+                "g526",
             )
             if spec[v]
         ),
         "G5",
     )
-    retrieval = any(spec.get(f"g5{i}") for i in range(9, 26))
+    retrieval = any(spec.get(f"g5{i}") for i in range(9, 27))
     config = "widths=1,2,4 background=16" if a.g521 or a.g523 else f"rules={a.rules}"
     if phase_sweep(spec):
         config = "widths=1,4 background=16"
@@ -444,6 +477,8 @@ def main(argv=None):
             detail += f" poll_ms={t['poll_ms']} hot_method={t['hot_method']}"
         if "prefix_method" in t:
             detail += f" prefix_method={t['prefix_method']}"
+        if a.g526:
+            detail += f" steps={a.chunks} step_tokens={t['suffix'] // a.chunks} step_shard={route.shard // a.chunks}"
         if "prefix_phase" in t:
             detail += f" prefix_phase={t['prefix_phase']}"
         if "prefix_audit" in t:
@@ -451,6 +486,8 @@ def main(argv=None):
         if retrieval:
             detail += f" iteration={t['iteration']} warmup={t['warmup']}"
         print(f"{trial_dir(a.out, t).name} order={route.order} shard={route.shard}{detail}")
+    if a.g526:
+        print(f"G5.26 {a.chunks} x {8192 // a.chunks}: 10 warm-up, 72 timing, 24 audit and 1 drain trial")
     if a.g525:
         print("G5.25 lengths=4096,8192: 20 warm-up, 144 timing, 48 audit and 1 drain trial")
     if a.g524:
@@ -596,6 +633,8 @@ def main(argv=None):
         raise
     finally:
         run.shutdown(processes)
+    if a.g526:
+        return 0
     save(a.out / "summary.json", summary, compact=a.g516 or a.g517 or a.g518 or a.g520 or fixed_width(spec))
     if a.g520 or fixed_width(spec):
         from g518_results import result_files

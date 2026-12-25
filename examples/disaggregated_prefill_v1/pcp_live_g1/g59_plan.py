@@ -3,7 +3,7 @@
 
 from g1_verify import require
 from g5_plan import WAKE_MATCH
-from g5_sweeps import LONG_RULES, SWEEP_LENGTHS, WIDTH_STAGES
+from g5_sweeps import CHUNK_RULES, LONG_RULES, SWEEP_LENGTHS, WIDTH_STAGES
 from g52_plan import RULES
 from g58_plan import CASES, GATES, MASKS
 
@@ -16,15 +16,15 @@ def check_retrieval(spec, stage):
     expected_load = 16 if stage in WIDTH_STAGES else 8
     require(
         spec.get(stage) is True
-        and sum(bool(spec.get(f"g5{i}")) for i in range(1, 26)) == 1
+        and sum(bool(spec.get(f"g5{i}")) for i in range(1, 27)) == 1
         and spec.get("experiment") == "G5"
         and spec.get("wake_match") == WAKE_MATCH
         and spec.get("linear_backend") == ("original" if stage in ("g520", *WIDTH_STAGES) else "triton")
         and len(devices) == 4
         and spec["owners"] == devices
-        and spec["rules"] == (LONG_RULES if stage == "g525" else RULES)
+        and spec["rules"] == {"g525": LONG_RULES, "g526": CHUNK_RULES}.get(stage, RULES)
         and spec["lengths"] == list(SWEEP_LENGTHS.get(stage, (2048, 4096)))
-        and (stage != "g525" or (type(spec.get("budget")) is int and spec["budget"] == 8320))
+        and (stage not in ("g525", "g526") or (type(spec.get("budget")) is int and spec["budget"] == 8320))
         and (background is None if stage == "g520" else type(background) is int and background == expected_load)
         and spec["bg_output"] == 128
         and spec["pad_projections"] is False

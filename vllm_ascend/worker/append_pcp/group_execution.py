@@ -44,9 +44,6 @@ class _GroupLayers(MixedForward):
             shards = exchange(index, self.rank, payload)
             if len(shards) != self.width:
                 raise RuntimeError("Incomplete PCP layer exchange")
-            # All ranks participate, but a helper sees no future segments.
-            if self.rank:
-                shards = shards[: self.rank + 1]
         else:
             shards = []
             for src in range(self.width):
@@ -104,7 +101,7 @@ class GroupForward(_GroupLayers):
 
 
 class _HelperForward(_GroupLayers):
-    def __init__(self, transfer, cfg, width, rank, prefixes, attention):
+    def __init__(self, transfer, cfg, width, rank, prefixes, attention, retain=False):
         super().__init__(transfer, cfg, width, rank, 0, attention)
         if type(rank) is not int or not 1 <= rank < width:
             raise ValueError("Expected a non-owner logical rank within the group")
@@ -113,6 +110,9 @@ class _HelperForward(_GroupLayers):
         ):
             raise ValueError("Incomplete or invalid helper prefix")
         self.prefixes = prefixes
+        self.retain = retain
+        if retain and (not isinstance(prefixes, list) or not hasattr(transfer, "exchange_layer")):
+            raise ValueError("Continuing helpers need mutable history and a complete layer exchange")
         self.q_ends = [self.shard]
         self.lengths = [cfg.prefix + (rank + 1) * self.shard]
         self.table = torch.arange(self.lengths[0] // cfg.block, device=prefixes[0].device, dtype=torch.int32).view(
@@ -121,13 +121,22 @@ class _HelperForward(_GroupLayers):
 
     def _cache(self, index, layer, local, shards):
         cfg = self.cfg
+        if not self.retain:
+            shards = shards[: self.rank + 1]
         packed = torch.cat([self.prefixes[index], *shards], dim=1)
+        if self.retain:
+            # Replace one layer at a time, without keeping a second copy of the
+            # complete old prefix. Never expose later ranks' keys to attention.
+            self.prefixes[index] = packed
+            key, value = packed.view(2, -1, cfg.block, cfg.kv_heads, cfg.dim).unbind()
+            visible = self.table.shape[1]
+            return key[:visible], value[:visible]
         return packed.view(2, -1, cfg.block, cfg.kv_heads, cfg.dim).unbind()
 
 
-def helper_forward(model, transfer, cfg, width, rank, prefixes, update_cos_sin, *, attention=_attention):
+def helper_forward(model, transfer, cfg, width, rank, prefixes, update_cos_sin, *, attention=_attention, retain=False):
     """Run inside the helper's existing vLLM forward context without writing its native cache."""
-    step = _HelperForward(transfer, cfg, width, rank, prefixes, attention)
+    step = _HelperForward(transfer, cfg, width, rank, prefixes, attention, retain)
     layers = [block.self_attn.attn for block in model.model.layers]
     if len(layers) != cfg.layers or len({id(layer) for layer in layers}) != cfg.layers:
         raise RuntimeError("Expected distinct Qwen3 attention modules")

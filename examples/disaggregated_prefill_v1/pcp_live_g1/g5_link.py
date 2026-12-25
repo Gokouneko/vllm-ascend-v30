@@ -32,9 +32,13 @@ class _GroupWire:
             comm,
             [(0, cfg.shape(cfg.prefix), "bfloat16")] * cfg.layers + [(rank, (1,), "int64") for rank in self.helpers],
         )
+        self._hot = self._new_transfer(cfg)
+
+    def _new_transfer(self, cfg):
         tokens = 2 * cfg.half
-        self._hot = Transfer(
-            comm,
+        width = 1 + len(self.helpers)
+        return Transfer(
+            self.warm.comm,
             [(0, (tokens,), "int64")]
             + [(rank, cfg.shape(tokens // width), "bfloat16") for rank in range(width)] * cfg.layers
             + [(width - 1, (1, cfg.hidden), "bfloat16")],
@@ -105,9 +109,32 @@ class _GroupWire:
             raise RuntimeError("Cannot replace an active PCP exchange")
         self._hot = HotTransfer(self.hot, self.cfg, 1 + len(self.helpers), method, audit=audit)
 
-    def finish(self):
+    def configure_chunk(self, cfg, *, audit):
+        """Change only the hot wire between complete steps on the same warm communicator."""
+        from g515_link import HotTransfer
+
+        current = self.hot
+        if hasattr(self, "_chunk_end"):
+            self.finish_step()
+        elif current.calls or isinstance(current, HotTransfer):
+            raise ValueError("Cannot switch to chunks during an append")
+        if (
+            cfg.prefix != getattr(self, "_chunk_end", self.cfg.prefix)
+            or cfg.end > self.cfg.end
+            or 4 * cfg.half != self.cfg.half
+        ):
+            raise ValueError("Expected four contiguous G5.26 chunks")
+        self._hot = HotTransfer(self._new_transfer(cfg), cfg, 1 + len(self.helpers), "gather", audit=audit)
+        self._chunk_end = cfg.end
+
+    def finish_step(self):
         if self.hot.calls != len(self.hot.wire):
             raise RuntimeError(f"Incomplete G5 append ({self.hot.calls}/{len(self.hot.wire)} broadcasts)")
+
+    def finish(self):
+        self.finish_step()
+        if hasattr(self, "_chunk_end") and self._chunk_end != self.cfg.end:
+            raise RuntimeError("Cannot release a G5.26 link before the final chunk")
 
 
 def check_route(route, device, port, cfg):

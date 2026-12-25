@@ -54,23 +54,26 @@ def _hot(route, rank):
     return 2 + route.width * LAYERS, sent, route.width * kv + ids + hidden - sent
 
 
-def _helpers(folder, spec, trial, route, warm, worker):
+def _helpers(folder, spec, trial, route, warm, worker, *, step_folder=None):
     devices = route.order[1:]
+    step_folder = step_folder or folder
+    group = details(resolve(topology(spec), trial, trial["suffix"])) if step_folder != folder else worker["route"]
     for name in ("join", "warm", "helper", "wake"):
+        parent = step_folder if name == "helper" else folder
         require(
-            set(folder.glob(f"{name}-*.json")) == {folder / f"{name}-{d}.json" for d in devices},
+            set(parent.glob(f"{name}-*.json")) == {parent / f"{name}-{d}.json" for d in devices},
             f"Missing or unexpected G5 {name} participant",
         )
     require((folder / "open.json").is_file() == bool(devices), "Wrong group opening")
     if devices:
         opened = _read(folder / "open.json")
-        require(opened["request"] == warm["request"] and opened["route"] == worker["route"], "Wrong open request")
+        require(opened["request"] == warm["request"] and opened["route"] == group, "Wrong open request")
     pids = {worker["pid"]}
     for rank, device in enumerate(devices, 1):
         join = _read(folder / f"join-{device}.json")
         wake = _read(folder / f"wake-{device}.json")
         prefix = _read(folder / f"warm-{device}.json")
-        helper = _read(folder / f"helper-{device}.json")
+        helper = _read(step_folder / f"helper-{device}.json")
         if phase_sweep(spec):
             require(
                 all(r.get("prefix_phase") == trial["prefix_phase"] for r in (join, opened, prefix, helper)),
@@ -117,7 +120,8 @@ def _helpers(folder, spec, trial, route, warm, worker):
         )
         require(
             helper["pid"] not in pids
-            and join["route"] == helper["route"] == worker["route"]
+            and join["route"] == group
+            and helper["route"] == worker["route"]
             and helper["rank"] == rank
             and helper["request"] == worker["request"]
             and prefix["request"] == warm["request"]
@@ -130,7 +134,17 @@ def _helpers(folder, spec, trial, route, warm, worker):
 
 def verify_trial(root, spec, trial):
     """Validate owner and participant evidence against the selected route and the submitted requests."""
+    if spec.get("g526"):
+        from g526_evidence import verify_trial as verify_chunks
+
+        return verify_chunks(root, spec, trial)
     folder = trial_dir(root, trial)
+    spec, rows, turns = read_client(folder, spec, trial)
+    return check_step(folder, spec, trial, rows, turns), turns
+
+
+def read_client(folder, spec, trial):
+    """Check the single client append and its corresponding scheduler admission."""
     require(not (folder / "skipped.json").exists() and not any(folder.glob("failed-*.json")), "Aborted G5 trial")
     rows = [json.loads(line) for line in (folder / "requests.jsonl").read_text().splitlines() if line.strip()]
     salt = cache_salt(spec["nonce"], trial["index"])
@@ -140,7 +154,7 @@ def verify_trial(root, spec, trial):
     widths = fixed_width(spec)
     if widths:
         require(spec["background"] == trial["background"], "Fixed decode load changed")
-    mode, suffix, n = trial["mode"], trial["suffix"], spec["background"]
+    mode, suffix = trial["mode"], trial["suffix"]
     if widths or spec.get("g520") or any(spec.get(f"g5{i}") for i in range(3, 19)):
         spec = dict(spec, seed=trial["seed"], pad_projections=trial["pad_projections"])
     elif spec.get("g52"):
@@ -148,16 +162,24 @@ def verify_trial(root, spec, trial):
 
         spec = dict(spec, seed=seed_for(spec, trial))
     turns = validate_rows(rows, spec, mode, suffix=suffix)
-    _check_shadow(_read(folder / "shadow.json"), turns, suffix=suffix)
+    _check_shadow(_read(folder / "shadow.json"), turns, suffix=suffix, steps=trial["chunks"] if spec.get("g526") else 1)
+    return spec, rows, turns
+
+
+def check_step(folder, spec, trial, rows, turns, *, step_folder=None, index=0, steps=1):
+    """Validate per-rank evidence for this part of the admitted request."""
+    step_folder = step_folder or folder
+    mode, suffix, n = trial["mode"], trial["suffix"], spec["background"]
+    size = suffix // steps
     warm = _read(folder / "warm.json")
-    worker = _read(folder / "worker.json")
+    worker = _read(step_folder / "worker.json")
     armed = _read(folder / "armed.json")
-    entry = _read(folder / "entry.json")
-    route = resolve(topology(spec), trial, worker["scheduled"] - n)
+    entry = _read(step_folder / "entry.json")
+    route = resolve(topology(spec), dict(trial, suffix=size), worker["scheduled"] - n)
     _device(warm, worker, str(spec["model"]), route.owner)
     _traffic(worker, _hot(route, 0), "mixed_ms", "teardown_ms")
     _counts(worker, n + route.shard)
-    _background(worker, turns)
+    _background(worker, turns, final=index + 1 == steps)
     append = turns["append"]
     split = route.width > 1
     require(
@@ -195,8 +217,9 @@ def verify_trial(root, spec, trial):
         require(isinstance(prefix, str) and len(prefix) == 64 and len(bytes.fromhex(prefix)) == 32, "Bad prefix digest")
     else:
         require(prefix is None, "Unexpected digest in a timing trial")
-    ids = append["prompt_ids"][8192:]
-    hashes = [digest(ids[i : i + route.shard]) for i in range(0, suffix, route.shard)]
+    start = 8192 + index * size
+    ids = append["prompt_ids"][start : start + size]
+    hashes = [digest(ids[i : i + route.shard]) for i in range(0, size, route.shard)]
     require(
         worker["route"] == details(route)
         and worker["width"] == route.width
@@ -237,7 +260,7 @@ def verify_trial(root, spec, trial):
     )
     if any(spec.get(stage) for stage in LAYER_STAGES):
         _check_layer(spec, trial, route.width, worker, warm)
-    _helpers(folder, spec, trial, route, warm, worker)
+    _helpers(folder, spec, trial, route, warm, worker, step_folder=step_folder)
     record = dict(
         **details(route),
         index=trial["index"],
@@ -251,11 +274,13 @@ def verify_trial(root, spec, trial):
         prefix_sha256=prefix,
         vocab_size=worker["vocab_size"],
     )
-    return record, turns
+    return record
 
 
 def verify(root):
     spec = _read(root / "plan.json")
+    if spec.get("g526"):
+        raise ValueError("Use g526_verify.py on the parent of both deployments")
     if spec.get("g525"):
         from g525_verify import verify as verify_long
 

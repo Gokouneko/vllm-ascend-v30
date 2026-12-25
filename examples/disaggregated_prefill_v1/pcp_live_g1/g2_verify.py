@@ -54,7 +54,7 @@ def _match(edges, kind):
     require(all(assign(i, set()) for i in range(len(edges))), f"Unmatched background {kind}")
 
 
-def _background(worker, turns):
+def _background(worker, turns, *, final=True):
     bg = turns["bg"]
     n = len(bg)
     peers = worker["peers"]
@@ -65,8 +65,8 @@ def _background(worker, turns):
     lengths, ids, top = worker["decode_lengths"], worker["decode_ids"], worker["top1"]
     require(
         len(lengths) == len(ids) == n
-        and len(top) == n + 1
-        and top[-1] == turns["append"]["output_ids"][0]
+        and len(top) in (n, n + 1)
+        and (not final or (len(top) == n + 1 and top[-1] == turns["append"]["output_ids"][0]))
         and all(type(v) is int for v in lengths + ids + top),
         "Wrong mixed decode or append sampler rows",
     )
@@ -83,30 +83,33 @@ def _background(worker, turns):
     _match(observed, "token trajectories")
 
 
-def _check_shadow(shadow, turns, *, suffix=4096):
+def _check_shadow(shadow, turns, *, suffix=4096, steps=1):
     require(len(shadow) == 2, "Expected both append and reuse scheduler observations")
     by_id = {r["request_id"]: r for r in shadow}
     # The scheduler logs its own 2048-token threshold even when G3 forces a shorter split.
-    candidate = suffix >= 2048
+    # Only the first scheduling decision is logged. Later chunks resume a running request.
+    chunk = suffix // steps
+    candidate = steps == 1 and suffix >= 2048
     for name, hit, size, peers, owner, reason in (
         (
             "append",
             8192,
-            suffix,
+            chunk,
             len(turns["bg"]),
-            suffix // 256 * 128 if candidate else suffix,
-            "candidate" if candidate else "short",
+            suffix // 256 * 128 if candidate else chunk,
+            "partial_or_padded" if steps > 1 else "candidate" if candidate else "short",
         ),
         ("reuse", 8192 + suffix, 128, 0, 128, "short"),
     ):
         row = turns[name]
         obs = by_id.get(row["request_id"], {})
+        prompt = hit + (suffix if name == "append" else size)
         expected = dict(
             round=row["round"],
             local_hit=hit,
             start=hit,
             scheduled=size,
-            prompt=hit + size,
+            prompt=prompt,
             block=128,
             generating_peers=peers,
             would_owner=owner,
@@ -114,13 +117,13 @@ def _check_shadow(shadow, turns, *, suffix=4096):
             reason=reason,
         )
         require(
-            row["prompt_tokens"] == hit + size
+            row["prompt_tokens"] == prompt
             and all(obs.get(k) == v for k, v in expected.items())
             and type(obs.get("step")) is int,
             f"Bad {name} scheduler observation",
         )
     require(
-        by_id[turns["append"]["request_id"]]["step"] < by_id[turns["reuse"]["request_id"]]["step"],
+        by_id[turns["append"]["request_id"]]["step"] + steps <= by_id[turns["reuse"]["request_id"]]["step"],
         "Out-of-order scheduler observations",
     )
 
