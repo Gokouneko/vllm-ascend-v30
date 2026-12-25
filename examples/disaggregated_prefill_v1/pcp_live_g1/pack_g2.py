@@ -42,6 +42,9 @@ def main():
         "--g54", action="store_const", const="g54", dest="version", help="Bundle G5.4 and G5.3 review"
     )
     variants.add_argument(
+        "--g522", action="store_const", const="g522", dest="version", help="Bundle the G5.22 offline target check"
+    )
+    variants.add_argument(
         "--g521", action="store_const", const="g521", dest="version", help="Bundle the G5.21 fixed width comparison"
     )
     variants.add_argument(
