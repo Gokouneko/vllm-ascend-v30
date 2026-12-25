@@ -16,6 +16,7 @@ import g59_inputs
 import g526_evidence
 import g526_verify
 import launch_g5
+import review_g526
 from g1_verify import digest
 from g5_plan import save, trial_dir, trials
 from test_g5_verify import _load, _write_rows
@@ -239,6 +240,27 @@ class TestG526(unittest.TestCase):
                 measured = self.report["timing"][method][metric]
                 self.assertEqual(measured["n"], 12)
                 self.assertAlmostEqual(measured["median_delta"], median(b[key] - a[key] for key in a))
+
+    def test_review_separates_exchange_and_follows_background(self):
+        report = deepcopy(self.report)
+        row = report["paired"][0]
+        row["comparisons"]["early1"].update(
+            same_outputs=False,
+            first_changes=[dict(turn="bg", index=8, position=33)],
+            background_changes=[dict(stream=8, first=33, left="at", right="at")],
+            changes=[dict(turn="bg", index=8, first=33, different=94)],
+        )
+        result = review_g526.review(report)
+        self.assertEqual(result["aligned_groups"], 12)
+        self.assertEqual(result["background_focus"][0]["different"], 94)
+        self.assertEqual(result["background_focus"][0]["deployment"], "paired")
+        stats = result["early_chunked_minus_single"]
+        parts = ("exchange_ms", "mixed_excluding_exchange_ms", "outside_mixed_ms")
+        self.assertAlmostEqual(stats["append_ttft_ms"]["mean_delta"], sum(stats[k]["mean_delta"] for k in parts))
+        self.assertAlmostEqual(result["extra_per_step_ms"], stats["mixed_gap_excess_ms"]["median_delta"] / 4)
+        row["seed"] += 100
+        with self.assertRaises(ValueError):
+            review_g526.review(report)
 
     def test_reject_stale_chunk_receipts(self):
         root = self.root / "chunked"
