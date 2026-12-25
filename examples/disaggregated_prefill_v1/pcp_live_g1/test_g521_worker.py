@@ -21,13 +21,23 @@ class TestG521Worker(WorkerFixture):
     def setUp(self):
         super().setUp()
         self.g5 = importlib.import_module("g5_worker")
-        args = ["--g521", "--dry-run", "--exp-dir", str(SHADOW), "--model", "/local/qwen", "--out", str(self.folder)]
+
+    def _plan(self, option):
+        args = [option, "--dry-run", "--exp-dir", str(SHADOW), "--model", "/local/qwen", "--out", str(self.folder)]
         with patch.object(sys, "path", sys.path[:]):
             self.spec = vars(launch_g5.parse(args))
         self.pool = g5_plan.topology(self.spec)
         self.sequence = g5_plan.trials(self.spec)
 
     def test_width_switch_and_per_device_receipts(self):
+        self._plan("--g521")
+        self._check_width_switch(2048, {(7, 4096), (5, 2048), (4, 4096), (6, 2048)})
+
+    def test_same_owner_switches_length_with_both_widths(self):
+        self._plan("--g523")
+        self._check_width_switch(3072, {(d, n) for d in (7, 4) for n in (2048, 3072, 4096)})
+
+    def _check_width_switch(self, stale_suffix, expected):
         root = self.folder.parent
         g5_plan.save(root / "plan.json", self.spec)
         workers = {d: self.g5.G5Worker() for d in self.spec["devices"]}
@@ -41,7 +51,7 @@ class TestG521Worker(WorkerFixture):
                 width, suffix = trial["g521_width"], trial["suffix"]
                 local = width == 1
                 audit = trial["slot"] in ("audit_two", "audit_four", "drain")
-                layouts.add((suffix, width))
+                layouts.add((route.owner, suffix, width))
                 for device, worker in workers.items():
                     with (
                         self.subTest(slot=trial["slot"], suffix=suffix, device=device),
@@ -54,6 +64,8 @@ class TestG521Worker(WorkerFixture):
                         self.assertTrue(worker._select())
                         rank = route.order.index(device)
                         self.assertEqual(worker._rank, rank)
+                        self.assertEqual(worker._route, route)
+                        self.assertEqual(worker._route.shard, suffix // width)
                         self.assertEqual(worker._cfg.half * 2, suffix)
                         self.assertEqual(worker._g2_plan["background"], 16)
                         hot, prefix = worker._hot_options(), worker._prefix_options()
@@ -86,10 +98,10 @@ class TestG521Worker(WorkerFixture):
                         worker._g2_done = True
                 g55_verify._operator_receipts(root, self.spec, trial, self.pool)
             replace.assert_not_called()
-        self.assertEqual(layouts, {(suffix, width) for suffix in (2048, 4096) for width in (1, 2, 4)})
-        # A stale 1024-row receipt can look plausible if the verifier uses the default length table.
-        trial = next(t for t in self.sequence if t["slot"] == "four1" and t["suffix"] == 2048)
-        route = g5_plan.resolve(self.pool, trial, 2048)
+        self.assertEqual(layouts, {(d, n, w) for d, n in expected for w in (1, 2, 4)})
+        # A stale 1024-row receipt from the 4096-token run must fail even on the same group.
+        trial = next(t for t in self.sequence if t["slot"] == "four1" and t["suffix"] == stale_suffix)
+        route = g5_plan.resolve(self.pool, trial, stale_suffix)
         folder = g5_plan.trial_dir(root, trial)
         path = folder / f"helper-{route.order[1]}.json"
         record = self.g5.read(folder, path.stem)
@@ -98,7 +110,21 @@ class TestG521Worker(WorkerFixture):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 g55_verify._operator_receipts(root, self.spec, trial, self.pool)
 
+    def test_reject_stale_owner_or_length_at_fixed_width(self):
+        self._plan("--g523")
+        worker = self.g5.G5Worker()
+        worker._spec, worker._index = self.spec, 0
+        rows = [t for t in self.sequence if t["slot"] == "four1"]
+        trial = next(t for t in rows if t["suffix"] == 3072 and t["owner"] == 7)
+        worker._trials = [trial]
+        for owner, suffix in ((7, 2048), (7, 4096), (4, 3072)):
+            stale = next(t for t in rows if t["suffix"] == suffix and t["owner"] == owner)
+            worker._route = g5_plan.resolve(self.pool, stale, suffix)
+            with self.subTest(owner=owner, suffix=suffix), self.assertRaisesRegex(ValueError, "append length"):
+                worker._hot_options()
+
     def test_reject_stale_group_or_invalid_settings(self):
+        self._plan("--g521")
         worker = self.g5.G5Worker()
         worker._spec, worker._index = self.spec, 0
         for slot, change in (

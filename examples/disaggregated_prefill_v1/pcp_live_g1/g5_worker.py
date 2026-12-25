@@ -47,7 +47,7 @@ def _link_experiment(spec):
 
 
 def _mixed_timing(spec):
-    return any(spec.get(stage) for stage in ("g516", "g517", "g518", "g520", "g521"))
+    return any(spec.get(stage) for stage in ("g516", "g517", "g518", "g520", "g521", "g523"))
 
 
 def _layer_experiment(spec):
@@ -291,14 +291,17 @@ class G5Worker(G2Worker):
 
         trial = self._trials[self._index]
         audit_slots = ("audit", "audit_stock", "audit_tuned", "drain")
-        if self._spec.get("g521"):
+        if self._spec.get("g521") or self._spec.get("g523"):
             from g521_plan import AUDITS, projection_settings
 
             options = projection_settings(trial)
             audit_slots = (*AUDITS, "drain")
             require(
-                self._route.width == trial["g521_width"] and self._spec["background"] == trial["background"],
-                "G5.21 group width or decode load changed",
+                self._route.width == trial["g521_width"]
+                and self._route.owner == trial["owner"]
+                and self._route.tokens == trial["suffix"]
+                and self._spec["background"] == trial["background"],
+                "Unexpected group width, owner, append length or decode load",
             )
         elif self._spec.get("g520"):
             from g520_plan import projection_settings

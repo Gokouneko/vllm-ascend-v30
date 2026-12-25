@@ -23,7 +23,7 @@ PAIRS = (*MATCHED, ("audit", "pcp1"), ("audit", "pcp2"))
 
 def _case(root, spec, pool, group, residents, active, observe, orders, pairs, audits, case_details=None):
     first = group[0]
-    task = g59_inputs.build(spec["model"], first["seed"], first["suffix"])
+    task = g59_inputs.for_run(spec, first["seed"], first["suffix"])
     data, traces, comparisons = {}, {}, {}
     for trial in group:
         key = trial["slot"]

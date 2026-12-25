@@ -31,13 +31,22 @@ def build(model, seed, suffix):
     return warehouse(model, seed, suffix, SHARD)
 
 
-def warehouse(model, seed, suffix, bucket):
+def for_run(spec, seed, suffix):
+    """Use identical prime text, questions and answers across the G5.23 length sweep."""
+    if spec.get("g523"):
+        require(type(suffix) is int and suffix in (2048, 3072, 4096), "Unexpected G5.23 length")
+        # Start from the G5.21 4096-token RNG state, including the same four record buckets.
+        return warehouse(spec["model"], seed, suffix, suffix // 4, rng_suffix=4096)
+    return build(spec["model"], seed, suffix)
+
+
+def warehouse(model, seed, suffix, bucket, *, rng_suffix=None):
     """Place records in opposite halves, centered in buckets of the chosen size."""
     require(type(seed) is int and seed > 0, "Expected a positive seed")
     require(type(bucket) is int and bucket > 0 and bucket % 2 == 0, "Expected an even bucket size")
     require(type(suffix) is int and suffix >= 2 * bucket and suffix % bucket == 0, "Incomplete record buckets")
     tokenizer = _tokenizer(model)
-    rng = random.Random(f"g59-warehouse-{seed}-{suffix}")
+    rng = random.Random(f"g59-warehouse-{seed}-{rng_suffix or suffix}")
     width = suffix // bucket
     shards = {"append": seed % width, "reuse": (seed + width // 2) % width}
     names = rng.sample(("Orchid", "Falcon", "Maple", "Harbor", "Sunset", "Summit"), 2)

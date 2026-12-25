@@ -91,10 +91,11 @@ def validate_rows(rows, config, mode, *, suffix=4096):
         or config.get("g518")
         or config.get("g520")
         or config.get("g521")
+        or config.get("g523")
     ):
-        from g59_inputs import build
+        from g59_inputs import for_run
 
-        task = build(config["model"], seed, suffix)
+        task = for_run(config, seed, suffix)
     history = []
     for turn, number, size in (
         ("prime", 1, 8161),

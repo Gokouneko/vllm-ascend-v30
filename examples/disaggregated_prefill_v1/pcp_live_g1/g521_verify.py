@@ -35,9 +35,9 @@ def _observe(root, spec, pool, trial, residents, active, task):
 
 def _details(spec, group, task, data, comparisons):
     extra = g520_verify._details(spec, group, task, data, comparisons)
-    # Keep the prompts fixed. Record locations in the original 1024-token buckets
-    # are at their midpoints, including the last token carried over from prime.
-    offsets = {turn: bucket * SHARD + SHARD // 2 for turn, bucket in task["shards"].items()}
+    # The last prime token is position zero. G5.23 places one bucket per four-way shard.
+    size = group[0]["suffix"] // 4 if spec.get("g523") else SHARD
+    offsets = {turn: bucket * size + size // 2 for turn, bucket in task["shards"].items()}
     extra.update(
         record_offsets=offsets,
         shard_order={slot: record["order"] for slot, (_, record, _) in data.items()},
@@ -49,8 +49,8 @@ def _details(spec, group, task, data, comparisons):
     return extra
 
 
-def _report(cases, label):
-    report = summarize_three(cases, label, METHODS, ORDERS, PAIRS, "width_trajectory_changed")
+def _report(cases, label, **options):
+    report = summarize_three(cases, label, METHODS, ORDERS, PAIRS, "width_trajectory_changed", **options)
     for method in METHODS:
         coverage = [case["arms"][f"{method}{i}"]["coverage"] for case in cases for i in (1, 2)]
         report.setdefault("coverage", {})[method] = dict(

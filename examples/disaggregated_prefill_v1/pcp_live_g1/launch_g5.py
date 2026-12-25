@@ -39,6 +39,7 @@ def parse(argv=None):
     variants.add_argument("--g57", action="store_true", help="Replay output and gate_up projections on one D")
     variants.add_argument("--g58", action="store_true", help="Compare unpadded Triton and n6144 gates on live PCP")
     variants.add_argument("--g59", action="store_true", help="Run paired retrieval and latency checks on four D")
+    variants.add_argument("--g523", action="store_true", help="Compare 2048/3072/4096 on the same two owners")
     variants.add_argument("--g521", action="store_true", help="Compare local, two and four ranks per input")
     variants.add_argument(
         "--g520", action="store_true", help="Interleave 4 and 16 decode streams with default PCP projections"
@@ -65,7 +66,7 @@ def parse(argv=None):
     p.add_argument("--owners", default="all", help="Comma-separated physical initiators, default all")
     p.add_argument("--rules", help="Exact new tokens:PCP width table (G5 default 2048:2,4096:4)")
     p.add_argument("--lengths", type=numbers, help="New tokens to test, default all rule keys")
-    p.add_argument("--background", type=int, help="Owner streams (default 8, G5.20 uses 4/16, G5.21 uses 16)")
+    p.add_argument("--background", type=int, help="Owner streams (default 8, G5.20 uses 4/16, G5.21/23 use 16)")
     p.add_argument("--bg-output", type=int, default=128)
     p.add_argument("--pad-projections", action="store_true", help="Accuracy control with native dense row counts")
     p.add_argument("--port", type=int, default=19000)
@@ -77,10 +78,12 @@ def parse(argv=None):
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(experiment="G5", served_name="qwen", async_scheduling=False, connector="v1", wake_match=WAKE_MATCH)
     a = p.parse_args(argv)
-    if a.g521:
+    if a.g521 or a.g523:
         if a.background is not None or a.linear_backend is not None:
-            p.error("G5.21 fixes 16 decode streams and uses only the original linear projections")
+            p.error("This width experiment fixes 16 decode streams and uses only the original linear projections")
         a.background = 16
+        if a.g523 and a.lengths is None:
+            a.lengths = [2048, 3072, 4096]
         a.linear_backend = "original"
     elif a.g520:
         if a.background is not None or a.linear_backend is not None:
@@ -119,7 +122,7 @@ def parse(argv=None):
         ) and a.linear_backend == "ascendc":
             p.error("G5.8 through G5.18 require the triton backend")
         a.linear_backend = a.linear_backend or "triton"
-    elif a.linear_backend and not (a.g520 or a.g521):
+    elif a.linear_backend and not (a.g520 or a.g521 or a.g523):
         p.error("--linear-backend requires an experiment from --g55 through --g518")
     if a.g51:
         import g51_verify
@@ -143,6 +146,7 @@ def parse(argv=None):
         or a.g518
         or a.g520
         or a.g521
+        or a.g523
     )
     if a.devices is None:
         a.devices = list(range(4, 8)) if replay else list(range(4 if a.g51 else 8))
@@ -304,7 +308,9 @@ def run_matrix(a, sequence, pool):
     from g5_verify import verify_trial
     from report import read_shadow
 
-    if a.g521:
+    if a.g523:
+        from g523_verify import verify
+    elif a.g521:
         from g521_verify import verify
     elif a.g520:
         from g520_verify import verify
@@ -399,13 +405,14 @@ def main(argv=None):
                 "g518",
                 "g520",
                 "g521",
+                "g523",
             )
             if spec[v]
         ),
         "G5",
     )
-    retrieval = any(spec.get(f"g5{i}") for i in range(9, 22))
-    config = "widths=1,2,4 background=16" if a.g521 else f"rules={a.rules}"
+    retrieval = any(spec.get(f"g5{i}") for i in range(9, 24))
+    config = "widths=1,2,4 background=16" if a.g521 or a.g523 else f"rules={a.rules}"
     print(f"{label} seed={a.seed} trials={len(sequence)} {config}", flush=True)
     for width in sorted(set(pool.rules.values())):
         print(f"PCP{width} {pool.groups(width)}")
@@ -415,7 +422,7 @@ def main(argv=None):
     for t in sequence:
         route = resolve(pool, t, t["suffix"])
         detail = f" source=D{t['source']} seed={t['seed']} arm={t['arm']}" if "arm" in t else ""
-        if a.g521:
+        if a.g521 or a.g523:
             detail += f" background={t['background']} width={route.width}"
         elif a.g520:
             detail += f" background={t['background']}"
@@ -432,6 +439,8 @@ def main(argv=None):
         if retrieval:
             detail += f" iteration={t['iteration']} warmup={t['warmup']}"
         print(f"{trial_dir(a.out, t).name} order={route.order} shard={route.shard}{detail}")
+    if a.g523:
+        print("G5.23 lengths=2048,3072,4096: 30 warm-up, 216 timing, 72 audit and 3 drain trials")
     if a.g521:
         print("G5.21 original projections, 16 streams: 20 warm-up, 144 timing, 48 audit and 3 drain trials")
     if a.g520:
@@ -476,12 +485,12 @@ def main(argv=None):
     try:
         launch_g1.preflight(a)
         if retrieval:
-            from g59_inputs import build
+            from g59_inputs import for_run
 
             stage = "retrieval_preflight"
             for trial in sequence:
                 if trial["arm"] == "native" or trial.get("variant") == "drain":
-                    build(a.model, trial["seed"], trial["suffix"])
+                    for_run(spec, trial["seed"], trial["suffix"])
         if a.g55 or a.g56 or a.g57 or a.g58 or retrieval:
             stage = "linear_preflight"
             with (a.out / "linear_preflight.log").open("wb") as log:
@@ -513,7 +522,7 @@ def main(argv=None):
                     or a.g518
                 ):
                     command.append("--g58")
-                if a.g517 or a.g518 or a.g520 or a.g521:
+                if a.g517 or a.g518 or a.g520 or a.g521 or a.g523:
                     command.append("--check-all-gather")
                 check = subprocess.run(
                     command,
@@ -571,8 +580,8 @@ def main(argv=None):
         raise
     finally:
         run.shutdown(processes)
-    save(a.out / "summary.json", summary, compact=a.g516 or a.g517 or a.g518 or a.g520 or a.g521)
-    if a.g520 or a.g521:
+    save(a.out / "summary.json", summary, compact=a.g516 or a.g517 or a.g518 or a.g520 or a.g521 or a.g523)
+    if a.g520 or a.g521 or a.g523:
         from g518_results import result_files
 
         for path in result_files(a.out, stage=label.lower()):

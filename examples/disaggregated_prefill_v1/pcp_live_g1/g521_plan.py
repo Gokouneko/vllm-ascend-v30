@@ -38,16 +38,24 @@ def projection_settings(trial):
 
 def sequence(spec):
     check_retrieval(spec, "g521")
+    cases = [(case, CASES[case][1]) for case in range(len(CASES))]
+    return width_trials(spec, cases, lambda iteration: cases)
+
+
+def width_trials(spec, warmups, cases_for):
+    """A case index selects the original owner and seed. The length may be varied separately."""
     pool = topology(spec)
     result, groups = [], {}
 
-    def add(case, iteration, slot, width=None):
+    def add(key, iteration, slot, width=None):
+        case, suffix = key
         if width is None:
             width = WIDTHS[slot]
         native = width == 1
         audit = slot in AUDITS or slot == "drain"
         trial = retrieval_trial(spec, len(result), case, iteration, "native" if native else "split")
         trial.update(
+            suffix=suffix,
             background=spec["background"],
             g521_width=width,
             slot=slot,
@@ -60,17 +68,17 @@ def sequence(spec):
         result.append(trial)
         if trial["variant"] == "resident":
             route = resolve(pool, trial, trial["suffix"])
-            groups.setdefault(route.members, (case, width))
+            groups.setdefault(route.members, (key, width))
 
-    for case in range(len(CASES)):
+    for key in warmups:
         for slot in WARMUP:
-            add(case, 0, slot)
+            add(key, 0, slot)
     orders = tuple(ORDERS)
     for iteration in range(1, 7):
-        for case in range(len(CASES)):
-            order = orders[(iteration - 1 + 3 * (case // 2)) % len(orders)]
+        for key in cases_for(iteration):
+            order = orders[(iteration - 1 + 3 * (key[0] // 2)) % len(orders)]
             for slot in (*order, *AUDITS):
-                add(case, iteration, slot)
-    for case, width in groups.values():
-        add(case, 7, "drain", width)
+                add(key, iteration, slot)
+    for key, width in groups.values():
+        add(key, 7, "drain", width)
     return result

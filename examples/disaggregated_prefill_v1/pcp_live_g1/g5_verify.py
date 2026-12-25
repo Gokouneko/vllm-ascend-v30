@@ -23,7 +23,7 @@ from g2_verify import (
 from g5_plan import WAKE_MATCH, details, resolve, topology, trial_dir, trials, wake_id, wake_prompt
 from g22_plan import cache_salt
 
-LAYER_STAGES = ("g515", "g516", "g517", "g518", "g520", "g521")
+LAYER_STAGES = ("g515", "g516", "g517", "g518", "g520", "g521", "g523")
 TRANSPORT_STAGES = ("g514", *LAYER_STAGES)
 PREFIX_STAGES = ("g513", *TRANSPORT_STAGES)
 
@@ -38,7 +38,7 @@ def _check_layer(spec, trial, width, worker, *rows):
         collective=spec.get("g517"),
         projections=spec.get("g518"),
         stock=spec.get("g520"),
-        widths=spec.get("g521"),
+        widths=spec.get("g521") or spec.get("g523"),
     )
     check_exchange(worker, trial, width)
 
@@ -131,10 +131,11 @@ def verify_trial(root, spec, trial):
     require(all(r["cache_salt"] == salt for r in rows), "Wrong trial cache salt")
     if spec.get("g520"):
         spec = dict(spec, background=trial["background"])
-    if spec.get("g521"):
-        require(spec["background"] == trial["background"], "G5.21 decode load changed")
+    widths = spec.get("g521") or spec.get("g523")
+    if widths:
+        require(spec["background"] == trial["background"], "Fixed decode load changed")
     mode, suffix, n = trial["mode"], trial["suffix"], spec["background"]
-    if spec.get("g521") or spec.get("g520") or any(spec.get(f"g5{i}") for i in range(3, 19)):
+    if widths or spec.get("g520") or any(spec.get(f"g5{i}") for i in range(3, 19)):
         spec = dict(spec, seed=trial["seed"], pad_projections=trial["pad_projections"])
     elif spec.get("g52"):
         from g52_plan import seed_for
@@ -240,6 +241,10 @@ def verify_trial(root, spec, trial):
 
 def verify(root):
     spec = _read(root / "plan.json")
+    if spec.get("g523"):
+        from g523_verify import verify as verify_lengths
+
+        return verify_lengths(root)
     if spec.get("g521"):
         from g521_verify import verify as verify_widths
 
@@ -375,6 +380,7 @@ if __name__ == "__main__":
             "G512_PASS",
             "G513_PASS",
             "G521_PASS",
+            "G523_PASS",
         )
         else 1
     )
