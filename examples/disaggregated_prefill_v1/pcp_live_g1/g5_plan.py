@@ -23,6 +23,12 @@ def resolve(pool, trial, actual_tokens):
     """Recompute from the complete scheduler allocation. Never reinterpret a partial chunk."""
     require(actual_tokens == trial["suffix"], "Unexpected or chunked append")
     require(trial["mode"] in ("B1", "C"), "Unknown G5 mode")
+    if "g521_width" in trial:
+        # Only the width experiment overrides the static length mapping for each replay.
+        from g521_plan import projection_settings
+
+        projection_settings(trial)
+        pool = groups.FixedGroups(pool.devices, {actual_tokens: trial["g521_width"]})
     route = pool.route(trial["owner"], actual_tokens)
     if trial["mode"] == "B1" and route.width > 1:
         # Override only the paired control. Unlisted lengths keep the table's actual local route.
@@ -45,6 +51,10 @@ def details(route):
 def trials(spec):
     pool = topology(spec)
     require(spec["p_device"] >= 0 and spec["p_device"] not in pool.devices, "P needs a separate device")
+    if spec.get("g521"):
+        from g521_plan import sequence
+
+        return sequence(spec)
     if spec.get("g520"):
         from g520_plan import sequence
 

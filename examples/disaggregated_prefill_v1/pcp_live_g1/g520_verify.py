@@ -21,8 +21,8 @@ def _observe(root, spec, pool, trial, residents, active, task):
     data, traces = g518_verify._observe(root, spec, pool, trial, residents, active, task)
     result, _, turns = data
     worker, _ = traces
-    require(len(turns["bg"]) == trial["background"], "G5.20 decode load mismatch")
-    if not trial["warmup"] and trial["slot"] not in ("audit", "drain"):
+    require(len(turns["bg"]) == trial["background"], "Unexpected decode load")
+    if not trial["warmup"] and not trial["prefix_audit"]:
         timing = result["timing"]
         window = g519_window.aligned(worker, turns, timing)
         result["coverage"] = window["coverage"]
@@ -35,7 +35,7 @@ def _observe(root, spec, pool, trial, residents, active, task):
 
 def _details(spec, group, task, data, comparisons):
     background = group[0]["background"]
-    require(all(t["background"] == background for t in group), "Mixed loads in one G5.20 block")
+    require(all(t["background"] == background for t in group), "Mixed loads in one timing block")
     changes = {}
     for key, pair in comparisons.items():
         a, b = key.split("_vs_")

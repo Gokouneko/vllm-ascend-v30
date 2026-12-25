@@ -4,6 +4,7 @@
 import hashlib
 import json
 import lzma
+import random
 import subprocess
 import sys
 import tempfile
@@ -57,6 +58,33 @@ class TestResults(unittest.TestCase):
         self.source.write_text('{"status":"G518_REVIEW"}')
         with self.assertRaises(ValueError):
             g518_results.pack(self.root, stage="g520")
+
+    def test_g521_split_and_recombine_large_summary(self):
+        rng = random.Random(521)
+        value = dict(status="G521_REVIEW", cases=[rng.getrandbits(256) for _ in range(4200)])
+        self.source.write_text(json.dumps(value))
+        paths = g518_results.result_files(self.root, stage="g521")
+        *parts, manifest = paths
+        self.assertGreater(len(parts), 1)
+        self.assertEqual(parts, sorted(parts))
+        self.assertTrue(all(0 < path.stat().st_size <= 75000 for path in parts))
+        joined = b"".join(path.read_bytes() for path in parts)
+        self.assertEqual(lzma.decompress(joined), self.source.read_bytes())
+        self.assertIn(hashlib.sha256(joined).hexdigest(), manifest.read_text())
+        self.assertEqual(paths, g518_results.result_files(self.root, stage="g521"))
+        parts[0].write_bytes(b"changed")
+        with self.assertRaises(FileExistsError):
+            g518_results.result_files(self.root, stage="g521")
+        self.assertEqual(parts[0].read_bytes(), b"changed")
+
+    def test_g521_short_summary_and_stage_validation(self):
+        self.source.write_text('{"status":"G521_PASS"}')
+        with self.assertRaises(ValueError):
+            g518_results.result_files(self.root, stage="g520")
+        archive, manifest = g518_results.result_files(self.root, stage="g521")
+        self.assertEqual(archive.name, "pcp-live-g521-run1-summary.json.xz")
+        self.assertTrue(manifest.is_file())
+        self.assertEqual(lzma.decompress(archive.read_bytes()), self.source.read_bytes())
 
     def test_reject_foreign_or_missing_status_and_invalid_runs(self):
         for value in ([], {}, {"status": "G517_PASS"}, {"status": "G518_OTHER"}, {"status": None}):

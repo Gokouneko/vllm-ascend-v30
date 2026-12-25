@@ -164,7 +164,7 @@ class TestG520(unittest.TestCase):
             turns["bg"] = [dict(turns["bg"][0], index=i) for i in range(n)]
             worker.update(decode_lengths=[35] * n, decode_ids=[33] * n, top1=[34] * n + [999])
             data = (dict(timing=timing), {}, turns)
-            trial = dict(slot="pcp1", warmup=False, background=n)
+            trial = dict(slot="pcp1", warmup=False, background=n, prefix_audit=False)
             with patch.object(g518_verify, "_observe", return_value=(data, (worker, turns))):
                 g520_verify._observe(self.root, self.spec, None, trial, {}, {}, {})
             self.assertEqual(data[0]["coverage"]["aligned"], n)

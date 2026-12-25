@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Compare fixed PCP widths on identical prompts at one owner-side decode load."""
+
+from g1_verify import require
+from g5_plan import resolve, topology
+from g58_plan import CASES
+from g59_plan import check_retrieval, retrieval_trial
+from g517_plan import _orders
+
+METHODS = ("native", "two", "four")
+ORDERS = _orders(METHODS)
+AUDITS = ("audit_two", "audit_four")
+WARMUP = ("native1", "audit_two", "two1", "audit_four", "four1")
+WIDTHS = {f"{method}{i}": width for method, width in zip(METHODS, (1, 2, 4)) for i in (1, 2)}
+WIDTHS.update(audit_two=2, audit_four=4)
+
+
+def projection_settings(trial):
+    slot = trial["slot"]
+    width = trial["g521_width"]
+    local = width == 1
+    require(
+        type(width) is int
+        and (width in (2, 4) if slot == "drain" else WIDTHS.get(slot) == width)
+        and type(trial["background"]) is int
+        and trial["background"] == 16
+        and trial["arm"] == ("native" if local else "split")
+        and trial["mode"] == ("B1" if local else "C")
+        and trial["operators"] == []
+        and trial["gate_impl"] == "original"
+        and trial["pad_projections"] is False
+        and trial["projections"] == []
+        and trial["prefix_audit"] is (slot in AUDITS or slot == "drain"),
+        "G5.21 requires the scheduled width, 16 decode streams and default projections",
+    )
+    return dict(poll_ms=0 if local else 1, hot_method="native" if local else "gather")
+
+
+def sequence(spec):
+    check_retrieval(spec, "g521")
+    pool = topology(spec)
+    result, groups = [], {}
+
+    def add(case, iteration, slot, width=None):
+        if width is None:
+            width = WIDTHS[slot]
+        native = width == 1
+        audit = slot in AUDITS or slot == "drain"
+        trial = retrieval_trial(spec, len(result), case, iteration, "native" if native else "split")
+        trial.update(
+            background=spec["background"],
+            g521_width=width,
+            slot=slot,
+            variant="native" if native else "drain" if slot == "drain" else "resident",
+            check=("drain" if slot == "drain" else "batched") if audit else "native" if native else "no_readback",
+            prefix_method="native" if native else "packed",
+            prefix_audit=audit,
+        )
+        trial.update(projection_settings(trial))
+        result.append(trial)
+        if trial["variant"] == "resident":
+            route = resolve(pool, trial, trial["suffix"])
+            groups.setdefault(route.members, (case, width))
+
+    for case in range(len(CASES)):
+        for slot in WARMUP:
+            add(case, 0, slot)
+    orders = tuple(ORDERS)
+    for iteration in range(1, 7):
+        for case in range(len(CASES)):
+            order = orders[(iteration - 1 + 3 * (case // 2)) % len(orders)]
+            for slot in (*order, *AUDITS):
+                add(case, iteration, slot)
+    for case, width in groups.values():
+        add(case, 7, "drain", width)
+    return result

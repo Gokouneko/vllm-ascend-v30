@@ -90,6 +90,7 @@ def validate_rows(rows, config, mode, *, suffix=4096):
         or config.get("g517")
         or config.get("g518")
         or config.get("g520")
+        or config.get("g521")
     ):
         from g59_inputs import build
 

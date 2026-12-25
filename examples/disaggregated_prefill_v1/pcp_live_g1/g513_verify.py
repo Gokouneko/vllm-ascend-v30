@@ -43,6 +43,8 @@ def _case(root, spec, pool, group, residents, active, observe, orders, pairs, au
             ]
             comparisons[f"{left}_vs_{right}"] = pair
     extra = case_details(spec, group, task, data, comparisons) if case_details else {}
+    if "shard_order" not in extra:
+        extra.update(shard_order=list(pool.route(first["owner"], first["suffix"]).order), shards=task["shards"])
     return dict(
         **extra,
         owner=first["owner"],
@@ -50,8 +52,6 @@ def _case(root, spec, pool, group, residents, active, observe, orders, pairs, au
         iteration=first["iteration"],
         seed=first["seed"],
         order=order,
-        shard_order=list(pool.route(first["owner"], first["suffix"]).order),
-        shards=task["shards"],
         arms={key: row for key, (row, _, _) in data.items()},
         comparisons=comparisons,
     )

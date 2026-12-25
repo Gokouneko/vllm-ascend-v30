@@ -23,6 +23,25 @@ from g2_verify import (
 from g5_plan import WAKE_MATCH, details, resolve, topology, trial_dir, trials, wake_id, wake_prompt
 from g22_plan import cache_salt
 
+LAYER_STAGES = ("g515", "g516", "g517", "g518", "g520", "g521")
+TRANSPORT_STAGES = ("g514", *LAYER_STAGES)
+PREFIX_STAGES = ("g513", *TRANSPORT_STAGES)
+
+
+def _check_layer(spec, trial, width, worker, *rows):
+    from g515_verify import check_exchange, check_settings
+
+    check_settings(
+        trial,
+        *rows,
+        repeated=spec.get("g516"),
+        collective=spec.get("g517"),
+        projections=spec.get("g518"),
+        stock=spec.get("g520"),
+        widths=spec.get("g521"),
+    )
+    check_exchange(worker, trial, width)
+
 
 def _hot(route, rank):
     """Count logical source buffers, independent of broadcast fan-out or collective grouping."""
@@ -51,46 +70,18 @@ def _helpers(folder, spec, trial, route, warm, worker):
         wake = _read(folder / f"wake-{device}.json")
         prefix = _read(folder / f"warm-{device}.json")
         helper = _read(folder / f"helper-{device}.json")
-        if (
-            spec.get("g513")
-            or spec.get("g514")
-            or spec.get("g515")
-            or spec.get("g516")
-            or spec.get("g517")
-            or spec.get("g518")
-            or spec.get("g520")
-        ):
+        if any(spec.get(stage) for stage in PREFIX_STAGES):
             require(
                 all(r.get("prefix_audit") is trial["prefix_audit"] for r in (join, opened, prefix, helper)),
                 f"Inconsistent D{device} prefix audit mode",
             )
-        if (
-            spec.get("g514")
-            or spec.get("g515")
-            or spec.get("g516")
-            or spec.get("g517")
-            or spec.get("g518")
-            or spec.get("g520")
-        ):
+        if any(spec.get(stage) for stage in TRANSPORT_STAGES):
             require(
                 all(r.get("prefix_method") == trial["prefix_method"] for r in (join, opened, prefix, helper)),
                 f"Inconsistent D{device} prefix method",
             )
-        if spec.get("g515") or spec.get("g516") or spec.get("g517") or spec.get("g518") or spec.get("g520"):
-            from g515_verify import check_exchange, check_settings
-
-            check_settings(
-                trial,
-                join,
-                opened,
-                prefix,
-                helper,
-                repeated=spec.get("g516"),
-                collective=spec.get("g517"),
-                projections=spec.get("g518"),
-                stock=spec.get("g520"),
-            )
-            check_exchange(helper, trial, route.width)
+        if any(spec.get(stage) for stage in LAYER_STAGES):
+            _check_layer(spec, trial, route.width, helper, join, opened, prefix, helper)
             if trial["hot_method"] == "gather" and trial["prefix_audit"]:
                 require(
                     helper["g515"]["gathered_sha256"] == worker["g515"]["gathered_sha256"],
@@ -132,6 +123,7 @@ def _helpers(folder, spec, trial, route, warm, worker):
 
 
 def verify_trial(root, spec, trial):
+    """Validate owner and participant evidence against the selected route and the submitted requests."""
     folder = trial_dir(root, trial)
     require(not (folder / "skipped.json").exists() and not any(folder.glob("failed-*.json")), "Aborted G5 trial")
     rows = [json.loads(line) for line in (folder / "requests.jsonl").read_text().splitlines() if line.strip()]
@@ -139,8 +131,10 @@ def verify_trial(root, spec, trial):
     require(all(r["cache_salt"] == salt for r in rows), "Wrong trial cache salt")
     if spec.get("g520"):
         spec = dict(spec, background=trial["background"])
+    if spec.get("g521"):
+        require(spec["background"] == trial["background"], "G5.21 decode load changed")
     mode, suffix, n = trial["mode"], trial["suffix"], spec["background"]
-    if spec.get("g520") or any(spec.get(f"g5{i}") for i in range(3, 19)):
+    if spec.get("g521") or spec.get("g520") or any(spec.get(f"g5{i}") for i in range(3, 19)):
         spec = dict(spec, seed=trial["seed"], pad_projections=trial["pad_projections"])
     elif spec.get("g52"):
         from g52_plan import seed_for
@@ -173,24 +167,9 @@ def verify_trial(root, spec, trial):
     )
     prefix = warm["prefix_sha256"]
     diagnostic = True
-    if (
-        spec.get("g514")
-        or spec.get("g515")
-        or spec.get("g516")
-        or spec.get("g517")
-        or spec.get("g518")
-        or spec.get("g520")
-    ):
+    if any(spec.get(stage) for stage in TRANSPORT_STAGES):
         require(warm.get("prefix_method") == trial["prefix_method"], "Unexpected G5.14 owner prefix method")
-    if (
-        spec.get("g513")
-        or spec.get("g514")
-        or spec.get("g515")
-        or spec.get("g516")
-        or spec.get("g517")
-        or spec.get("g518")
-        or spec.get("g520")
-    ):
+    if any(spec.get(stage) for stage in PREFIX_STAGES):
         diagnostic = trial["check"] in ("batched", "drain")
         require(
             trial["prefix_audit"] is diagnostic and warm.get("prefix_audit") is diagnostic,
@@ -215,16 +194,7 @@ def verify_trial(root, spec, trial):
         "G5 route, projection padding or shard mismatch",
     )
     skip_readback = (
-        (
-            spec.get("g512") is True
-            or spec.get("g513") is True
-            or spec.get("g514") is True
-            or spec.get("g515") is True
-            or spec.get("g516") is True
-            or spec.get("g517") is True
-            or spec.get("g518") is True
-            or spec.get("g520") is True
-        )
+        any(spec.get(stage) is True for stage in ("g512", *PREFIX_STAGES))
         and trial.get("check") == "no_readback"
         and trial.get("variant") == "resident"
     )
@@ -249,18 +219,8 @@ def verify_trial(root, spec, trial):
         and all(max(r["prompt_ids"] + r["output_ids"]) < worker["vocab_size"] for r in rows),
         "Token outside model vocabulary",
     )
-    if spec.get("g515") or spec.get("g516") or spec.get("g517") or spec.get("g518") or spec.get("g520"):
-        from g515_verify import check_exchange, check_settings
-
-        check_settings(
-            trial,
-            warm,
-            repeated=spec.get("g516"),
-            collective=spec.get("g517"),
-            projections=spec.get("g518"),
-            stock=spec.get("g520"),
-        )
-        check_exchange(worker, trial, route.width)
+    if any(spec.get(stage) for stage in LAYER_STAGES):
+        _check_layer(spec, trial, route.width, worker, warm)
     _helpers(folder, spec, trial, route, warm, worker)
     record = dict(
         **details(route),
@@ -280,6 +240,10 @@ def verify_trial(root, spec, trial):
 
 def verify(root):
     spec = _read(root / "plan.json")
+    if spec.get("g521"):
+        from g521_verify import verify as verify_widths
+
+        return verify_widths(root)
     if spec.get("g520"):
         from g520_verify import verify as verify_loads
 
@@ -410,6 +374,7 @@ if __name__ == "__main__":
             "G511_PASS",
             "G512_PASS",
             "G513_PASS",
+            "G521_PASS",
         )
         else 1
     )

@@ -19,8 +19,12 @@ from g514_plan import HOT, hot_settings
 CLOCKS = ("ids_exchange_ms", "kv_exchange_ms", "hidden_exchange_ms")
 
 
-def check_settings(trial, *rows, repeated=False, collective=False, projections=False, stock=False):
-    if stock:
+def check_settings(trial, *rows, repeated=False, collective=False, projections=False, stock=False, widths=False):
+    if widths:
+        from g521_plan import projection_settings
+
+        expected = projection_settings(trial)
+    elif stock:
         from g520_plan import projection_settings
 
         expected = projection_settings(trial)

@@ -46,8 +46,12 @@ def _link_experiment(spec):
     return spec.get("g510") or spec.get("g511") or _readback_control(spec)
 
 
+def _mixed_timing(spec):
+    return any(spec.get(stage) for stage in ("g516", "g517", "g518", "g520", "g521"))
+
+
 def _layer_experiment(spec):
-    return spec.get("g515") or spec.get("g516") or spec.get("g517") or spec.get("g518") or spec.get("g520")
+    return spec.get("g515") or _mixed_timing(spec)
 
 
 def _readback_control(spec):
@@ -286,7 +290,17 @@ class G5Worker(G2Worker):
         from g514_plan import hot_settings
 
         trial = self._trials[self._index]
-        if self._spec.get("g520"):
+        audit_slots = ("audit", "audit_stock", "audit_tuned", "drain")
+        if self._spec.get("g521"):
+            from g521_plan import AUDITS, projection_settings
+
+            options = projection_settings(trial)
+            audit_slots = (*AUDITS, "drain")
+            require(
+                self._route.width == trial["g521_width"] and self._spec["background"] == trial["background"],
+                "G5.21 group width or decode load changed",
+            )
+        elif self._spec.get("g520"):
             from g520_plan import projection_settings
 
             options = projection_settings(trial)
@@ -300,7 +314,7 @@ class G5Worker(G2Worker):
             type(trial.get("poll_ms")) is int
             and all(trial.get(key) == value for key, value in options.items())
             and (options["hot_method"] == "native") == (self._route.width == 1)
-            and (trial["slot"] in ("audit", "audit_stock", "audit_tuned", "drain")) == trial["prefix_audit"],
+            and (trial["slot"] in audit_slots) == trial["prefix_audit"],
             "Invalid G5.15 polling or exchange plan",
         )
         return options
@@ -410,11 +424,7 @@ class G5Worker(G2Worker):
         save(folder / "warm.json", dict(**state, request=request, prefix_sha256=signature, **options))
 
     def _mixed(self, call, output, folder, plan):
-        entered = (
-            time.monotonic_ns()
-            if self._spec.get("g516") or self._spec.get("g517") or self._spec.get("g518") or self._spec.get("g520")
-            else None
-        )
+        entered = time.monotonic_ns() if _mixed_timing(self._spec) else None
         armed = read(folder, "armed")
         require(all(armed.get(k) == v for k, v in plan.items()), "G5 armed config changed")
         req, peers = admit(output, armed, self._cfg)

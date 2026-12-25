@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Compress a G5.18 or G5.20 summary and verify the exact bytes of both checksum entries locally."""
+"""Compress a G5.18, G5.20 or G5.21 summary and verify the exact bytes of both checksum entries locally."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ STATUSES = ("PASS", "CANDIDATE", "REVIEW", "FAIL")
 
 
 def pack(root: Path, run: int = 1, *, stage="g518") -> tuple[Path, Path]:
-    if stage not in ("g518", "g520"):
+    if stage not in ("g518", "g520", "g521"):
         raise ValueError("Unknown experiment")
     label = stage.upper()
     if type(run) is not int or run < 1:
@@ -51,18 +51,40 @@ def pack(root: Path, run: int = 1, *, stage="g518") -> tuple[Path, Path]:
     return archive, manifest
 
 
+def result_files(root: Path, run: int = 1, *, stage="g518") -> tuple[Path, ...]:
+    """Keep the complete archive locally. Return only the files needed to reconstruct it."""
+    archive, manifest = pack(root, run, stage=stage)
+    limit = 75_000
+    if stage != "g521" or archive.stat().st_size <= limit:
+        return archive, manifest
+    data = archive.read_bytes()
+    parts = []
+    for i, offset in enumerate(range(0, len(data), limit), 1):
+        path = archive.with_name(f"{archive.name}.part{i:02d}")
+        chunk = data[offset : offset + limit]
+        if not path.exists():
+            with path.open("xb") as output:
+                output.write(chunk)
+        if path.read_bytes() != chunk:
+            raise FileExistsError(f"Different part at {path}. Choose a new --run.")
+        parts.append(path)
+    return (*parts, manifest)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="Experiment output directory containing summary.json")
-    parser.add_argument("--g520", action="store_true", help="Require G5.20 instead of G5.18")
+    stage = parser.add_mutually_exclusive_group()
+    stage.add_argument("--g520", action="store_const", dest="stage", const="g520", help="Require G5.20")
+    stage.add_argument("--g521", action="store_const", dest="stage", const="g521", help="Require G5.21")
     parser.add_argument("--run", type=int, default=1, help="Positive run number for output names")
     args = parser.parse_args(argv)
     try:
-        archive, manifest = pack(args.root, args.run, stage="g520" if args.g520 else "g518")
+        paths = result_files(args.root, args.run, stage=args.stage or "g518")
     except (OSError, ValueError, lzma.LZMAError) as exc:
         parser.error(str(exc))
-    print(archive)
-    print(manifest)
+    for path in paths:
+        print(path)
 
 
 if __name__ == "__main__":
