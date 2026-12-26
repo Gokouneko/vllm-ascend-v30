@@ -299,6 +299,10 @@ def verify(root):
         from g521_verify import verify as verify_widths
 
         return verify_widths(root)
+    if spec.get("g531_trigger"):
+        from g531_verify import verify as verify_trigger
+
+        return verify_trigger(root)
     if spec.get("g520"):
         from g520_verify import verify as verify_loads
 

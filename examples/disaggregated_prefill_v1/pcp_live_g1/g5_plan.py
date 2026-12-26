@@ -71,6 +71,10 @@ def trials(spec):
         from g521_plan import sequence
 
         return sequence(spec)
+    if spec.get("g531_trigger"):
+        from g531_plan import sequence
+
+        return sequence(spec)
     if spec.get("g520"):
         from g520_plan import sequence
 

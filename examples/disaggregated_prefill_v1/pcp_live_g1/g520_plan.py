@@ -3,6 +3,7 @@
 
 from g1_verify import require
 from g5_plan import topology
+from g5_sweeps import TRIGGER_LOADS
 from g58_plan import CASES
 from g59_plan import check_retrieval, retrieval_trial
 from g513_plan import ABBA, BAAB
@@ -17,7 +18,7 @@ def projection_settings(trial):
     require(
         (local or slot in ("pcp1", "pcp2", "audit", "drain"))
         and type(trial["background"]) is int
-        and trial["background"] in LOADS
+        and trial["background"] in (TRIGGER_LOADS if trial.get("g531_trigger") else LOADS)
         and trial["arm"] == ("native" if local else "split")
         and trial["mode"] == ("B1" if local else "C")
         and trial["operators"] == []

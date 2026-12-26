@@ -87,9 +87,9 @@ def _block(cases):
     return dict(cases=len(cases), timing={key: _timing(cases, key) for key in metrics})
 
 
-def _report(cases, label="G513"):
+def _report(cases, label="G513", *, lengths=(2048, 4096)):
     by_length, review, compatible = {}, set(), True
-    for suffix in (2048, 4096):
+    for suffix in lengths:
         rows = [case for case in cases if case["suffix"] == suffix]
         block = _block(rows)
         block["by_order"] = {order: _block([c for c in rows if c["order"] == order]) for order in ("ABBA", "BAAB")}
@@ -142,13 +142,14 @@ def verify_repeats(
     case_details=None,
     expected_cases=24,
     expected_groups=3,
+    plan_flag=None,
 ):
     if orders is None:
         orders = {ABBA: "ABBA", BAAB: "BAAB"}
     timed_slots = len(next(iter(orders)))
     warmup_slots = timed_slots // 2 + len(audits)
     spec = _read(root / "plan.json")
-    require(spec.get(label.lower()) is True, f"Expected a {label} archive")
+    require(spec.get(plan_flag or label.lower()) is True, f"Expected a {label} archive")
     sequence, pool = trials(spec), topology(spec)
     residents, active = {}, {}
     cases, warmup, drain = [], [], []

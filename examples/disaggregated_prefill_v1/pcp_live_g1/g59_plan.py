@@ -10,7 +10,7 @@ from g58_plan import CASES, GATES, MASKS
 ARMS = ("native", "split", "native_triton", "triton", "n6144")
 
 
-def check_retrieval(spec, stage):
+def check_retrieval(spec, stage, *, rules=RULES, lengths=(2048, 4096)):
     devices = spec["devices"]
     background = spec["background"]
     expected_load = 16 if stage in WIDTH_STAGES else 8
@@ -22,8 +22,8 @@ def check_retrieval(spec, stage):
         and spec.get("linear_backend") == ("original" if stage in ("g520", *WIDTH_STAGES) else "triton")
         and len(devices) == 4
         and spec["owners"] == devices
-        and spec["rules"] == LONG_SWEEP_RULES.get(stage, RULES)
-        and spec["lengths"] == list(SWEEP_LENGTHS.get(stage, (2048, 4096)))
+        and spec["rules"] == LONG_SWEEP_RULES.get(stage, rules)
+        and spec["lengths"] == list(SWEEP_LENGTHS.get(stage, lengths))
         and (stage not in LONG_SWEEP_RULES or (type(spec.get("budget")) is int and spec["budget"] == 8320))
         and (background is None if stage == "g520" else type(background) is int and background == expected_load)
         and spec["bg_output"] == 128

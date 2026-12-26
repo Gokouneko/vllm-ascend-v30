@@ -42,6 +42,13 @@ def main():
         "--g54", action="store_const", const="g54", dest="version", help="Bundle G5.4 and G5.3 review"
     )
     variants.add_argument(
+        "--g531",
+        action="store_const",
+        const="g531",
+        dest="version",
+        help="Study early PCP4 activation by load and length",
+    )
+    variants.add_argument(
         "--g530", action="store_const", const="g530", dest="version", help="Profile G5.30 early PCP4 mixed steps"
     )
     variants.add_argument(

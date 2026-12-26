@@ -2,6 +2,8 @@
 """Shared parameters for the matched PCP length and prefix experiments."""
 
 LENGTHS = (2048, 3072, 4096)
+TRIGGER_LOADS = (4, 8, 16)
+TRIGGER_RULES = ",".join(f"{n}:4" for n in LENGTHS)
 LONG_LENGTHS = (4096, 8192)
 LONG_RULES = "4096:4,8192:4"
 CHUNK_RULES = "8192:4"

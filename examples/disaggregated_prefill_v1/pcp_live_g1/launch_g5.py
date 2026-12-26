@@ -51,6 +51,12 @@ def parse(argv=None):
         default=argparse.SUPPRESS,
         help="Pair sampled operator timings with uninstrumented early G5.27 controls",
     )
+    p.add_argument(
+        "--g531-trigger",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Use G5.20 mixed loads to compare single-step local execution against early PCP4",
+    )
     variants.add_argument("--g525", action="store_true", help="Compare 4096/8192 with prime and append PCP4")
     variants.add_argument("--g524", action="store_true", help="Compare prime and append prefix transfer on PCP4")
     variants.add_argument("--g523", action="store_true", help="Compare 2048/3072/4096 on the same two owners")
@@ -95,6 +101,15 @@ def parse(argv=None):
     p.set_defaults(experiment="G5", served_name="qwen", async_scheduling=False, connector="v1", wake_match=WAKE_MATCH)
     a = p.parse_args(argv)
     stage = chunk_stage(vars(a))
+    if getattr(a, "g531_trigger", False):
+        from g5_sweeps import LENGTHS, TRIGGER_RULES
+
+        if not a.g520:
+            p.error("--g531-trigger requires --g520")
+        if a.rules is None:
+            a.rules = TRIGGER_RULES
+        if a.lengths is None:
+            a.lengths = list(LENGTHS)
     if getattr(a, "g530_profile", False) and stage != "g527":
         p.error("--g530-profile requires --g527")
     if stage:
@@ -351,6 +366,8 @@ def run_matrix(a, sequence, pool):
         from g523_verify import verify
     elif a.g521:
         from g521_verify import verify
+    elif getattr(a, "g531_trigger", False):
+        from g531_verify import verify
     elif a.g520:
         from g520_verify import verify
     elif a.g518:
@@ -469,6 +486,8 @@ def run_deployment(a):
     )
     if spec.get("g530_profile"):
         label = "G530"
+    if spec.get("g531_trigger"):
+        label = "G531"
     retrieval = any(spec.get(f"g5{i}") for i in range(9, 28))
     config = "widths=1,2,4 background=16" if a.g521 or a.g523 else f"rules={a.rules}"
     if phase_sweep(spec):
@@ -518,7 +537,9 @@ def run_deployment(a):
         print("G5.23 lengths=2048,3072,4096: 30 warm-up, 216 timing, 72 audit and 3 drain trials")
     if a.g521:
         print("G5.21 original projections, 16 streams: 20 warm-up, 144 timing, 48 audit and 3 drain trials")
-    if a.g520:
+    if spec.get("g531_trigger"):
+        print("G5.31 single-step PCP4 vs local, 4/8/16 streams: 54 warm-up, 432 timing, 108 audit and 1 drain trial")
+    elif a.g520:
         print("G5.20 original projections, 4/16 streams: 24 warm-up, 192 timing, 48 audit and 3 drain trials")
     if a.g518:
         print("G5.18 AllGather projections: 20 warm-up, 144 timing, 48 audit and 3 drain trials")
