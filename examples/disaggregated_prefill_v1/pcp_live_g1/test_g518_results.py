@@ -60,7 +60,7 @@ class TestResults(unittest.TestCase):
             g518_results.pack(self.root, stage="g520")
 
     def test_split_and_recombine_large_summary(self):
-        for stage in ("g521", "g526", "g527"):
+        for stage in ("g521", "g526", "g527", "g529"):
             with self.subTest(stage=stage):
                 self._check_split(stage)
 
