@@ -134,9 +134,13 @@ class _HelperForward(_GroupLayers):
         return packed.view(2, -1, cfg.block, cfg.kv_heads, cfg.dim).unbind()
 
 
-def helper_forward(model, transfer, cfg, width, rank, prefixes, update_cos_sin, *, attention=_attention, retain=False):
+def helper_forward(
+    model, transfer, cfg, width, rank, prefixes, update_cos_sin, *, attention=_attention, retain=False, step_hook=None
+):
     """Run inside the helper's existing vLLM forward context without writing its native cache."""
     step = _HelperForward(transfer, cfg, width, rank, prefixes, attention, retain)
+    if step_hook is not None:
+        step_hook(step)
     layers = [block.self_attn.attn for block in model.model.layers]
     if len(layers) != cfg.layers or len({id(layer) for layer in layers}) != cfg.layers:
         raise RuntimeError("Expected distinct Qwen3 attention modules")

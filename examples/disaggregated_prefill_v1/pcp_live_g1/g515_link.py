@@ -118,7 +118,12 @@ class HotTransfer:
         else:
             buffers = (payload.contiguous(), payload.new_empty((self._width, *self._shape)))
         stream = torch.npu.current_stream()
+        fences = vars(self).get("_g530_fences")
+        if fences is not None:
+            before = time.monotonic_ns()
         stream.synchronize()
+        if fences is not None:
+            fences.append((time.monotonic_ns() - before) / 1e6)
         self._syncs += 1
         # PyHCCL uses raw pointers. Retain all buffers through the trailing fence, even on partial submission.
         self._pending = buffers

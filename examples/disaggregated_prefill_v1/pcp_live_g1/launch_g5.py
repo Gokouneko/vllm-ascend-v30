@@ -45,6 +45,12 @@ def parse(argv=None):
     p.add_argument(
         "--chunks", type=int, choices=(1, 2, 4), help="G5.26/27 schedule to run first (default 1). Both run."
     )
+    p.add_argument(
+        "--g530-profile",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Pair sampled operator timings with uninstrumented early G5.27 controls",
+    )
     variants.add_argument("--g525", action="store_true", help="Compare 4096/8192 with prime and append PCP4")
     variants.add_argument("--g524", action="store_true", help="Compare prime and append prefix transfer on PCP4")
     variants.add_argument("--g523", action="store_true", help="Compare 2048/3072/4096 on the same two owners")
@@ -89,6 +95,8 @@ def parse(argv=None):
     p.set_defaults(experiment="G5", served_name="qwen", async_scheduling=False, connector="v1", wake_match=WAKE_MATCH)
     a = p.parse_args(argv)
     stage = chunk_stage(vars(a))
+    if getattr(a, "g530_profile", False) and stage != "g527":
+        p.error("--g530-profile requires --g527")
     if stage:
         from g526_plan import threshold
 
@@ -459,6 +467,8 @@ def run_deployment(a):
         ),
         "G5",
     )
+    if spec.get("g530_profile"):
+        label = "G530"
     retrieval = any(spec.get(f"g5{i}") for i in range(9, 28))
     config = "widths=1,2,4 background=16" if a.g521 or a.g523 else f"rules={a.rules}"
     if phase_sweep(spec):
@@ -492,6 +502,11 @@ def run_deployment(a):
             detail += f" slot={t['slot']} prefix_audit={t['prefix_audit']}"
         if retrieval:
             detail += f" iteration={t['iteration']} warmup={t['warmup']}"
+        if spec.get("g530_profile"):
+            from g530_plan import selected_layers
+
+            layers = selected_layers(spec, t)
+            detail += f" profile_layers={','.join(map(str, layers)) if layers else 'off'}"
         print(f"{trial_dir(a.out, t).name} order={route.order} shard={route.shard}{detail}")
     if chunk_stage(vars(a)):
         print(f"G5.{label[2:]} {a.chunks} x {8192 // a.chunks}: 10 warm-up, 72 timing, 24 audit and 1 drain trial")

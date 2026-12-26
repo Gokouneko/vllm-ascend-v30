@@ -13,7 +13,7 @@ STATUSES = ("PASS", "CANDIDATE", "REVIEW", "FAIL")
 
 
 def pack(root: Path, run: int = 1, *, stage="g518") -> tuple[Path, Path]:
-    if stage not in ("g518", "g520", "g521", "g523", "g524", "g525", "g526", "g527", "g529"):
+    if stage not in ("g518", "g520", "g521", "g523", "g524", "g525", "g526", "g527", "g529", "g530"):
         raise ValueError("Unknown experiment")
     label = stage.upper()
     if type(run) is not int or run < 1:
@@ -55,7 +55,7 @@ def result_files(root: Path, run: int = 1, *, stage="g518") -> tuple[Path, ...]:
     """Keep the complete archive locally. Return only the files needed to reconstruct it."""
     archive, manifest = pack(root, run, stage=stage)
     limit = 75_000
-    if stage not in ("g521", "g523", "g524", "g525", "g526", "g527", "g529") or archive.stat().st_size <= limit:
+    if stage not in ("g521", "g523", "g524", "g525", "g526", "g527", "g529", "g530") or archive.stat().st_size <= limit:
         return archive, manifest
     data = archive.read_bytes()
     parts = []
@@ -83,6 +83,7 @@ def main(argv=None):
     stage.add_argument("--g526", action="store_const", dest="stage", const="g526", help="Require G5.26")
     stage.add_argument("--g527", action="store_const", dest="stage", const="g527", help="Require G5.27")
     stage.add_argument("--g529", action="store_const", dest="stage", const="g529", help="Require G5.29")
+    stage.add_argument("--g530", action="store_const", dest="stage", const="g530", help="Require G5.30")
     parser.add_argument("--run", type=int, default=1, help="Positive run number for output names")
     args = parser.parse_args(argv)
     try:

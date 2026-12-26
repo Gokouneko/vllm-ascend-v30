@@ -231,6 +231,47 @@ class TestG526Worker(WorkerFixture):
     def test_two_step_early_timed(self):
         self.exercise("prime", False, chunks=2)
 
+    def test_g530_receipts_on_owner_and_all_helpers(self):
+        from contextlib import contextmanager
+
+        workers = self.group("prime", False, chunks=2)
+        for w in workers:
+            w._spec["g530_profile"] = True
+            w._trials[0].update(
+                slot="early1",
+                warmup=False,
+                iteration=1,
+                hot_method="gather",
+                mode="C",
+                g521_width=4,
+                prefix_phase="prime",
+                check="no_readback",
+                prefix_audit=False,
+            )
+
+        @contextmanager
+        def profile(model, transfer, layers):
+            timer = NS(rank=None, closed=False)
+
+            def attach(step):
+                self.assertIs(step.transfer, transfer)
+                timer.rank = step.rank
+
+            def receipt():
+                self.assertTrue(timer.closed)
+                return dict(layers=layers, rank=timer.rank)
+
+            timer.wrap_step, timer.receipt = attach, receipt
+            yield timer
+            timer.closed = True
+
+        with patch.object(self, "group", return_value=workers), patch("g530_probe.profile", profile):
+            self.exercise("prime", False, chunks=2)
+        for j in range(2):
+            for rank, worker in enumerate(workers):
+                row = self.g5.read(self.folder / f"chunk-{j}", f"helper-{worker._device}" if rank else "worker")
+                self.assertEqual(row["g530"], dict(rank=rank, layers=[0, 6, 12, 18, 24]))
+
     def test_two_step_local(self):
         self.exercise("native", False, chunks=2)
 

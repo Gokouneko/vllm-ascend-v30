@@ -168,7 +168,10 @@ class GroupAppend(MixedAppend):
         audit.update(check_start_ns=start, check_end_ns=end, checked_tensors=2 * len(self.layers) if self.split else 0)
 
     def make_forward(self, batch):
-        return execution.GroupForward(batch, self.channel, self.layout, self.record["width"])
+        forward = execution.GroupForward(batch, self.channel, self.layout, self.record["width"])
+        if getattr(self, "g530_timer", None) is not None:
+            self.g530_timer.wrap_step(forward)
+        return forward
 
     def projection_rows(self):
         return self.n + self.record["shard"]
@@ -503,6 +506,17 @@ class G5Worker(G2Worker):
             self._g2_prefix = pages.clone()
         save(folder / "warm.json", dict(**state, request=request, prefix_sha256=signature, **options))
 
+    def _profile_step(self, stack, model, transfer):
+        if self._spec.get("g530_profile"):
+            from g530_plan import selected_layers
+
+            layers = selected_layers(self._spec, self._trials[self._index])
+            if layers:
+                from g530_probe import profile
+
+                return stack.enter_context(profile(model, transfer, layers))
+        return None
+
     def _mixed(self, call, output, folder, plan):
         entered = time.monotonic_ns() if _mixed_timing(self._spec) else None
         armed = read(folder, "armed")
@@ -583,7 +597,11 @@ class G5Worker(G2Worker):
             stack.enter_context(step.model_step(probe=probe) if probe is not None else step.model_step())
             stack.enter_context(step.sampler())
             evidence = stack.enter_context(projections(step.model, self._active_spec, route, 0))
+            step.g530_timer = self._profile_step(stack, step.model, step.channel)
             result = call()
+        if step.g530_timer is not None:
+            step.record["g530"] = step.g530_timer.receipt()
+            step.g530_timer = None
         if probe is not None:
             require(self._g524_pending is None, "Missing G5.24 append handoff")
         if self._spec.get("g57"):
@@ -690,6 +708,9 @@ class G5Worker(G2Worker):
                     stack.enter_context(set_forward_context(None, self.vllm_config, num_tokens=part.shard))
                     evidence = stack.enter_context(projections(model, self._active_spec, part, rank))
                     history = {"retain": True} if index + 1 < steps else {}
+                    timer = self._profile_step(stack, model, wire.hot)
+                    if timer is not None:
+                        history["step_hook"] = timer.wrap_step
                     ids, counts = execution.helper_forward(
                         model, wire.hot, cfg, part.width, rank, prefixes, update_cos_sin, **history
                     )
@@ -698,6 +719,8 @@ class G5Worker(G2Worker):
                 else:
                     wire.finish()
                 traffic = counters(wire.hot, start)
+                if timer is not None:
+                    traffic["g530"] = timer.receipt()
                 if hot:
                     traffic["g515"] = wire.hot.receipt()
                 _record_projections(traffic, self._spec, evidence)

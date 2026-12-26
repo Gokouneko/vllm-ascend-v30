@@ -16,7 +16,7 @@ from g526_plan import deployments, threshold
 
 def compare(args, deploy):
     schedules = deployments(vars(args))
-    experiment = chunk_stage(vars(args))
+    experiment = "g530" if getattr(args, "g530_profile", False) else chunk_stage(vars(args))
     label = experiment.upper()
     if not args.dry_run:
         launch_g1.create_output(args)
@@ -37,7 +37,10 @@ def compare(args, deploy):
         if args.dry_run:
             return 0
         stage = "verify"
-        from g526_verify import verify
+        if experiment == "g530":
+            from g530_verify import verify
+        else:
+            from g526_verify import verify
 
         report = verify(args.out)
         save(args.out / "summary.json", report, compact=True)
