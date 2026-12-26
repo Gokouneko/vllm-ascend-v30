@@ -16,27 +16,27 @@ from g1_verify import require
 from g5_sweeps import LENGTHS, TRIGGER_LOADS
 
 
-def _report(cases, label):
+def _report(cases, label, *, lengths=LENGTHS, loads=TRIGGER_LOADS, evaluate=g531_policy.evaluate):
     keys = Counter((c["owner"], c["iteration"], c["seed"]) for c in cases)
-    require(len(keys) == 12 and set(keys.values()) == {9}, "Incomplete G5.31 input grid")
-    require(len({seed for _, _, seed in keys}) == 12, "Repeated G5.31 seed across folds or owners")
+    require(len(keys) == 12 and set(keys.values()) == {len(lengths) * len(loads)}, "Incomplete PCP4 input grid")
+    require(len({seed for _, _, seed in keys}) == 12, "Repeated PCP4 seed across folds or owners")
     expected = Counter(keys.keys())
     owners = sorted({c["owner"] for c in cases})
-    require(len(owners) == 2 and len({(owner, i) for owner, i, _ in keys}) == 12, "Expected two G5.31 owners per fold")
+    require(len(owners) == 2 and len({(owner, i) for owner, i, _ in keys}) == 12, "Expected two PCP4 owners per fold")
     by_background, reasons = {}, []
-    for load in TRIGGER_LOADS:
+    for load in loads:
         selected = [c for c in cases if c["background"] == load]
-        cells = {n: [c for c in selected if c["suffix"] == n] for n in LENGTHS}
+        cells = {n: [c for c in selected if c["suffix"] == n] for n in lengths}
         for rows in cells.values():
             require(
                 Counter((c["owner"], c["iteration"], c["seed"]) for c in rows) == expected,
-                "Missing G5.31 owner or input at one length/load",
+                "Missing PCP4 owner or input at one length/load",
             )
             orders = Counter((c["owner"], c["order"]) for c in rows)
-            require(len(orders) == 4 and set(orders.values()) == {3}, "Unbalanced G5.31 timing order")
+            require(len(orders) == 4 and set(orders.values()) == {3}, "Unbalanced PCP4 timing order")
             for turn in ("append", "reuse"):
-                require({c["shards"][turn] for c in rows} == set(range(4)), "Incomplete G5.31 shard coverage")
-        block = g513_verify._report(selected, label, lengths=LENGTHS)
+                require({c["shards"][turn] for c in rows} == set(range(4)), "Incomplete PCP4 shard coverage")
+        block = g513_verify._report(selected, label, lengths=lengths)
         block.pop("cases")
         block.pop("by_owner")
         for length, rows in cells.items():
@@ -52,7 +52,7 @@ def _report(cases, label):
         status=f"{label}_{status}",
         review_reasons=reasons,
         by_background=by_background,
-        policy=g531_policy.evaluate(cases),
+        policy=evaluate(cases),
         cases=cases,
     )
 

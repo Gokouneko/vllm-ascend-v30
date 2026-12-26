@@ -42,6 +42,9 @@ def main():
         "--g54", action="store_const", const="g54", dest="version", help="Bundle G5.4 and G5.3 review"
     )
     variants.add_argument(
+        "--g532", action="store_const", const="g532", dest="version", help="Confirm the PCP4 cutoff on new seeds"
+    )
+    variants.add_argument(
         "--g531",
         action="store_const",
         const="g531",

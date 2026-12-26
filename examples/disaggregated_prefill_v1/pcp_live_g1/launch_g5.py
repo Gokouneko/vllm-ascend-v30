@@ -57,6 +57,12 @@ def parse(argv=None):
         default=argparse.SUPPRESS,
         help="Use G5.20 mixed loads to compare single-step local execution against early PCP4",
     )
+    p.add_argument(
+        "--g532-confirm",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Validate the fixed 3072-token PCP4 cutoff with held-out inputs",
+    )
     variants.add_argument("--g525", action="store_true", help="Compare 4096/8192 with prime and append PCP4")
     variants.add_argument("--g524", action="store_true", help="Compare prime and append prefix transfer on PCP4")
     variants.add_argument("--g523", action="store_true", help="Compare 2048/3072/4096 on the same two owners")
@@ -101,6 +107,17 @@ def parse(argv=None):
     p.set_defaults(experiment="G5", served_name="qwen", async_scheduling=False, connector="v1", wake_match=WAKE_MATCH)
     a = p.parse_args(argv)
     stage = chunk_stage(vars(a))
+    if getattr(a, "g532_confirm", False):
+        from g5_sweeps import CONFIRM_LENGTHS, CONFIRM_RULES, CONFIRM_SEED
+
+        if not getattr(a, "g531_trigger", False):
+            p.error("--g532-confirm requires --g531-trigger")
+        if a.seed is None:
+            a.seed = CONFIRM_SEED
+        if a.rules is None:
+            a.rules = CONFIRM_RULES
+        if a.lengths is None:
+            a.lengths = list(CONFIRM_LENGTHS)
     if getattr(a, "g531_trigger", False):
         from g5_sweeps import LENGTHS, TRIGGER_RULES
 
@@ -366,6 +383,8 @@ def run_matrix(a, sequence, pool):
         from g523_verify import verify
     elif a.g521:
         from g521_verify import verify
+    elif getattr(a, "g532_confirm", False):
+        from g532_verify import verify
     elif getattr(a, "g531_trigger", False):
         from g531_verify import verify
     elif a.g520:
@@ -487,7 +506,7 @@ def run_deployment(a):
     if spec.get("g530_profile"):
         label = "G530"
     if spec.get("g531_trigger"):
-        label = "G531"
+        label = "G532" if spec.get("g532_confirm") else "G531"
     retrieval = any(spec.get(f"g5{i}") for i in range(9, 28))
     config = "widths=1,2,4 background=16" if a.g521 or a.g523 else f"rules={a.rules}"
     if phase_sweep(spec):
@@ -537,7 +556,9 @@ def run_deployment(a):
         print("G5.23 lengths=2048,3072,4096: 30 warm-up, 216 timing, 72 audit and 3 drain trials")
     if a.g521:
         print("G5.21 original projections, 16 streams: 20 warm-up, 144 timing, 48 audit and 3 drain trials")
-    if spec.get("g531_trigger"):
+    if spec.get("g532_confirm"):
+        print("G5.32 fixed 3072 cutoff, 4/16 streams: 48 warm-up, 384 timing, 96 audit and 1 drain trial")
+    elif spec.get("g531_trigger"):
         print("G5.31 single-step PCP4 vs local, 4/8/16 streams: 54 warm-up, 432 timing, 108 audit and 1 drain trial")
     elif a.g520:
         print("G5.20 original projections, 4/16 streams: 24 warm-up, 192 timing, 48 audit and 3 drain trials")
