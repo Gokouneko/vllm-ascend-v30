@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Verify G5.26 on both deployments and pair the same owner's identical inputs."""
+"""Verify G5.26 or G5.27 on both deployments and pair the same owner's identical inputs."""
 
 from __future__ import annotations
 
@@ -14,13 +14,14 @@ import g526_metrics
 from g1_verify import require
 from g2_verify import _read
 from g5_plan import trials
+from g5_sweeps import chunk_stage
 from g513_verify import _timing
 from g517_verify import summarize_three
 from g523_verify import check_sweep
 from g524_plan import AUDITS, METHODS, ORDERS, WARMUP
 from g524_verify import PAIRS
 from g526_evidence import inspect_trial
-from g526_plan import DEPLOYMENTS, SUFFIX
+from g526_plan import SUFFIX, deployments, threshold
 
 PRIMARY = (
     "bg_append_max_gap_ms",
@@ -37,16 +38,20 @@ PRIMARY = (
 
 
 def _plans(root):
-    specs, jobs, commands = {}, {}, {}
-    for name, chunks in DEPLOYMENTS.items():
+    specs = {name: _read(root / name / "plan.json") for name in ("single", "chunked")}
+    schedules = deployments(specs["single"])
+    jobs, commands = {}, {}
+    for name, chunks in schedules.items():
         folder = root / name
-        spec = specs[name] = _read(folder / "plan.json")
+        spec = specs[name]
         require(
-            spec.get("g526") is True and spec["chunks"] == chunks and not (folder / "failure.json").exists(),
-            f"Invalid G5.26 {name} deployment",
+            deployments(spec) == schedules and spec["chunks"] == chunks and not (folder / "failure.json").exists(),
+            f"Invalid {name} deployment or mismatched experiments",
         )
         jobs[name] = trials(spec)
         commands[name] = _read(folder / "commands.json")
+        option = "--long-prefill-token-threshold"
+        require(option not in commands[name]["prefiller"][0], "Step limit must be decoder-only")
         for device in spec["devices"]:
             cmd, visible, _ = commands[name][f"d{device}"]
             require(
@@ -55,28 +60,27 @@ def _plans(root):
                 and cmd[cmd.index("--max-num-batched-tokens") + 1] == "8320"
                 and cmd[cmd.index("--worker-cls") + 1] == "g5_worker.G5Worker"
                 and "--no-async-scheduling" in cmd,
-                "Incorrect G5.26 decoder settings",
+                "Incorrect decoder settings",
             )
-            option = "--long-prefill-token-threshold"
-            require(cmd.count(option) == int(chunks == 4), "Wrong G5.26 chunk option")
-            if chunks == 4:
+            require(cmd.count(option) == int(chunks > 1), "Wrong decoder chunk option")
+            if chunks > 1:
                 i = cmd.index(option)
-                require(cmd[i + 1] == "2048", "Unexpected G5.26 step limit")
+                require(cmd[i + 1] == str(threshold(chunks)), "Unexpected decoder step limit")
                 del cmd[i : i + 2]
     require(
         specs["single"]["deployment_order"] == specs["chunked"]["deployment_order"]
-        and sorted(specs["single"]["deployment_order"]) == sorted(DEPLOYMENTS)
+        and sorted(specs["single"]["deployment_order"]) == sorted(schedules)
         and commands["single"] == commands["chunked"]
         and all(specs["single"][k] == specs["chunked"][k] for k in ("model", "devices", "seed", "p_device"))
-        and [dict(t, chunks=4) for t in jobs["single"]] == jobs["chunked"],
-        "Mismatched G5.26 services or plans",
+        and [dict(t, chunks=schedules["chunked"]) for t in jobs["single"]] == jobs["chunked"],
+        "Mismatched decoder services or plans",
     )
     return specs, jobs
 
 
 def _case(trial, arms, model, task):
     order = ORDERS.get(tuple(arms)[: -len(AUDITS)])
-    require(order and tuple(arms)[-len(AUDITS) :] == AUDITS, "Incomplete G5.26 mirrored block")
+    require(order and tuple(arms)[-len(AUDITS) :] == AUDITS, "Incomplete mirrored block")
     # Record the actual location of each question's answer, including its step.
     size = SUFFIX // trial["chunks"]
     offsets = {turn: b * 2048 + 1024 for turn, b in task["shards"].items()}
@@ -110,10 +114,10 @@ def _cross(method, blocks, model, task):
     return dict(arms=arms, comparisons=comparisons, owner=blocks["single"][0]["owner"])
 
 
-def _deployment(jobs, cases):
+def _deployment(jobs, cases, label="G526"):
     block = summarize_three(
         cases,
-        "G526",
+        label,
         METHODS,
         ORDERS,
         PAIRS,
@@ -141,8 +145,9 @@ def _stats(rows, metrics):
 
 def verify(root):
     specs, jobs = _plans(root)
-    residents, active = ({name: {} for name in DEPLOYMENTS} for _ in range(2))
-    cases = {name: [] for name in DEPLOYMENTS}
+    label = chunk_stage(specs["single"]).upper()
+    residents, active = ({name: {} for name in specs} for _ in range(2))
+    cases = {name: [] for name in specs}
     cross = {method: [] for method in METHODS}
     paired = []
     model = specs["single"]["model"]
@@ -153,7 +158,7 @@ def verify(root):
         task = g59_inputs.for_run(specs["single"], first["seed"], SUFFIX)
         timed = not first["warmup"] and first["variant"] != "drain"
         blocks = {}
-        for name in DEPLOYMENTS:
+        for name in specs:
             data = {}
             for item in group:
                 t = jobs[name][item["index"]]
@@ -165,7 +170,7 @@ def verify(root):
                 cases[name].append(case)
                 blocks[name] = (case, data)
             else:
-                require(tuple(data) == (WARMUP if first["warmup"] else ("drain",)), "Incomplete G5.26 controls")
+                require(tuple(data) == (WARMUP if first["warmup"] else ("drain",)), "Incomplete controls")
         if timed:
             row = dict(owner=first["owner"], seed=first["seed"], comparisons={})
             for method in METHODS:
@@ -174,16 +179,16 @@ def verify(root):
                 for i in (1, 2):
                     row["comparisons"][f"{method}{i}"] = pair["comparisons"][f"single{i}_vs_chunked{i}"]
             paired.append(row)
-    for name in DEPLOYMENTS:
+    for name in specs:
         require(
             not active[name]
             and len(jobs[name]) == 107
             and len(cases[name]) == 12
             and len({pid for pid, _ in residents[name].values()}) == 4,
-            f"Incomplete G5.26 {name} run",
+            f"Incomplete {label} {name} run",
         )
     check_sweep(cases["single"], "early1", "late1", length_orders=((SUFFIX,),) * 6)
-    reports = {name: _deployment(jobs[name], cases[name]) for name in DEPLOYMENTS}
+    reports = {name: _deployment(jobs[name], cases[name], label) for name in specs}
     reasons = {f"{name}_{r}" for name, report in reports.items() for r in report["review_reasons"]}
     quality, timing, by_owner = {}, {}, {}
     for method, rows in cross.items():
@@ -200,10 +205,14 @@ def verify(root):
             if any(not all(row["comparisons"][key]["same_inputs"].values()) for row in paired):
                 reasons.add("different_inputs")
     status = (
-        "REVIEW" if reasons else "PASS" if all(r["status"] == "G526_PASS" for r in reports.values()) else "CANDIDATE"
+        "REVIEW"
+        if reasons
+        else "PASS"
+        if all(r["status"] == f"{label}_PASS" for r in reports.values())
+        else "CANDIDATE"
     )
     return dict(
-        status=f"G526_{status}",
+        status=f"{label}_{status}",
         trials=sum(len(seq) for seq in jobs.values()),
         review_reasons=sorted(reasons),
         deployment_order=specs["single"]["deployment_order"],
@@ -221,4 +230,4 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path)
     report = verify(parser.parse_args().root)
     print(json.dumps(report, separators=(",", ":"), allow_nan=False))
-    raise SystemExit(0 if report["status"] == "G526_PASS" else 1)
+    raise SystemExit(0 if report["status"].endswith("_PASS") else 1)

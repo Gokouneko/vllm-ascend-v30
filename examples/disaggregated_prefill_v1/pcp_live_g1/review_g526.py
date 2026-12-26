@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Review an already verified G5.26 summary, including disjoint costs and background divergences."""
+"""Review an already verified G5.26 or G5.27 summary, including disjoint costs and background divergences."""
 
 import argparse
 import json
@@ -11,7 +11,7 @@ from statistics import mean, median
 
 def _check(ok):
     if not ok:
-        raise ValueError("Inconsistent G5.26 data or unmatched schedules")
+        raise ValueError("Inconsistent G5.26 or G5.27 data or unmatched schedules")
 
 
 def _values(arm, steps):
@@ -62,7 +62,7 @@ def _divergences(row, deployment):
     for name, pair in row["comparisons"].items():
         if "early" not in name and not name.startswith("native"):
             continue
-        # G5.26 stores details on the comparison itself. Older top-level output_details are not used.
+        # Each schedule stores details on the comparison itself. Older top-level output_details are not used.
         details = {(x["turn"], x["index"]): x for x in pair.get("changes", [])}
         for bg in pair["background_changes"]:
             diff = details.get(("bg", bg["stream"]))
@@ -81,7 +81,9 @@ def _divergences(row, deployment):
 
 
 def review(summary):
-    _check(summary["status"] in ("G526_PASS", "G526_CANDIDATE", "G526_REVIEW"))
+    label, _, status = summary["status"].partition("_")
+    _check(label in ("G526", "G527") and status in ("PASS", "CANDIDATE", "REVIEW"))
+    chunks = 2 if label == "G527" else 4
     _check(summary["trials"] == 214 and summary["delta"] == "chunked_minus_single")
     stages = summary["deployments"]
     single, chunked = (stages[k]["cases"] for k in ("single", "chunked"))
@@ -95,7 +97,7 @@ def review(summary):
         for name, row in (("single", a), ("chunked", b), ("paired", pair)):
             changes.extend(_divergences(row, name))
         sides = []
-        for row, n in ((a, 1), (b, 4)):
+        for row, n in ((a, 1), (b, chunks)):
             _check(row["comparisons"]["early1_vs_early2"]["same_inputs"]["append"])
             sides.append([_values(row["arms"][slot], n) for slot in ("early1", "early2")])
         _check(all(pair["comparisons"][slot]["same_inputs"]["append"] for slot in ("early1", "early2")))
@@ -104,9 +106,9 @@ def review(summary):
             group[key] = [None if None in (x[key], y[key]) else y[key] - x[key] for x, y in zip(*sides)]
         groups.append(group)
         if None not in group["mixed_gap_excess_ms"]:
-            # Use this deployment's baseline for all four gaps. The single-step excess is the budget.
+            # Use this deployment's baseline for all gaps. The single-step excess is the budget.
             base = mean(t["bg_pre16_ms"] for t in sides[1])
-            gaps.append([base + mean(t["mixed_gap_excess_ms"] for t in side) / 4 for side in sides])
+            gaps.append([base + mean(t["mixed_gap_excess_ms"] for t in side) / chunks for side in sides])
     stats = {k: _stats([g[k] for g in groups]) for k in groups[0]}
     for key, value in stats.items():
         if key in summary["timing"]["early"]:

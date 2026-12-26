@@ -5,9 +5,18 @@ LENGTHS = (2048, 3072, 4096)
 LONG_LENGTHS = (4096, 8192)
 LONG_RULES = "4096:4,8192:4"
 CHUNK_RULES = "8192:4"
-SWEEP_LENGTHS = {"g523": LENGTHS, "g524": LENGTHS, "g525": LONG_LENGTHS, "g526": (8192,)}
-PHASE_STAGES = ("g524", "g525", "g526")
+CHUNK_STEPS = {"g526": 4, "g527": 2}
+LONG_SWEEP_RULES = {"g525": LONG_RULES, **dict.fromkeys(CHUNK_STEPS, CHUNK_RULES)}
+SWEEP_LENGTHS = {"g523": LENGTHS, "g524": LENGTHS, "g525": LONG_LENGTHS, **dict.fromkeys(CHUNK_STEPS, (8192,))}
+PHASE_STAGES = ("g524", "g525", *CHUNK_STEPS)
 WIDTH_STAGES = ("g521", *SWEEP_LENGTHS)
+
+
+def chunk_stage(spec):
+    stages = [stage for stage in CHUNK_STEPS if spec.get(stage)]
+    if len(stages) > 1:
+        raise ValueError("Choose only one decoder schedule comparison")
+    return stages[0] if stages else None
 
 
 def phase_sweep(spec):

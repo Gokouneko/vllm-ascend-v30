@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Verify one admission, consecutive decoder batches and one full reuse for G5.26."""
+"""Verify one admission, consecutive decoder batches and one full reuse for G5.26 and G5.27."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from g5_plan import resolve, topology, trial_dir
 from g51_verify import _residency
 from g55_verify import _operator_receipts
 from g510_verify import _links
-from g526_plan import SUFFIX, step_folders
+from g526_plan import SUFFIX, deployments, step_folders, threshold
 
 
 def _continuation(worker, prior, trial):
@@ -33,7 +33,7 @@ def _continuation(worker, prior, trial):
         and Counter(zip(worker["decode_lengths"], worker["decode_ids"]))
         == Counter(zip((x + 1 for x in prior["decode_lengths"]), prior["top1"][:n]))
         and worker["g516"]["worker_entry_ns"] >= prior["g516"]["logits_ready_ns"],
-        "G5.26 request, mixed clock or background trajectory changed between chunks",
+        "Append request, mixed clock or background trajectory changed between chunks",
     )
     trace = worker["g512"]
     earlier = prior["g512"]
@@ -52,7 +52,7 @@ def _continuation(worker, prior, trial):
         and all(type(trace[k]) is int for k in ("check_start_ns", "release_start_ns", "check_end_ns"))
         and earlier["check_end_ns"] <= trace["check_start_ns"] <= trace["release_start_ns"] <= trace["check_end_ns"]
         and (not trace["checked_tensors"] or trace["check_start_ns"] < trace["release_start_ns"]),
-        "G5.26 repeated prefix transfer or invalid continuation readback",
+        "Repeated prefix transfer or invalid continuation readback",
     )
 
 
@@ -64,14 +64,14 @@ def _prefix(folder, trial, turns, worker, route, setup_ms):
         for device in route.order[1:]:
             g514_verify._transport(_read(folder / f"warm-{device}.json").get("transport"), trial, False)
     else:
-        require(info is None, "Unexpected native G5.26 transfer")
+        require(info is None, "Unexpected native transfer")
     cost = timing["warm_ms"] - setup_ms - sum(timing[k] for k in g512_verify.PREFIX)
     collective = (info or {}).get("collective_ms", 0)
     require(
         cost >= -1e-6
         and (info or {}).get("peer_wait_ms", 0) <= cost + 1e-5
         and collective <= timing["prefix_broadcast_ms"] + 1e-5,
-        "G5.26 invalid prefix transfer timing",
+        "Invalid prefix transfer timing",
     )
     return dict(
         warm_ms=timing["warm_ms"],
@@ -87,7 +87,7 @@ def _positions(workers, turns, steps):
     starts = []
     for i in range(len(turns["bg"])):
         candidates = set.intersection(*({p - j for p in rows[i]["mixed_positions"]} for j, rows in enumerate(choices)))
-        require(candidates, "No consecutive G5.26 decode positions for a background stream")
+        require(candidates, "No consecutive decode positions for a background stream")
         starts.append(sorted(candidates))
     gaps = []
     for row, candidates in zip(turns["bg"], starts):
@@ -95,7 +95,7 @@ def _positions(workers, turns, steps):
         if len(candidates) != 1 or info["merged_chunks"]:
             continue
         start = candidates[0] - 1
-        require(start >= 0 and start + len(steps) <= len(intervals), "Invalid G5.26 gap index")
+        require(start >= 0 and start + len(steps) <= len(intervals), "Invalid gap index")
         gaps.append([(b - a) / 1e6 for a, b in intervals[start : start + len(steps)]])
     for j, step in enumerate(steps):
         values = [v[j] for v in gaps]
@@ -107,13 +107,13 @@ def _positions(workers, turns, steps):
 def inspect_trial(root, spec, trial, residents, active):
     count = trial["chunks"]
     require(
-        spec.get("g526") is True
-        and count in (1, 4)
+        type(count) is int
+        and count in deployments(spec).values()
         and count == spec["chunks"]
         and trial["suffix"] == SUFFIX
         and trial["background"] == 16
-        and spec["long_prefill_token_threshold"] == (2048 if count == 4 else 0),
-        "Unexpected G5.26 schedule",
+        and spec["long_prefill_token_threshold"] == threshold(count),
+        "Unexpected decoder schedule",
     )
     folder = trial_dir(root, trial)
     paths = step_folders(folder, trial)
@@ -125,7 +125,7 @@ def inspect_trial(root, spec, trial, residents, active):
             and not (folder / "worker.json").exists()
             and not (folder / "entry.json").exists()
         ),
-        "Missing or unexpected G5.26 step receipts",
+        "Missing or unexpected step receipts",
     )
     spec, rows, turns = g5_verify.read_client(folder, spec, trial)
     pool = topology(spec)
@@ -149,16 +149,16 @@ def inspect_trial(root, spec, trial, residents, active):
                 and (j == count - 1 or worker["teardown_ms"] == 0)
                 and not (path / "warm.json").exists()
                 and not any(path.glob("warm-*.json")),
-                "Wrong G5.26 chunk identity, premature teardown or repeated warm-up",
+                "Wrong chunk identity, premature teardown or repeated warm-up",
             )
         g516_verify.ttft_phases(worker, turns)
-        require(worker["mixed_ms"] >= worker["exchange_ms"], "Exchange outside G5.26 forward")
+        require(worker["mixed_ms"] >= worker["exchange_ms"], "Exchange outside mixed forward")
         if j == 0:
             first_lifecycle = lifecycle
             links = _links(path, trial, route, worker, active)
             prefix = _prefix(folder, trial, turns, worker, route, links[0]["setup_ms"] if links else 0)
         else:
-            require(lifecycle == first_lifecycle, "Changed G5.26 link during one append")
+            require(lifecycle == first_lifecycle, "Changed link during one append")
             _continuation(worker, workers[-1], trial)
         workers.append(worker)
         steps.append(
@@ -176,14 +176,14 @@ def inspect_trial(root, spec, trial, residents, active):
                 checked_tensors=worker["g512"]["checked_tensors"],
             )
         )
-    require(workers[-1]["g512"]["check_end_ns"] <= turns["reuse"]["first_ns"], "Late G5.26 readback")
+    require(workers[-1]["g512"]["check_end_ns"] <= turns["reuse"]["first_ns"], "Late readback")
     starts, aligned = _positions(workers, turns, steps)
     record.update(
         chunks=count, tokens=SUFFIX, step_tokens=size, checked_tensors=sum(s["checked_tensors"] for s in steps)
     )
     require(
         record["checked_tensors"] == (count * 2 * LAYERS if trial["prefix_audit"] else 0),
-        "Incomplete G5.26 per-step KV coverage",
+        "Incomplete per-step KV coverage",
     )
     return (
         record,

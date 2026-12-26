@@ -14,7 +14,7 @@ from g516_window import window_metrics
 
 def measure(spec, trial, record, turns, evidence, task):
     client = g2_metrics.summarize([turns["append"], *turns["bg"]])
-    require(client["all_cover_append"], "Background ended during G5.26 append")
+    require(client["all_cover_append"], "Background ended during the scheduled append")
     steps = evidence["steps"]
     timing = {k: client[k] for k in g59_verify.METRICS if k != "mixed_ms"}
     timing.update(review_g510.decompose(turns))
@@ -22,7 +22,7 @@ def measure(spec, trial, record, turns, evidence, task):
     timing.update(evidence["prefix"])
     for key in ("mixed_ms", "exchange_ms", "kv_exchange_ms"):
         timing[key] = sum(s[key] for s in steps)
-    # A four-step request can reduce the largest pause but insert four slower gaps.
+    # Splitting a request can reduce the largest pause but insert several slower gaps.
     pre = timing["bg_pre16_ms"]
     gaps = [s["mean_gap_ms"] for s in steps]
     aligned = None not in gaps

@@ -8,6 +8,7 @@ from contextlib import contextmanager
 
 from g1_link import Transfer
 from g2_transport import prefix_phases
+from g5_sweeps import CHUNK_STEPS
 
 
 class _LogicalComm:
@@ -109,7 +110,7 @@ class _GroupWire:
             raise RuntimeError("Cannot replace an active PCP exchange")
         self._hot = HotTransfer(self.hot, self.cfg, 1 + len(self.helpers), method, audit=audit)
 
-    def configure_chunk(self, cfg, *, audit):
+    def configure_chunk(self, cfg, *, chunks, audit):
         """Change only the hot wire between complete steps on the same warm communicator."""
         from g515_link import HotTransfer
 
@@ -119,12 +120,16 @@ class _GroupWire:
         elif current.calls or isinstance(current, HotTransfer):
             raise ValueError("Cannot switch to chunks during an append")
         if (
-            cfg.prefix != getattr(self, "_chunk_end", self.cfg.prefix)
+            type(chunks) is not int
+            or chunks not in CHUNK_STEPS.values()
+            or chunks != getattr(self, "_chunks", chunks)
+            or cfg.prefix != getattr(self, "_chunk_end", self.cfg.prefix)
             or cfg.end > self.cfg.end
-            or 4 * cfg.half != self.cfg.half
+            or chunks * cfg.half != self.cfg.half
         ):
-            raise ValueError("Expected four contiguous G5.26 chunks")
+            raise ValueError("Expected contiguous PCP chunks of equal size")
         self._hot = HotTransfer(self._new_transfer(cfg), cfg, 1 + len(self.helpers), "gather", audit=audit)
+        self._chunks = chunks
         self._chunk_end = cfg.end
 
     def finish_step(self):
@@ -134,7 +139,7 @@ class _GroupWire:
     def finish(self):
         self.finish_step()
         if hasattr(self, "_chunk_end") and self._chunk_end != self.cfg.end:
-            raise RuntimeError("Cannot release a G5.26 link before the final chunk")
+            raise RuntimeError("Cannot release a PCP link before the final chunk")
 
 
 def check_route(route, device, port, cfg):

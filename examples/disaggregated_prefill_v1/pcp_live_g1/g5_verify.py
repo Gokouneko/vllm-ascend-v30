@@ -21,7 +21,7 @@ from g2_verify import (
     _traffic,
 )
 from g5_plan import WAKE_MATCH, details, resolve, topology, trial_dir, trials, wake_id, wake_prompt
-from g5_sweeps import WIDTH_STAGES, fixed_width, phase_sweep
+from g5_sweeps import WIDTH_STAGES, chunk_stage, fixed_width, phase_sweep
 from g22_plan import cache_salt
 
 LAYER_STAGES = ("g515", "g516", "g517", "g518", "g520", *WIDTH_STAGES)
@@ -134,7 +134,7 @@ def _helpers(folder, spec, trial, route, warm, worker, *, step_folder=None):
 
 def verify_trial(root, spec, trial):
     """Validate owner and participant evidence against the selected route and the submitted requests."""
-    if spec.get("g526"):
+    if chunk_stage(spec):
         from g526_evidence import verify_trial as verify_chunks
 
         return verify_chunks(root, spec, trial)
@@ -162,7 +162,9 @@ def read_client(folder, spec, trial):
 
         spec = dict(spec, seed=seed_for(spec, trial))
     turns = validate_rows(rows, spec, mode, suffix=suffix)
-    _check_shadow(_read(folder / "shadow.json"), turns, suffix=suffix, steps=trial["chunks"] if spec.get("g526") else 1)
+    _check_shadow(
+        _read(folder / "shadow.json"), turns, suffix=suffix, steps=trial["chunks"] if chunk_stage(spec) else 1
+    )
     return spec, rows, turns
 
 
@@ -279,7 +281,7 @@ def check_step(folder, spec, trial, rows, turns, *, step_folder=None, index=0, s
 
 def verify(root):
     spec = _read(root / "plan.json")
-    if spec.get("g526"):
+    if chunk_stage(spec):
         raise ValueError("Use g526_verify.py on the parent of both deployments")
     if spec.get("g525"):
         from g525_verify import verify as verify_long

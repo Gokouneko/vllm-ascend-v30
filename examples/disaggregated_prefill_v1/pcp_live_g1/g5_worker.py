@@ -20,7 +20,7 @@ from g2_worker import G2Worker, MixedAppend, admit, layout_checks, read
 from g2_worker import execution as append_execution
 from g5_link import group_link
 from g5_plan import details, resolve, topology, trial_dir, trials, wake_id, wake_prompt
-from g5_sweeps import WIDTH_STAGES, fixed_width, phase_sweep
+from g5_sweeps import CHUNK_STEPS, WIDTH_STAGES, chunk_stage, fixed_width, phase_sweep
 from vllm.config import set_current_vllm_config
 from vllm.forward_context import set_forward_context
 
@@ -372,15 +372,25 @@ class G5Worker(G2Worker):
         return options
 
     def _chunked(self):
-        return self._spec.get("g526") and self._spec["chunks"] == 4
+        stage = chunk_stage(self._spec)
+        if not stage:
+            return False
+        chunks = self._spec["chunks"]
+        require(
+            type(chunks) is int and chunks in (1, CHUNK_STEPS[stage]) and self._trials[self._index]["chunks"] == chunks,
+            "Unexpected decoder step count",
+        )
+        return chunks > 1
 
     def _configure_hot(self, wire, hot, prefix):
         method = hot["hot_method"]
         if self._chunked():
             from g526_worker import chunk_view
 
-            require(method == "gather", "G5.26 expects AllGather on every PCP step")
-            wire.configure_chunk(chunk_view(self._cfg, self._route, 0)[0], audit=prefix["prefix_audit"])
+            require(method == "gather", "Expected AllGather on every PCP step")
+            chunks = self._spec["chunks"]
+            cfg, _, _ = chunk_view(self._cfg, self._route, 0, chunks)
+            wire.configure_chunk(cfg, chunks=chunks, audit=prefix["prefix_audit"])
         elif method == "gather":
             wire.configure_hot(method, audit=prefix["prefix_audit"])
         else:
@@ -503,15 +513,16 @@ class G5Worker(G2Worker):
         if self._chunked():
             from g526_worker import ChunkSequence, chunk_view
 
+            chunks = self._spec["chunks"]
             if not hasattr(self, "_g526"):
-                self._g526 = ChunkSequence()
+                self._g526 = ChunkSequence(chunks)
             index = len(self._g526.steps)
-            cfg, route, fields = chunk_view(self._cfg, self._route, index)
+            cfg, route, fields = chunk_view(self._cfg, self._route, index, chunks)
             req, peers = self._g526.admit(output, armed, self._cfg, cfg)
             folder = folder / f"chunk-{index}"
             folder.mkdir(exist_ok=True)
             if index and route.width > 1:
-                self._wire.configure_chunk(cfg, audit=trial["prefix_audit"])
+                self._wire.configure_chunk(cfg, chunks=chunks, audit=trial["prefix_audit"])
                 self._g2_channel = self._wire.hot
             actual = armed["suffix"]
             step_type = ChunkAppend
@@ -654,16 +665,16 @@ class G5Worker(G2Worker):
                 warm["transport"] = wire.prefix_stats
             save(folder / f"warm-{device}.json", warm)
             receipts = []
-            steps = 4 if self._chunked() else 1
+            steps = self._spec["chunks"] if self._chunked() else 1
             for index in range(steps):
                 target, part, fields = folder, route, {}
                 if steps > 1:
                     from g526_worker import chunk_view
 
                     target = folder / f"chunk-{index}"
-                    cfg, part, fields = chunk_view(self._cfg, route, index)
+                    cfg, part, fields = chunk_view(self._cfg, route, index, steps)
                     if index:
-                        wire.configure_chunk(cfg, audit=prefix["prefix_audit"])
+                        wire.configure_chunk(cfg, chunks=steps, audit=prefix["prefix_audit"])
                 entry = wait_record(target, "entry", self._spec["timeout"], poll_ms=hot.get("poll_ms", 10), root=folder)
                 require(entry["route"] == details(part) and entry["mode"] == "C", "Unexpected group entry")
                 if phase_sweep(self._spec):
@@ -671,7 +682,7 @@ class G5Worker(G2Worker):
                 require(
                     all(entry.get(k) == v for k, v in fields.items())
                     and (not receipts or entry["request"] == receipts[0][1]["request"]),
-                    "Unexpected G5.26 continuation on helper",
+                    "Unexpected PCP continuation on helper",
                 )
                 start = counters(wire.hot)
                 with ExitStack() as stack:

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Validate four cached PCP forwards, decode-only sampling, and reuse on CPU."""
+"""Validate two and four cached PCP forwards, decode-only sampling, and reuse on CPU."""
 
 import importlib
 import sys
@@ -28,7 +28,7 @@ class TestG526Worker(WorkerFixture):
     def setUp(self):
         super().setUp()
         self.g5 = importlib.import_module("g5_worker")
-        # Retain the production geometry with four chunks of eight tokens, two per rank.
+        # Use 32 append tokens, enough for four ranks and up to four chunks.
         self.cfg = extend_mixed(self, half=16)
         self.full = self.ids, self.positions, self.md.slot_mapping
         self.prompt = [7] * self.cfg.prefix + self.ids[2:].tolist()
@@ -45,11 +45,11 @@ class TestG526Worker(WorkerFixture):
     def test_production_step_geometry(self):
         from g526_worker import chunk_view
 
-        args = ["--g526", "--dry-run", "--exp-dir", str(SHADOW), "--model", "/local/qwen", "--out", str(self.folder)]
-        for count in (1, 4):
+        args = ["--dry-run", "--exp-dir", str(SHADOW), "--model", "/local/qwen", "--out", str(self.folder)]
+        for stage, count in (("--g526", 1), ("--g526", 4), ("--g527", 1), ("--g527", 2)):
             worker = self.g5.G5Worker()
             with patch.object(sys, "path", sys.path[:]):
-                worker._spec = vars(launch_g5.parse([*args, "--chunks", str(count)]))
+                worker._spec = vars(launch_g5.parse([*args, stage, "--chunks", str(count)]))
             worker._trials = trials(worker._spec)
             pool = topology(worker._spec)
             for trial in worker._trials:
@@ -58,14 +58,16 @@ class TestG526Worker(WorkerFixture):
                 local = trial["prefix_phase"] == "native"
                 self.assertEqual(worker._hot_options()["hot_method"], "native" if local else "gather")
                 self.assertEqual(worker._prefix_options()["prefix_phase"], trial["prefix_phase"])
-                self.assertIs(worker._chunked(), count == 4)
+                self.assertIs(worker._chunked(), count > 1)
                 if count == 1:
                     self.assertEqual(worker._route.shard, 8192 if local else 2048)
                     continue
+                size = 8192 // count
                 for j in range(count):
-                    cfg, route, _ = chunk_view(Layout(half=4096), worker._route, j)
-                    self.assertEqual((cfg.prefix, cfg.end), (8192 + j * 2048, 10240 + j * 2048))
-                    self.assertEqual(route.shard, 2048 if local else 512)
+                    cfg, route, fields = chunk_view(Layout(half=4096), worker._route, j, count)
+                    self.assertEqual((cfg.prefix, cfg.end), (8192 + j * size, 8192 + (j + 1) * size))
+                    self.assertEqual(fields["chunks"], count)
+                    self.assertEqual(route.shard, size if local else size // 4)
                     self.assertEqual(route.order, worker._route.order)
 
     def group(self, phase, audit, chunks=4):
@@ -86,7 +88,8 @@ class TestG526Worker(WorkerFixture):
             patch.object(test_g524_worker, "CFG", self.cfg),
             patch.object(test_g513_worker.TestPrefixControl, "workers", return_value=workers),
         ):
-            test_g524_worker.TestG524Worker.tiny_group(self, phase, audit, "g526")
+            stage = "g527" if chunks == 2 else "g526"
+            test_g524_worker.TestG524Worker.tiny_group(self, phase, audit, stage)
         owner = workers[0]
         owner._spec["chunks"] = chunks
         owner._trials[0].update(
@@ -211,6 +214,7 @@ class TestG526Worker(WorkerFixture):
             self.assertEqual(len(row["top1"]), 3 if j in (1, chunks - 1) else 2)
             self.assertEqual("warm_start_ns" in row["g512"], j == 0)
             if chunks > 1:
+                self.assertEqual((row["chunks"], row["chunk_size"]), (chunks, size))
                 self.assertEqual(row["chunk_prefix"], self.cfg.prefix + j * size)
                 self.assertEqual(row["chunk_index"], j)
             for rank, h in enumerate(helpers, 1):
@@ -220,6 +224,28 @@ class TestG526Worker(WorkerFixture):
                 self.assertEqual(peer["g515"]["kv_calls"], len(self.layers))
                 if audit:
                     self.assertEqual(peer["g515"]["gathered_sha256"], row["g515"]["gathered_sha256"])
+
+    def test_two_step_late_audit(self):
+        self.exercise("append", True, chunks=2)
+
+    def test_two_step_early_timed(self):
+        self.exercise("prime", False, chunks=2)
+
+    def test_two_step_local(self):
+        self.exercise("native", False, chunks=2)
+
+    def test_two_step_first_chunk_corruption_rejected_at_reuse(self):
+        with self.assertRaisesRegex(RuntimeError, "readback"):
+            self.exercise("prime", True, chunks=2, corrupt=0)
+
+    def test_stage_and_trial_must_agree_on_steps(self):
+        worker = self.g5.G5Worker()
+        worker._index = 0
+        for stage, count, trial_count in (("g526", 2, 2), ("g527", 4, 4), ("g527", 2, 1)):
+            worker._spec = {stage: True, "chunks": count}
+            worker._trials = [dict(chunks=trial_count)]
+            with self.assertRaisesRegex(ValueError, "step count"):
+                worker._chunked()
 
     def test_four_step_late_audit(self):
         self.exercise("append", True)

@@ -9,7 +9,7 @@ import random
 from g1_verify import require
 from g2_bootstrap import engine
 from g2_client import validate_suffix
-from g5_sweeps import phase_sweep
+from g5_sweeps import chunk_stage, phase_sweep
 from g22_plan import cache_salt
 
 groups = engine("groups")
@@ -55,7 +55,7 @@ def details(route):
 def trials(spec):
     pool = topology(spec)
     require(spec["p_device"] >= 0 and spec["p_device"] not in pool.devices, "P needs a separate device")
-    if spec.get("g526"):
+    if chunk_stage(spec):
         from g526_plan import sequence
 
         return sequence(spec)

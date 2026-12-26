@@ -59,11 +59,16 @@ class TestResults(unittest.TestCase):
         with self.assertRaises(ValueError):
             g518_results.pack(self.root, stage="g520")
 
-    def test_g521_split_and_recombine_large_summary(self):
+    def test_split_and_recombine_large_summary(self):
+        for stage in ("g521", "g526", "g527"):
+            with self.subTest(stage=stage):
+                self._check_split(stage)
+
+    def _check_split(self, stage):
         rng = random.Random(521)
-        value = dict(status="G521_REVIEW", cases=[rng.getrandbits(256) for _ in range(4200)])
+        value = dict(status=f"{stage.upper()}_REVIEW", cases=[rng.getrandbits(256) for _ in range(4200)])
         self.source.write_text(json.dumps(value))
-        paths = g518_results.result_files(self.root, stage="g521")
+        paths = g518_results.result_files(self.root, stage=stage)
         *parts, manifest = paths
         self.assertGreater(len(parts), 1)
         self.assertEqual(parts, sorted(parts))
@@ -71,10 +76,10 @@ class TestResults(unittest.TestCase):
         joined = b"".join(path.read_bytes() for path in parts)
         self.assertEqual(lzma.decompress(joined), self.source.read_bytes())
         self.assertIn(hashlib.sha256(joined).hexdigest(), manifest.read_text())
-        self.assertEqual(paths, g518_results.result_files(self.root, stage="g521"))
+        self.assertEqual(paths, g518_results.result_files(self.root, stage=stage))
         parts[0].write_bytes(b"changed")
         with self.assertRaises(FileExistsError):
-            g518_results.result_files(self.root, stage="g521")
+            g518_results.result_files(self.root, stage=stage)
         self.assertEqual(parts[0].read_bytes(), b"changed")
 
     def test_g521_short_summary_and_stage_validation(self):
