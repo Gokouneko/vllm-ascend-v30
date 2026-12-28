@@ -17,6 +17,7 @@ import g534_verify
 import g535_model
 import g535_verify
 import launch_g5
+import review_g535
 from g5_plan import save, trials
 from test_g5_verify import _load
 from test_g59_inputs import _Characters
@@ -169,6 +170,29 @@ class TestG535(unittest.TestCase):
         self.assertEqual(
             lzma.decompress(b"".join(p.read_bytes() for p in parts)), (self.root / "summary.json").read_bytes()
         )
+        offline = review_g535.review(report)["by_background"]
+        for block in offline.values():
+            self.assertEqual(block["window_pairs"], 2 if smoke else 24)
+            delta = block["deltas_ms"]["C-A"]
+            self.assertAlmostEqual(delta["peak_share"] + delta["other_share"], delta["tpot"])
+            self.assertAlmostEqual(delta["tpot"], block["original_tpot"]["delta_ms"]["C-A"]["mean"])
+            if not smoke:
+                self.assertEqual({v["window_pairs"] for v in block["by_owner"].values()}, {12})
+        case = report["cases"][0]
+        # A changed append output changes the next turn. Keep append timing and exclude only reuse scoring.
+        for repeat in (1, 2):
+            pair = case["comparisons"][f"native{repeat}_vs_pcp{repeat}"]
+            pair["same_inputs"]["reuse"] = pair["eligible"]["reuse"] = False
+        block = review_g535.review(report)["by_background"][str(case["background"])]
+        self.assertEqual(block["paired_scores"]["C-A"]["reuse"]["excluded"], 2)
+        self.assertEqual(block["paired_scores"]["C-A"]["append"]["excluded"], 0)
+        case["arms"]["pcp1"]["windows"] = dict(excluded="Missing single-token timing")
+        block = review_g535.review(report)["by_background"][str(case["background"])]
+        self.assertEqual(block["window_pairs"], 0 if smoke else 20)
+        self.assertEqual(block["original_tpot"]["n"], 1 if smoke else 6)
+        self.assertEqual("deltas_ms" in block, not smoke)
+        with self.assertRaisesRegex(ValueError, "Incomplete trial set"):
+            review_g535.review(dict(report, drain=[]))
         with self.assertRaisesRegex(ValueError, "g535_verify"):
             g534_verify.verify(self.root)
         spec["g535_checkpoint"]["num_hidden_layers"] = 28
