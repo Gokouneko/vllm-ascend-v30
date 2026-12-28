@@ -903,7 +903,10 @@ class G5Worker(G2Worker):
             self._g53_pending = None
 
     def execute_model(self, scheduler_output, *args, **kwargs):
-        if self._select():
+        return self._execute_selected(self._select(), scheduler_output, *args, **kwargs)
+
+    def _execute_selected(self, active, scheduler_output, *args, **kwargs):
+        if active:
             if self._rank == 0:
                 step = self._g2_step
                 if (

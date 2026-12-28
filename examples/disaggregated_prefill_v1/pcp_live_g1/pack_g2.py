@@ -41,6 +41,9 @@ def main():
     variants.add_argument(
         "--g54", action="store_const", const="g54", dest="version", help="Bundle G5.4 and G5.3 review"
     )
+    variants.add_argument(
+        "--g536", action="store_const", const="g536", dest="version", help="Compare eager and decode-only ACLGraph PCP4"
+    )
     variants.add_argument("--g535", action="store_const", const="g535", dest="version", help="Bundle Qwen3 MoE PCP4")
     variants.add_argument(
         "--g534", action="store_const", const="g534", dest="version", help="Isolate KV preparation at 4096 tokens"

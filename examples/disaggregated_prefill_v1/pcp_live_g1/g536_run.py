@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Run G5.36 on the same devices twice, never overlap the deployments."""
+
+import copy
+import uuid
+
+import launch_g1
+from g1_verify import require
+from g5_plan import save
+from g518_results import result_files
+from g536_config import capture_sizes
+
+
+def compare(args, deploy):
+    smoke = getattr(args, "g535_smoke", False)
+    label = "G536_SMOKE" if smoke else "G536"
+    order = ["graph", "eager"] if getattr(args, "graph_first", False) else ["eager", "graph"]
+    print(f"{label} order={','.join(order)} total_trials={24 if smoke else 370} decode_sizes={capture_sizes(smoke)}")
+    if not args.dry_run:
+        launch_g1.create_output(args)
+    completed = []
+    try:
+        for stage in order:
+            a = copy.copy(args)
+            a.out = args.out / stage
+            a.deployment_order = order
+            a.g536_mode = stage
+            a.nonce = uuid.uuid4().hex
+            require(deploy(a) == 0, f"Failed {stage} deployment")
+            completed.append(stage)
+        if args.dry_run:
+            return 0
+        stage = "verify"
+        from g536_verify import verify
+
+        report = verify(args.out)
+        save(args.out / "summary.json", report, compact=True)
+    except (Exception, SystemExit, KeyboardInterrupt) as exc:
+        if not args.dry_run:
+            failure = dict(status=f"{label}_FAIL", stage=stage, completed=completed, error_type=type(exc).__name__)
+            save(args.out / "summary.json", failure)
+            save(args.out / "failure.json", dict(**failure, error=str(exc)))
+        raise
+    for path in result_files(args.out, stage=label.lower()):
+        print(path)
+    print(report["status"], args.out / "summary.json")
+    return 1  # Diagnostic REVIEW is not a performance or accuracy pass.

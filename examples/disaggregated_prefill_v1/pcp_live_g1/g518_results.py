@@ -24,6 +24,8 @@ SPLIT_STAGES = (
     "g534",
     "g535",
     "g535_smoke",
+    "g536",
+    "g536_smoke",
 )
 
 
@@ -100,6 +102,10 @@ def main(argv=None):
     stage.add_argument("--g529", action="store_const", dest="stage", const="g529", help="Require G5.29")
     stage.add_argument("--g530", action="store_const", dest="stage", const="g530", help="Require G5.30")
     stage.add_argument("--g535", action="store_const", dest="stage", const="g535", help="Require G5.35")
+    stage.add_argument("--g536", action="store_const", dest="stage", const="g536", help="Require G5.36")
+    stage.add_argument(
+        "--g536-smoke", action="store_const", dest="stage", const="g536_smoke", help="Require G5.36 smoke"
+    )
     stage.add_argument(
         "--g535-smoke", action="store_const", dest="stage", const="g535_smoke", help="Require G5.35 smoke"
     )

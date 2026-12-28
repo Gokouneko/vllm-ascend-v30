@@ -65,7 +65,7 @@ def owner_state(worker, model_path):
         and dist.get_world_size() == 1
         and dist.get_rank() == 0
         and pc.tensor_parallel_size == pc.data_parallel_size == pc.prefill_context_parallel_size == 1
-        and cfg.model_config.enforce_eager
+        and (cfg.model_config.enforce_eager or getattr(worker, "_g536_decode_only", False) is True)
         and cfg.model_config.dtype == torch.bfloat16
         and cfg.speculative_config is None
         and not cfg.scheduler_config.async_scheduling

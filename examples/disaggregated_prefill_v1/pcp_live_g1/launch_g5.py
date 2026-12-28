@@ -71,13 +71,25 @@ def parse(argv=None):
     )
     p.add_argument("--g535-moe", action="store_true", default=argparse.SUPPRESS, help="Use Qwen3-30B-A3B BF16 replicas")
     p.add_argument(
+        "--g536-graph",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Compare eager and decode-only ACLGraph deployments on the G5.35 matrix",
+    )
+    p.add_argument(
+        "--graph-first",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="G5.36 only, launch the graph deployment first and then the eager control",
+    )
+    p.add_argument(
         "--smoke",
         dest="g535_smoke",
         action="store_true",
         default=argparse.SUPPRESS,
-        help="G5.35 only, run a single 4096-token control block before the full matrix",
+        help="G5.35/36, run one 4096-token control block per deployment",
     )
-    p.add_argument("--gpu-memory-utilization", type=float, default=argparse.SUPPRESS, help="G5.35 per-replica fraction")
+    p.add_argument("--gpu-memory-utilization", type=float, default=argparse.SUPPRESS, help="G5.35/36 replica fraction")
     variants.add_argument("--g525", action="store_true", help="Compare 4096/8192 with prime and append PCP4")
     variants.add_argument("--g524", action="store_true", help="Compare prime and append prefix transfer on PCP4")
     variants.add_argument("--g523", action="store_true", help="Compare 2048/3072/4096 on the same two owners")
@@ -122,6 +134,11 @@ def parse(argv=None):
     p.set_defaults(experiment="G5", served_name="qwen", async_scheduling=False, connector="v1", wake_match=WAKE_MATCH)
     a = p.parse_args(argv)
     stage = chunk_stage(vars(a))
+    if getattr(a, "g536_graph", False):
+        if not getattr(a, "g535_moe", False):
+            p.error("--g536-graph requires --g535-moe")
+    elif getattr(a, "graph_first", False):
+        p.error("--graph-first requires --g536-graph")
     if getattr(a, "g535_moe", False):
         if not getattr(a, "g534_control", False):
             p.error("--g535-moe requires the --g534-control matrix")
@@ -331,6 +348,11 @@ def services(a):
         from g535_model import configure_services
 
         configure_services(result, getattr(a, "gpu_memory_utilization", None))
+    if getattr(a, "g536_graph", False):
+        import g536_config
+
+        require(hasattr(a, "g536_mode"), "Select the G5.36 deployment before building services")
+        g536_config.configure_services(result, a.g536_mode, getattr(a, "g535_smoke", False))
     return result
 
 
@@ -503,8 +525,12 @@ def run_matrix(a, sequence, pool):
         for (trial, route, folder), rows in zip(jobs, results):
             save(folder / "shadow.json", read_shadow(a.out / f"d{route.owner}.log", rows))
             record, _ = verify_trial(a.out, vars(a), trial)
+            if getattr(a, "g536_graph", False):
+                from g536_verify import check_receipt
+
+                check_receipt(folder, vars(a), trial)
             save(folder / "checked.json", record)
-    if chunk_stage(vars(a)):
+    if chunk_stage(vars(a)) or getattr(a, "g536_graph", False):
         # The parent verifies the two deployments together after releasing all services.
         return None
     return verify(a.out)
@@ -513,6 +539,10 @@ def run_matrix(a, sequence, pool):
 def main(argv=None):
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     a = parse(argv)
+    if getattr(a, "g536_graph", False):
+        from g536_run import compare
+
+        return compare(a, run_deployment)
     if chunk_stage(vars(a)):
         from g526_run import compare
 
@@ -562,7 +592,9 @@ def run_deployment(a):
     )
     if spec.get("g530_profile"):
         label = "G530"
-    if spec.get("g535_moe"):
+    if spec.get("g536_graph"):
+        label = ("G536_SMOKE_" if spec.get("g535_smoke") else "G536_") + a.g536_mode.upper()
+    elif spec.get("g535_moe"):
         label = "G535_SMOKE" if spec.get("g535_smoke") else "G535"
     elif spec.get("g534_control"):
         label = "G534"
@@ -620,7 +652,8 @@ def run_deployment(a):
     if a.g521:
         print("G5.21 original projections, 16 streams: 20 warm-up, 144 timing, 48 audit and 3 drain trials")
     if spec.get("g535_moe"):
-        print("G5.35 Qwen3-30B-A3B BF16, 48 layers, 32 query / 4 KV heads, TP=1, local experts, 768 MiB prefix")
+        stage_name = "G5.36" if spec.get("g536_graph") else "G5.35"
+        print(f"{stage_name} Qwen3-30B-A3B BF16, 48 layers, 32 query / 4 KV heads, TP=1, local experts, 768 MiB prefix")
         print("Each P/D device holds a full replica (~56.9 GiB for weights alone).")
         if "g535_checkpoint" not in spec:
             print("Preview only. The local checkpoint has not been checked.")
@@ -773,7 +806,7 @@ def run_deployment(a):
         raise
     finally:
         run.shutdown(processes)
-    if chunk_stage(vars(a)):
+    if chunk_stage(vars(a)) or getattr(a, "g536_graph", False):
         return 0
     save(a.out / "summary.json", summary, compact=a.g516 or a.g517 or a.g518 or a.g520 or fixed_width(spec))
     if a.g520 or fixed_width(spec):

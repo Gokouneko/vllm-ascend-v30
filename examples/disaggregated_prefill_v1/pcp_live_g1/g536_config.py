@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Build matched Qwen3 MoE deployments with graph replay confined to the D workers."""
+
+import json
+
+
+def capture_sizes(smoke):
+    # The append adds one decode stream to the background batch after the mixed step.
+    return [4, 5] if smoke else [4, 5, 16, 17]
+
+
+def configure_services(commands, mode, smoke):
+    if mode not in ("eager", "graph"):
+        raise ValueError("G5.36 requires an eager or graph deployment")
+    for name, (cmd, device, _) in commands.items():
+        if device is None:
+            continue
+        if cmd.count("--enforce-eager") != 1 or "--compilation-config" in cmd:
+            raise ValueError(f"Unexpected G5.35 graph options on {name}")
+        if name == "prefiller":
+            continue
+        worker = cmd.index("--worker-cls") + 1
+        if name != f"d{device}" or cmd[worker] != "g5_worker.G5Worker":
+            raise ValueError(f"Unexpected G5.35 decoder on {name}")
+        cmd[worker] = "g536_worker.G536Worker"
+        if mode == "graph":
+            # Keep the dynamic PCP forward outside torch.compile. MRv2 replays
+            # pre-captured ACLGraphs only for eligible ordinary decode batches.
+            config = dict(
+                mode=0,
+                cudagraph_mode="FULL_DECODE_ONLY",
+                decode_cudagraph_capture_request_sizes=capture_sizes(smoke),
+                prefill_cudagraph_capture_token_sizes=[],
+            )
+            pos = cmd.index("--additional-config") + 1
+            extra = json.loads(cmd[pos])
+            extra.setdefault("ascend_compilation_config", {}).update(
+                enable_npugraph_ex=False, enable_static_kernel=False, enable_super_kernel=False
+            )
+            cmd[pos] = json.dumps(extra)
+            cmd.remove("--enforce-eager")
+            cmd.extend(["--compilation-config", json.dumps(config)])

@@ -1,0 +1,146 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Verify both G5.36 runs from their trial directories, including actual ACLGraph hit counts."""
+
+import argparse
+import json
+from pathlib import Path
+
+import g5_verify
+import g59_verify
+import g534_stats
+import g535_verify
+import g536_stats
+from g1_verify import require
+from g2_verify import _read
+from g5_plan import trial_dir, trials
+from g536_config import capture_sizes, configure_services
+
+
+def check_receipt(folder, spec, trial):
+    row = _read(folder / "g536.json")
+    mode, load = spec["g536_mode"], trial["background"]
+    graph = mode == "graph"
+    sizes = capture_sizes(spec.get("g535_smoke", False))
+    require(
+        mode in ("eager", "graph")
+        and row["mode"] == mode
+        and row["effective_mode"] == ("FULL_DECODE_ONLY" if graph else "NONE")
+        and row["captured"] == (sizes if graph else [])
+        and row["index"] == trial["index"]
+        and row["owner"] == trial["owner"]
+        and row["background"] == load
+        and load in sizes
+        and type(row["prime_tokens"]) is int
+        and row["prime_tokens"] == 1
+        and row["mixed_tokens"] == load + trial["suffix"]
+        and row["reuse_tokens"] == 128,
+        f"Wrong G5.36 execution mode, identity or eager boundaries for {folder.name}",
+    )
+    # Both the steady background and the background plus one new decode must run.
+    require(
+        set(row["before"]) == {str(load)}
+        and str(load + 1) in row["after"]
+        and set(row["after"]) <= {str(load), str(load + 1)},
+        f"Missing G5.36 pre/post decode shapes for {folder.name}",
+    )
+    for segment in ("before", "after"):
+        for counts in row[segment].values():
+            require(
+                type(counts["steps"]) is int
+                and counts["steps"] > 0
+                and type(counts["replays"]) is int
+                and counts["replays"] == (counts["steps"] if graph else 0),
+                f"Missing or unexpected G5.36 graph replay for {folder.name}",
+            )
+    return row
+
+
+def _plans(root):
+    plans = {mode: _read(root / mode / "plan.json") for mode in ("eager", "graph")}
+    services = {}
+    for mode, spec in plans.items():
+        folder = root / mode
+        order = ["graph", "eager"] if spec.get("graph_first") else ["eager", "graph"]
+        require(
+            spec.get("g536_graph") is True
+            and spec.get("g535_moe") is True
+            and spec.get("g536_mode") == mode
+            and spec.get("deployment_order") == order
+            and not (folder / "failure.json").exists(),
+            f"Invalid G5.36 {mode} run",
+        )
+        services[mode] = _read(folder / "commands.json")
+    ignore = {"out", "nonce", "g536_mode"}
+    first, second = plans.values()
+    require(
+        first["nonce"] != second["nonce"]
+        and {k: v for k, v in first.items() if k not in ignore} == {k: v for k, v in second.items() if k not in ignore}
+        and trials(first) == trials(second),
+        "Mismatched G5.36 plans",
+    )
+    # Rebuild the graph commands from the archived eager deployment. This also
+    # checks that model, memory budget, PR #19884 and all P/proxy options agree.
+    commands = services["eager"]
+    require(commands["prefiller"][1] == first["p_device"], "Wrong P device")
+    for device in first["devices"]:
+        cmd, visible, _ = commands[f"d{device}"]
+        pos = cmd.index("--worker-cls") + 1
+        require(
+            visible == device and cmd[pos] == "g536_worker.G536Worker" and "--no-async-scheduling" in cmd,
+            "Wrong D worker or scheduler",
+        )
+        cmd[pos] = "g5_worker.G5Worker"
+    configure_services(commands, "graph", first.get("g535_smoke", False))
+    require(commands == services["graph"], "G5.36 service commands do not match")
+    return plans
+
+
+def _cross_checks(root, plans, deployments):
+    # Re-read matched client records locally. A changed append answer can
+    # invalidate the next turn even when both retrieval answers scored well.
+    jobs = trials(plans["eager"])
+    graph = {case["arms"]["native1"]["index"]: case for case in deployments["graph"]["cases"]}
+    for case in deployments["eager"]["cases"]:
+        other = graph[case["arms"]["native1"]["index"]]
+        checks = {}
+        for slot in g534_stats.SLOTS:
+            data = []
+            for mode, row in (("eager", case), ("graph", other)):
+                arm = row["arms"][slot]
+                job = jobs[arm["index"]]
+                require(job["slot"] == slot and job["seed"] == case["seed"], "Cross-deployment trial order changed")
+                folder = trial_dir(root / mode, job)
+                _, _, turns = g5_verify.read_client(folder, plans[mode], job)
+                data.append((arm, _read(folder / "worker.json"), turns))
+            checks[slot] = g59_verify._compare(*data, match_tokens=True)
+        other["vs_eager"] = checks
+
+
+def verify(root):
+    plans = _plans(root)
+    smoke = plans["graph"].get("g535_smoke", False)
+    label = "G536_SMOKE" if smoke else "G536"
+    deployments, evidence = {}, {}
+    for mode, spec in plans.items():
+        folder = root / mode
+        evidence[mode] = [check_receipt(trial_dir(folder, job), spec, job) for job in trials(spec)]
+        deployments[mode] = g535_verify.verify(folder, g536=True)
+    _cross_checks(root, plans, deployments)
+    comparison = g536_stats.summarize(deployments["eager"], deployments["graph"])
+    return dict(
+        status=f"{label}_REVIEW",
+        smoke=smoke,
+        trials=sum(d["trials"] for d in deployments.values()),
+        deployment_order=plans["graph"]["deployment_order"],
+        gpu_memory_utilization=plans["graph"].get("gpu_memory_utilization"),
+        execution=evidence,
+        comparison=comparison,
+        deployments=deployments,
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    print(json.dumps(verify(parser.parse_args().root), separators=(",", ":"), allow_nan=False))
+    raise SystemExit(1)  # Same REVIEW convention as run_g536.sh.

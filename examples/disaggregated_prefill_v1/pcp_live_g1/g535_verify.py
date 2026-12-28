@@ -35,8 +35,9 @@ def _smoke(cases, label):
     )
 
 
-def verify(root):
+def verify(root, *, g536=False):
     plan = _read(root / "plan.json")
+    require(plan.get("g536_graph", False) is g536, "Use g536_verify.py on the parent of both G5.36 deployments")
     checkpoint = plan.get("g535_checkpoint", {})
     require(
         plan.get("g535_moe") is True
