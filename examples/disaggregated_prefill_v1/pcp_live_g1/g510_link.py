@@ -28,6 +28,8 @@ class ResidentGroups:
         require(not self._closed and not self._busy, "Closed or overlapping G5.10 link")
         require(variant in ("inline", "resident", "drain"), "Unknown G5.10 link variant")
         reused = variant != "inline" and key in self._idle
+        if trial.get("prepare_only") is True:
+            require(variant == "resident" and reused, "G5.34 standby requires an existing communicator")
         if variant != "inline" and not reused:
             require(
                 variant == "resident" and trial["warmup"] and key not in self._created,
@@ -55,7 +57,12 @@ class ResidentGroups:
                 yield wire
                 end = time.monotonic_ns()
                 require(not self._closed, "Worker shut down during G5.10 transfer")
-                wire.finish()
+                if trial.get("prepare_only") is True:
+                    from g534_worker import check_prepared_link
+
+                    check_prepared_link(trial, wire)
+                else:
+                    wire.finish()
                 if variant == "resident":
                     self._idle[key] = (created, comm)
                     cleanup.pop_all()

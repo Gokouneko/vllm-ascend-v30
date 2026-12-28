@@ -42,6 +42,9 @@ def main():
         "--g54", action="store_const", const="g54", dest="version", help="Bundle G5.4 and G5.3 review"
     )
     variants.add_argument(
+        "--g534", action="store_const", const="g534", dest="version", help="Isolate KV preparation at 4096 tokens"
+    )
+    variants.add_argument(
         "--g533", action="store_const", const="g533", dest="version", help="Review TPOT and prefix cost offline"
     )
     variants.add_argument(

@@ -247,6 +247,8 @@ class _AppendPrefix:
 class G5Worker(G2Worker):
     """Single-host experiment. Each worker can take part in at most one append per wave."""
 
+    _prepare_route = None
+
     def _select(self):
         root = Path.cwd().parent
         if not (root / "current.json").is_file():
@@ -281,12 +283,19 @@ class G5Worker(G2Worker):
         self._wake_digest = None
         self._index = index
         self._route = resolve(self._pool, trial, trial["suffix"])
+        self._prepare_route = None
+        if trial.get("prepare_only") is True:
+            from g534_worker import preparation_route
+
+            self._prepare_route = preparation_route(self._spec, trial, self._pool, self._route)
+            self._prepare_wire = self._prepare_record = None
+        assignment = self._prepare_route or self._route
         if phase_sweep(self._spec):
             self._g524_pending = self._g511_warm = None
-        self._g2_done = self._device not in self._route.members
+        self._g2_done = self._device not in assignment.members
         if self._g2_done:
             return False
-        self._rank = self._route.rank(self._device)
+        self._rank = assignment.rank(self._device)
         self._active_spec = self._spec
         if _retrieval(self._spec):
             require(
@@ -324,7 +333,10 @@ class G5Worker(G2Worker):
             from g510_link import ResidentGroups
 
             self._g510_groups = ResidentGroups(self._device)
-        return self._g510_groups.link(self._route, self._trials[self._index], self._cfg)
+        trial = self._trials[self._index]
+        if self._prepare_route is not None:
+            return self._g510_groups.link(self._prepare_route, dict(trial, variant="resident"), self._cfg)
+        return self._g510_groups.link(self._route, trial, self._cfg)
 
     def shutdown(self):
         with ExitStack() as cleanup:
@@ -441,10 +453,16 @@ class G5Worker(G2Worker):
             self._g2_prefix = pages.clone()
             self._g524_pending = (request, prefix, hot)
             return
+        if self._prepare_route is not None:
+            from g534_worker import HOT, PREFIX
+
+            self._transfer_prefix(folder / "prepare", request, state, layers, pages, dict(PREFIX), HOT, standby=True)
+            self._prepare_prime, self._prepare_timing = request, self._g511_warm
+            self._prepare_wire, self._wire, self._g2_channel = self._wire, None, None
         self._transfer_prefix(folder, request, state, layers, pages, prefix, hot)
 
-    def _transfer_prefix(self, folder, request, state, layers, pages, prefix, hot):
-        route, cfg = self._route, self._cfg
+    def _transfer_prefix(self, folder, request, state, layers, pages, prefix, hot, *, standby=False):
+        route, cfg = self._prepare_route if standby else self._route, self._cfg
         options = {**prefix, **hot}
         # The phase is part of the handshake, never an argument to the wire protocol.
         phase = prefix.pop("prefix_phase", None)
@@ -473,7 +491,13 @@ class G5Worker(G2Worker):
             if self._spec.get("g514") or _layer_experiment(self._spec):
                 wait_start = time.monotonic_ns()
             for device in route.order[1:]:
-                peer = wait_record(folder, f"warm-{device}", self._spec["timeout"], poll_ms=hot.get("poll_ms", 10))
+                peer = wait_record(
+                    folder,
+                    f"warm-{device}",
+                    self._spec["timeout"],
+                    poll_ms=hot.get("poll_ms", 10),
+                    root=self._g2_folder,
+                )
                 require(
                     _same_options(peer, options) and peer["prefix_sha256"] == signature and peer["request"] == request,
                     "Warm prefix mismatch",
@@ -501,7 +525,7 @@ class G5Worker(G2Worker):
                 self._g511_warm["prefix"] = timing
                 if (self._spec.get("g514") or _layer_experiment(self._spec)) and route.width > 1:
                     self._g511_warm["transport"] = self._wire.prefix_stats
-        if phase != "append":
+        if phase != "append" and not standby:
             self._g2_state = state
             self._g2_prefix = pages.clone()
         save(folder / "warm.json", dict(**state, request=request, prefix_sha256=signature, **options))
@@ -630,7 +654,16 @@ class G5Worker(G2Worker):
             self._g2_prefix = step.pages
             step.record["teardown_ms"] = 0.0
             return result
+        if self._prepare_route is not None:
+            from g534_worker import receipt
+
+            require(not step.split and self._wire is None and self._g2_channel is None, "Unexpected standby exchange")
+            self._prepare_record = receipt(
+                self._prepare_wire, self._prepare_route, self._route, self._g2_state, self._prepare_prime, step.record
+            )
+            self._prepare_record.update(self._prepare_timing)
         self._close_link(step)
+        self._prepare_wire = None
         if _link_experiment(self._spec) and self._wire is not None:
             step.record["g510"] = self._wire.lifecycle
             if self._chunked():
@@ -641,6 +674,9 @@ class G5Worker(G2Worker):
 
     def _reuse(self, step, req, size):
         if not self._chunked():
+            if self._prepare_route is not None:
+                # Keep the extra diagnostic write out of the background decode interval.
+                save(self._g2_folder / "prepare" / "worker.json", self._prepare_record)
             return super()._reuse(step, req, size)
         self._g526.verify_previous(step, req)
         super()._reuse(step, req, size)
@@ -650,12 +686,18 @@ class G5Worker(G2Worker):
 
     @torch.inference_mode()
     def _help(self, local_request):
-        route, rank, device, cfg = self._route, self._rank, self._device, self._cfg
-        prefix = self._prefix_options()
-        hot = self._hot_options()
+        route, rank, device, cfg = self._prepare_route or self._route, self._rank, self._device, self._cfg
+        folder, plan = self._g2_folder, self._g2_plan
+        if self._prepare_route is not None:
+            from g534_worker import HOT, PREFIX, standby
+
+            folder = folder / "prepare"
+            prefix, hot = dict(PREFIX), HOT
+        else:
+            prefix = self._prefix_options()
+            hot = self._hot_options()
         options = {**prefix, **hot}
         phase = prefix.pop("prefix_phase", None)
-        folder, plan = self._g2_folder, self._g2_plan
         state = owner_state(self, plan["model"])
         model = self.model_runner.get_model()
         require(type(model).__name__ == "Qwen3ForCausalLM", "Unexpected helper model")
@@ -669,7 +711,9 @@ class G5Worker(G2Worker):
                 **options,
             ),
         )
-        opened = wait_record(folder, "open", self._spec["timeout"], poll_ms=hot.get("poll_ms", 10))
+        opened = wait_record(
+            folder, "open", self._spec["timeout"], poll_ms=hot.get("poll_ms", 10), root=self._g2_folder
+        )
         require(
             opened["route"] == details(route) and _same_options(opened, options),
             "Owner opened a different group or prefix audit mode",
@@ -681,9 +725,15 @@ class G5Worker(G2Worker):
             warm = dict(request=opened["request"], prefix_sha256=signature, **options)
             if self._spec.get("g514") or _layer_experiment(self._spec):
                 warm["transport"] = wire.prefix_stats
+            if self._prepare_route is not None:
+                started = time.monotonic_ns()
             save(folder / f"warm-{device}.json", warm)
             receipts = []
             steps = self._spec["chunks"] if self._chunked() else 1
+            if self._prepare_route is not None:
+                record = standby(self, wire, state, opened["request"], prefixes, wait_record, started)
+                receipts.append((folder, record))
+                steps = 0
             for index in range(steps):
                 target, part, fields = folder, route, {}
                 if steps > 1:

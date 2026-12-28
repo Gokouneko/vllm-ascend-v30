@@ -63,6 +63,12 @@ def parse(argv=None):
         default=argparse.SUPPRESS,
         help="Validate the fixed 3072-token PCP4 cutoff with held-out inputs",
     )
+    p.add_argument(
+        "--g534-control",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Compare local, early KV preparation with local append, and early PCP4 at 4096 tokens",
+    )
     variants.add_argument("--g525", action="store_true", help="Compare 4096/8192 with prime and append PCP4")
     variants.add_argument("--g524", action="store_true", help="Compare prime and append prefix transfer on PCP4")
     variants.add_argument("--g523", action="store_true", help="Compare 2048/3072/4096 on the same two owners")
@@ -107,6 +113,17 @@ def parse(argv=None):
     p.set_defaults(experiment="G5", served_name="qwen", async_scheduling=False, connector="v1", wake_match=WAKE_MATCH)
     a = p.parse_args(argv)
     stage = chunk_stage(vars(a))
+    if getattr(a, "g534_control", False):
+        from g5_sweeps import CONTROL_LENGTHS, CONTROL_RULES, CONTROL_SEED
+
+        if not getattr(a, "g531_trigger", False) or getattr(a, "g532_confirm", False):
+            p.error("--g534-control requires --g531-trigger without --g532-confirm")
+        if a.seed is None:
+            a.seed = CONTROL_SEED
+        if a.rules is None:
+            a.rules = CONTROL_RULES
+        if a.lengths is None:
+            a.lengths = list(CONTROL_LENGTHS)
     if getattr(a, "g532_confirm", False):
         from g5_sweeps import CONFIRM_LENGTHS, CONFIRM_RULES, CONFIRM_SEED
 
@@ -251,7 +268,7 @@ def parse(argv=None):
 def ports(a, sequence):
     values = list(range(a.port, a.port + 1 + 2 * len(a.devices)))
     values.extend(a.kv_port + 100 * i + j for i in range(1 + len(a.devices)) for j in (0, 1))
-    values.extend(t["port"] for t in sequence if t["mode"] == "C")
+    values.extend(t["port"] for t in sequence if t["mode"] == "C" or t.get("prepare_only"))
     require(
         len(set(values)) == len(values) and min(values) >= 1024 and max(values) <= 65535,
         "Choose disjoint HTTP, KV and link ports in 1024..65535",
@@ -317,14 +334,22 @@ async def wake(a, trial, device, folder):
 
 
 async def execute_trial(a, trial, route, folder):
+    participants, receipts = route, folder
+    if trial.get("prepare_only"):
+        # Only the prefix uses the four-card group. Keep the owner request local.
+        participants = topology(vars(a)).route(route.owner, route.tokens)
+        if not a.g534_control or route.width != 1 or participants.width != 4:
+            raise ValueError("Invalid G5.34 preparation control")
+        receipts = folder / "prepare"
+        receipts.mkdir()
     if not a.g52:
         save(a.out / "current.json", dict(index=trial["index"]))
-    jobs = {d: asyncio.create_task(wake(a, trial, d, folder)) for d in route.order[1:]}
+    jobs = {d: asyncio.create_task(wake(a, trial, d, receipts)) for d in participants.order[1:]}
 
     async def owner():
         loop = asyncio.get_running_loop()
         deadline = loop.time() + a.timeout
-        while pending := [d for d in jobs if not (folder / f"join-{d}.json").is_file()]:
+        while pending := [d for d in jobs if not (receipts / f"join-{d}.json").is_file()]:
             if loop.time() >= deadline:
                 raise TimeoutError(f"Missing G5 helper joins from devices {pending}")
             for device, job in jobs.items():
@@ -383,6 +408,8 @@ def run_matrix(a, sequence, pool):
         from g523_verify import verify
     elif a.g521:
         from g521_verify import verify
+    elif getattr(a, "g534_control", False):
+        from g534_verify import verify
     elif getattr(a, "g532_confirm", False):
         from g532_verify import verify
     elif getattr(a, "g531_trigger", False):
@@ -505,7 +532,9 @@ def run_deployment(a):
     )
     if spec.get("g530_profile"):
         label = "G530"
-    if spec.get("g531_trigger"):
+    if spec.get("g534_control"):
+        label = "G534"
+    elif spec.get("g531_trigger"):
         label = "G532" if spec.get("g532_confirm") else "G531"
     retrieval = any(spec.get(f"g5{i}") for i in range(9, 28))
     config = "widths=1,2,4 background=16" if a.g521 or a.g523 else f"rules={a.rules}"
@@ -538,6 +567,8 @@ def run_deployment(a):
             detail += f" prefix_phase={t['prefix_phase']}"
         if "prefix_audit" in t:
             detail += f" slot={t['slot']} prefix_audit={t['prefix_audit']}"
+        if spec.get("g534_control"):
+            detail += f" prepare_only={t['prepare_only']}"
         if retrieval:
             detail += f" iteration={t['iteration']} warmup={t['warmup']}"
         if spec.get("g530_profile"):
@@ -556,7 +587,9 @@ def run_deployment(a):
         print("G5.23 lengths=2048,3072,4096: 30 warm-up, 216 timing, 72 audit and 3 drain trials")
     if a.g521:
         print("G5.21 original projections, 16 streams: 20 warm-up, 144 timing, 48 audit and 3 drain trials")
-    if spec.get("g532_confirm"):
+    if spec.get("g534_control"):
+        print("G5.34 local, prepared local and PCP4, 4/16 streams: 16 warm-up, 144 timing, 24 audit and 1 drain trial")
+    elif spec.get("g532_confirm"):
         print("G5.32 fixed 3072 cutoff, 4/16 streams: 48 warm-up, 384 timing, 96 audit and 1 drain trial")
     elif spec.get("g531_trigger"):
         print("G5.31 single-step PCP4 vs local, 4/8/16 streams: 54 warm-up, 432 timing, 108 audit and 1 drain trial")
@@ -690,6 +723,8 @@ def run_deployment(a):
             else:
                 trial = sequence[marker["index"]]
                 folder = trial_dir(a.out, trial)
+                if trial.get("prepare_only"):
+                    folder = folder / "prepare"
                 report.update(current=trial, joined=[p.stem for p in sorted(folder.glob("join-*.json"))])
         save(a.out / "summary.json", report)
         # HTTP errors can include request data. Keep the detailed diagnostic on the experiment host.

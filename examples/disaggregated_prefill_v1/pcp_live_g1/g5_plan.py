@@ -55,6 +55,10 @@ def details(route):
 def trials(spec):
     pool = topology(spec)
     require(spec["p_device"] >= 0 and spec["p_device"] not in pool.devices, "P needs a separate device")
+    if spec.get("g534_control"):
+        from g534_plan import sequence
+
+        return sequence(spec)
     if chunk_stage(spec):
         from g526_plan import sequence
 

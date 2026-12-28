@@ -14,7 +14,18 @@ WARMUP = ("native1", "audit", "pcp1")
 
 def projection_settings(trial):
     slot = trial["slot"]
-    local = slot in ("native1", "native2")
+    prepare = slot in ("warm1", "warm2")
+    if prepare or "prepare_only" in trial or trial.get("g534_control"):
+        require(
+            trial.get("g534_control") is True
+            and trial.get("g531_trigger") is True
+            and trial.get("prepare_only") is prepare
+            and trial["suffix"] == 4096
+            and trial["background"] in LOADS
+            and (not prepare or trial["variant"] == trial["check"] == trial["prefix_method"] == "native"),
+            "G5.34 preparation-only control requires a matching local slot and load",
+        )
+    local = prepare or slot in ("native1", "native2")
     require(
         (local or slot in ("pcp1", "pcp2", "audit", "drain"))
         and type(trial["background"]) is int

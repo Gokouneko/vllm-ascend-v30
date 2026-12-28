@@ -54,6 +54,28 @@ def _hot(route, rank):
     return 2 + route.width * LAYERS, sent, route.width * kv + ids + hidden - sent
 
 
+def check_wake(spec, trial, device, join, wake):
+    if "wake_match" in spec:
+        expected = digest(wake_prompt(wake_id(spec, trial, device)))
+        require(
+            spec["wake_match"] == WAKE_MATCH
+            and wake.get("prompt_sha256") == join.get("wake_prompt_sha256") == expected,
+            f"D{device} wake prompt mismatch",
+        )
+    else:
+        # Retain offline support for the first G5 archives, without silently downgrading a new run.
+        require("prompt_sha256" not in wake and "wake_prompt_sha256" not in join, "Missing G5 wake protocol")
+    require(
+        wake["request_id"] == wake_id(spec, trial, device)
+        and isinstance(wake["response_id"], str)
+        and wake["response_id"].strip()
+        and wake["n_tokens"] == 8
+        and wake["final_route"] == "pd"
+        and _identity(join["local_request"], wake),
+        f"D{device} wake request mismatch",
+    )
+
+
 def _helpers(folder, spec, trial, route, warm, worker, *, step_folder=None):
     devices = route.order[1:]
     step_folder = step_folder or folder
@@ -99,25 +121,7 @@ def _helpers(folder, spec, trial, route, warm, worker, *, step_folder=None):
         _device(join, helper, str(spec["model"]), device)
         _traffic(helper, _hot(route, rank))
         _counts(helper, route.shard)
-        if "wake_match" in spec:
-            expected = digest(wake_prompt(wake_id(spec, trial, device)))
-            require(
-                spec["wake_match"] == WAKE_MATCH
-                and wake.get("prompt_sha256") == join.get("wake_prompt_sha256") == expected,
-                f"D{device} wake prompt mismatch",
-            )
-        else:
-            # Retain offline support for the first G5 archives, without silently downgrading a new run.
-            require("prompt_sha256" not in wake and "wake_prompt_sha256" not in join, "Missing G5 wake protocol")
-        require(
-            wake["request_id"] == wake_id(spec, trial, device)
-            and isinstance(wake["response_id"], str)
-            and wake["response_id"].strip()
-            and wake["n_tokens"] == 8
-            and wake["final_route"] == "pd"
-            and _identity(join["local_request"], wake),
-            f"D{device} wake request mismatch",
-        )
+        check_wake(spec, trial, device, join, wake)
         require(
             helper["pid"] not in pids
             and join["route"] == group
@@ -299,6 +303,10 @@ def verify(root):
         from g521_verify import verify as verify_widths
 
         return verify_widths(root)
+    if spec.get("g534_control"):
+        from g534_verify import verify as verify_control
+
+        return verify_control(root)
     if spec.get("g532_confirm"):
         from g532_verify import verify as verify_confirmation
 
