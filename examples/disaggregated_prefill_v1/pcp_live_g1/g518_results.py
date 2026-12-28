@@ -10,7 +10,21 @@ import lzma
 from pathlib import Path
 
 STATUSES = ("PASS", "CANDIDATE", "REVIEW", "FAIL")
-SPLIT_STAGES = ("g521", "g523", "g524", "g525", "g526", "g527", "g529", "g530", "g531", "g532", "g534")
+SPLIT_STAGES = (
+    "g521",
+    "g523",
+    "g524",
+    "g525",
+    "g526",
+    "g527",
+    "g529",
+    "g530",
+    "g531",
+    "g532",
+    "g534",
+    "g535",
+    "g535_smoke",
+)
 
 
 def pack(root: Path, run: int = 1, *, stage="g518") -> tuple[Path, Path]:
@@ -85,6 +99,10 @@ def main(argv=None):
     stage.add_argument("--g527", action="store_const", dest="stage", const="g527", help="Require G5.27")
     stage.add_argument("--g529", action="store_const", dest="stage", const="g529", help="Require G5.29")
     stage.add_argument("--g530", action="store_const", dest="stage", const="g530", help="Require G5.30")
+    stage.add_argument("--g535", action="store_const", dest="stage", const="g535", help="Require G5.35")
+    stage.add_argument(
+        "--g535-smoke", action="store_const", dest="stage", const="g535_smoke", help="Require G5.35 smoke"
+    )
     stage.add_argument("--g534", action="store_const", dest="stage", const="g534", help="Require G5.34")
     stage.add_argument("--g532", action="store_const", dest="stage", const="g532", help="Require G5.32")
     stage.add_argument("--g531", action="store_const", dest="stage", const="g531", help="Require G5.31")

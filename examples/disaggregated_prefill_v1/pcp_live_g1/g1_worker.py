@@ -101,6 +101,7 @@ class Append:
 
     observer = None
     trace_projection = False
+    architecture = "Qwen3ForCausalLM"
 
     def __init__(self, folder, model, armed, request, state, layout=G1):
         self.folder = folder
@@ -124,11 +125,11 @@ class Append:
             tx_bytes=0,
             rx_bytes=0,
         )
-        if type(model).__name__ != "Qwen3ForCausalLM" or any(
+        if type(model).__name__ != self.architecture or any(
             type(m.impl).__name__ != "AscendAttentionBackendImpl" or getattr(m.impl, "use_bnsd_kv_cache", False)
             for m in self.layers
         ):
-            raise RuntimeError("Unsupported model or attention layout. Use the G0 Qwen3-1.7B stack.")
+            raise RuntimeError(f"Expected {self.architecture} with the G0 Ascend attention layout")
 
     def split_forward(self, forward, ids, positions, pages, slots, args, kwargs):
         ready = json.loads((self.folder / "ready.json").read_text())

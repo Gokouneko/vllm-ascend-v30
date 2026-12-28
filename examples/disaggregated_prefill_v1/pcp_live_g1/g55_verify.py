@@ -10,10 +10,11 @@ from pathlib import Path
 import g53_verify
 import g54_probe
 import g54_verify
-from g1_verify import LAYERS, require
+from g1_verify import require
 from g2_verify import _read
 from g5_plan import resolve, topology, trial_dir, trials
 from g55_plan import CASES, MASKS, MODULES
+from g535_model import profile
 
 
 def _operator_receipts(root, spec, trial, pool, *, folder=None):
@@ -21,7 +22,7 @@ def _operator_receipts(root, spec, trial, pool, *, folder=None):
     route = resolve(pool, trial, trial["suffix"])
     background = trial["background"] if spec.get("g520") else spec["background"]
     selected = trial["operators"]
-    counts = {key: LAYERS if key in selected else 0 for key in MODULES}
+    counts = {key: profile(spec).layers if key in selected else 0 for key in MODULES}
     for rank, device in enumerate(route.order):
         record = _read(folder / (f"helper-{device}.json" if rank else "worker.json"))
         evidence = record.get("g55")

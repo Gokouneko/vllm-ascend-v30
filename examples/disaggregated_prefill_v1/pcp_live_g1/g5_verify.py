@@ -7,10 +7,9 @@ import argparse
 import json
 from pathlib import Path
 
-from g1_verify import LAYERS, digest, require
+from g1_verify import digest, require
 from g2_audit import compare_rows, validate_rows
 from g2_verify import (
-    KV_BYTES_PER_TOKEN,
     LOCAL,
     _background,
     _check_shadow,
@@ -23,6 +22,7 @@ from g2_verify import (
 from g5_plan import WAKE_MATCH, details, resolve, topology, trial_dir, trials, wake_id, wake_prompt
 from g5_sweeps import WIDTH_STAGES, chunk_stage, fixed_width, phase_sweep
 from g22_plan import cache_salt
+from g535_model import DENSE, profile
 
 LAYER_STAGES = ("g515", "g516", "g517", "g518", "g520", *WIDTH_STAGES)
 TRANSPORT_STAGES = ("g514", *LAYER_STAGES)
@@ -44,14 +44,14 @@ def _check_layer(spec, trial, width, worker, *rows):
     check_exchange(worker, trial, width)
 
 
-def _hot(route, rank):
+def _hot(route, rank, model=DENSE):
     """Count logical source buffers, independent of broadcast fan-out or collective grouping."""
     if route.width == 1:
         return LOCAL
-    ids, hidden = 8 * route.tokens, 2 * 2048
-    kv = route.shard * KV_BYTES_PER_TOKEN
+    ids, hidden = 8 * route.tokens, 2 * model.hidden
+    kv = route.shard * model.kv_bytes_per_token
     sent = kv + (ids if rank == 0 else hidden if rank == route.width - 1 else 0)
-    return 2 + route.width * LAYERS, sent, route.width * kv + ids + hidden - sent
+    return 2 + route.width * model.layers, sent, route.width * kv + ids + hidden - sent
 
 
 def check_wake(spec, trial, device, join, wake):
@@ -77,6 +77,7 @@ def check_wake(spec, trial, device, join, wake):
 
 
 def _helpers(folder, spec, trial, route, warm, worker, *, step_folder=None):
+    model = profile(spec)
     devices = route.order[1:]
     step_folder = step_folder or folder
     group = details(resolve(topology(spec), trial, trial["suffix"])) if step_folder != folder else worker["route"]
@@ -119,8 +120,8 @@ def _helpers(folder, spec, trial, route, warm, worker, *, step_folder=None):
                     f"G5.17 gathered KV disagrees on D{device}",
                 )
         _device(join, helper, str(spec["model"]), device)
-        _traffic(helper, _hot(route, rank))
-        _counts(helper, route.shard)
+        _traffic(helper, _hot(route, rank, model))
+        _counts(helper, route.shard, layers=model.layers)
         check_wake(spec, trial, device, join, wake)
         require(
             helper["pid"] not in pids
@@ -174,6 +175,11 @@ def read_client(folder, spec, trial):
 
 def check_step(folder, spec, trial, rows, turns, *, step_folder=None, index=0, steps=1):
     """Validate per-rank evidence for this part of the admitted request."""
+    require(
+        type(spec.get("g535_moe", False)) is bool and spec.get("g535_moe", False) is trial.get("g535_moe", False),
+        "Inconsistent G5 model selection",
+    )
+    model = profile(spec)
     step_folder = step_folder or folder
     mode, suffix, n = trial["mode"], trial["suffix"], spec["background"]
     size = suffix // steps
@@ -183,8 +189,8 @@ def check_step(folder, spec, trial, rows, turns, *, step_folder=None, index=0, s
     entry = _read(step_folder / "entry.json")
     route = resolve(topology(spec), dict(trial, suffix=size), worker["scheduled"] - n)
     _device(warm, worker, str(spec["model"]), route.owner)
-    _traffic(worker, _hot(route, 0), "mixed_ms", "teardown_ms")
-    _counts(worker, n + route.shard)
+    _traffic(worker, _hot(route, 0, model), "mixed_ms", "teardown_ms")
+    _counts(worker, n + route.shard, layers=model.layers)
     _background(worker, turns, final=index + 1 == steps)
     append = turns["append"]
     split = route.width > 1
@@ -249,7 +255,7 @@ def check_step(folder, spec, trial, rows, turns, *, step_folder=None, index=0, s
             split
             and trace.get("check") == "no_readback"
             and trace.get("checked_tensors") == 0
-            and trace.get("retained_tensors") == 2 * LAYERS,
+            and trace.get("retained_tensors") == 2 * model.layers,
             "Expected explicit G5.12 no-readback evidence",
         )
     require(
@@ -303,6 +309,10 @@ def verify(root):
         from g521_verify import verify as verify_widths
 
         return verify_widths(root)
+    if spec.get("g535_moe"):
+        from g535_verify import verify as verify_moe
+
+        return verify_moe(root)
     if spec.get("g534_control"):
         from g534_verify import verify as verify_control
 

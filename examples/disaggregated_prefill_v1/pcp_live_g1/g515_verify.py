@@ -11,10 +11,11 @@ from pathlib import Path
 
 import g510_verify
 import g514_verify
-from g1_verify import LAYERS, require
+from g1_verify import require
 from g2_verify import _read
 from g5_plan import trial_dir
 from g514_plan import HOT, hot_settings
+from g535_model import profile
 
 CLOCKS = ("ids_exchange_ms", "kv_exchange_ms", "hidden_exchange_ms")
 
@@ -55,15 +56,16 @@ def check_exchange(worker, trial, width):
         require(method == "native" and "g515" not in worker, "Unexpected G5.15 native traffic")
         return
     info = worker.get("g515")
+    layers = profile(trial).layers
     require(
         method in ("serial", "layer", "gather")
         and isinstance(info, dict)
         and info.get("method") == method
         and all(type(info.get(k)) is int for k in ("kv_calls", "layers", "kv_syncs"))
-        and info["layers"] == LAYERS
-        and LAYERS * width == worker["calls"] - 2
-        and info["kv_calls"] == LAYERS * (1 if method == "gather" else width)
-        and info["kv_syncs"] == 2 * LAYERS * (width if method == "serial" else 1),
+        and info["layers"] == layers
+        and layers * width == worker["calls"] - 2
+        and info["kv_calls"] == layers * (1 if method == "gather" else width)
+        and info["kv_syncs"] == 2 * layers * (width if method == "serial" else 1),
         "Incorrect G5.15 KV synchronization or collective count",
     )
     if method == "gather" and trial["prefix_audit"]:

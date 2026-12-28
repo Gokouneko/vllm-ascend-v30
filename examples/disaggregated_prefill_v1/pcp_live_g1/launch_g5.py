@@ -69,6 +69,15 @@ def parse(argv=None):
         default=argparse.SUPPRESS,
         help="Compare local, early KV preparation with local append, and early PCP4 at 4096 tokens",
     )
+    p.add_argument("--g535-moe", action="store_true", default=argparse.SUPPRESS, help="Use Qwen3-30B-A3B BF16 replicas")
+    p.add_argument(
+        "--smoke",
+        dest="g535_smoke",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="G5.35 only, run a single 4096-token control block before the full matrix",
+    )
+    p.add_argument("--gpu-memory-utilization", type=float, default=argparse.SUPPRESS, help="G5.35 per-replica fraction")
     variants.add_argument("--g525", action="store_true", help="Compare 4096/8192 with prime and append PCP4")
     variants.add_argument("--g524", action="store_true", help="Compare prime and append prefix transfer on PCP4")
     variants.add_argument("--g523", action="store_true", help="Compare 2048/3072/4096 on the same two owners")
@@ -113,6 +122,13 @@ def parse(argv=None):
     p.set_defaults(experiment="G5", served_name="qwen", async_scheduling=False, connector="v1", wake_match=WAKE_MATCH)
     a = p.parse_args(argv)
     stage = chunk_stage(vars(a))
+    if getattr(a, "g535_moe", False):
+        if not getattr(a, "g534_control", False):
+            p.error("--g535-moe requires the --g534-control matrix")
+        if not 0 < getattr(a, "gpu_memory_utilization", 0.9) <= 1:
+            p.error("Expected 0 < --gpu-memory-utilization <= 1")
+    elif getattr(a, "g535_smoke", False) or hasattr(a, "gpu_memory_utilization"):
+        p.error("--smoke and --gpu-memory-utilization require --g535-moe")
     if getattr(a, "g534_control", False):
         from g5_sweeps import CONTROL_LENGTHS, CONTROL_RULES, CONTROL_SEED
 
@@ -258,6 +274,14 @@ def parse(argv=None):
         p.error(str(exc))
     if not a.dry_run and not (a.model / "config.json").is_file():
         p.error(f"Missing {a.model}/config.json")
+    if getattr(a, "g535_moe", False):
+        from g535_model import inspect_model
+
+        if not a.dry_run or (a.model / "config.json").exists():
+            try:
+                a.g535_checkpoint = inspect_model(a.model)
+            except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+                p.error(f"G5.35 model check failed: {exc}")
     for module in ("run", "bench", "report", "check_env"):
         if not (a.exp_dir / f"{module}.py").is_file():
             p.error(f"Expected pcp_shadow under {a.exp_dir}. Set --exp-dir.")
@@ -303,6 +327,10 @@ def services(a):
         proxy[proxy.index("--port") + 1] = str(proxy_port(a, device))
         proxy[proxy.index("--decoder-ports") + 1] = str(port)
         result[f"proxy{device}"] = (proxy, None, f"http://{run.HOST}:{proxy_port(a, device)}/healthcheck")
+    if getattr(a, "g535_moe", False):
+        from g535_model import configure_services
+
+        configure_services(result, getattr(a, "gpu_memory_utilization", None))
     return result
 
 
@@ -408,6 +436,8 @@ def run_matrix(a, sequence, pool):
         from g523_verify import verify
     elif a.g521:
         from g521_verify import verify
+    elif getattr(a, "g535_moe", False):
+        from g535_verify import verify
     elif getattr(a, "g534_control", False):
         from g534_verify import verify
     elif getattr(a, "g532_confirm", False):
@@ -532,7 +562,9 @@ def run_deployment(a):
     )
     if spec.get("g530_profile"):
         label = "G530"
-    if spec.get("g534_control"):
+    if spec.get("g535_moe"):
+        label = "G535_SMOKE" if spec.get("g535_smoke") else "G535"
+    elif spec.get("g534_control"):
         label = "G534"
     elif spec.get("g531_trigger"):
         label = "G532" if spec.get("g532_confirm") else "G531"
@@ -587,7 +619,16 @@ def run_deployment(a):
         print("G5.23 lengths=2048,3072,4096: 30 warm-up, 216 timing, 72 audit and 3 drain trials")
     if a.g521:
         print("G5.21 original projections, 16 streams: 20 warm-up, 144 timing, 48 audit and 3 drain trials")
-    if spec.get("g534_control"):
+    if spec.get("g535_moe"):
+        print("G5.35 Qwen3-30B-A3B BF16, 48 layers, 32 query / 4 KV heads, TP=1, local experts, 768 MiB prefix")
+        print("Each P/D device holds a full replica (~56.9 GiB for weights alone).")
+        if "g535_checkpoint" not in spec:
+            print("Preview only. The local checkpoint has not been checked.")
+        if spec.get("g535_smoke"):
+            print("Smoke: 4 warm-up, 6 timing, 1 audit and 1 drain trial on one owner with 4 streams")
+        else:
+            print("Full: 16 warm-up, 144 timing, 24 audit and 1 drain trial with 4/16 streams")
+    elif spec.get("g534_control"):
         print("G5.34 local, prepared local and PCP4, 4/16 streams: 16 warm-up, 144 timing, 24 audit and 1 drain trial")
     elif spec.get("g532_confirm"):
         print("G5.32 fixed 3072 cutoff, 4/16 streams: 48 warm-up, 384 timing, 96 audit and 1 drain trial")

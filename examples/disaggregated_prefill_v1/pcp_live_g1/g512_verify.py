@@ -10,8 +10,9 @@ from pathlib import Path
 
 import g510_verify
 import g511_verify
-from g1_verify import LAYERS, require
+from g1_verify import require
 from g510_plan import CONTROLS
+from g535_model import profile
 
 PREFIX = ("prefix_gather_ms", "prefix_broadcast_ms", "prefix_hash_ms", "prefix_ack_ms")
 
@@ -20,7 +21,7 @@ def _timing(trial, worker, turns):
     trace = worker.get("g512")
     expected = "batched" if trial["check"] == "drain" else trial["check"]
     split = trial["mode"] == "C"
-    retained = 2 * LAYERS if split else 0
+    retained = 2 * profile(trial).layers if split else 0
     checked = retained if expected == "batched" else 0
     require(
         expected in CONTROLS

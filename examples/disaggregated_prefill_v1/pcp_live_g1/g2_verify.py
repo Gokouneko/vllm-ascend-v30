@@ -146,9 +146,9 @@ def _traffic(record, expected, *timings):
     require(expected != LOCAL or record["exchange_ms"] == 0, "Unexpected B1 exchange")
 
 
-def _counts(worker, rows):
+def _counts(worker, rows, *, layers=LAYERS):
     require(
-        worker["counts"] == [rows] * LAYERS and all(type(x) is int for x in worker["counts"]),
+        worker["counts"] == [rows] * layers and all(type(x) is int for x in worker["counts"]),
         "Unexpected per-layer physical query count",
     )
 

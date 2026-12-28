@@ -14,10 +14,13 @@ WARMUP = ("native1", "audit", "warm1", "pcp1")
 
 def sequence(spec):
     check_retrieval(spec, "g520", rules=CONTROL_RULES, lengths=CONTROL_LENGTHS)
+    smoke = spec.get("g535_smoke", False)
     require(
         spec.get("g531_trigger") is True
         and spec.get("g534_control") is True
         and not spec.get("g532_confirm")
+        and type(smoke) is bool
+        and (not smoke or spec.get("g535_moe") is True)
         and type(spec.get("budget")) is int
         and spec["budget"] == 8192
         and spec["seed"] == CONTROL_SEED,
@@ -43,8 +46,19 @@ def sequence(spec):
             prefix_method="native" if local else "packed",
             prefix_audit=audit,
         )
+        if spec.get("g535_moe"):
+            item["g535_moe"] = True
         item.update(projection_settings(item))
         jobs.append(item)
+
+    if smoke:
+        # One four-stream input, all three paths in both directions, one independent audit.
+        for slot in WARMUP:
+            add(OWNERS[0], 0, LOADS[0], slot)
+        for slot in (*next(iter(ORDERS)), "audit"):
+            add(OWNERS[0], 1, LOADS[0], slot)
+        add(OWNERS[0], 7, LOADS[0], "drain")
+        return jobs
 
     for case in OWNERS:
         for load in LOADS:

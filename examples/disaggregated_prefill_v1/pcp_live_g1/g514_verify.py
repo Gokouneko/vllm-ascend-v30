@@ -12,24 +12,26 @@ from pathlib import Path
 import g59_verify
 import g510_verify
 import g512_verify
-from g1_verify import LAYERS, require
-from g2_verify import KV_BYTES_PER_TOKEN, _read
+from g1_verify import require
+from g2_verify import _read
 from g5_plan import trial_dir
 from g514_plan import SLOTS, TIMED
+from g535_model import DENSE, profile
 
-PREFIX_BYTES = 8192 * KV_BYTES_PER_TOKEN
+PREFIX_BYTES = 8192 * DENSE.kv_bytes_per_token
 
 
 def _transport(row, trial, owner):
     method = trial["prefix_method"]
+    model = profile(trial)
     require(
         isinstance(row, dict)
         and row.get("method") == method
         and all(type(row.get(k)) is int for k in ("data_bytes", "data_calls", "runs", "verified_layers"))
-        and row["data_bytes"] == PREFIX_BYTES
-        and row["data_calls"] == (LAYERS // 4 if method == "packed" else LAYERS)
+        and row["data_bytes"] == 8192 * model.kv_bytes_per_token
+        and row["data_calls"] == (model.layers // 4 if method == "packed" else model.layers)
         and (1 <= row["runs"] <= 64 if owner and method != "indexed" else row["runs"] == 0)
-        and row["verified_layers"] == (LAYERS if owner and trial["prefix_audit"] else 0),
+        and row["verified_layers"] == (model.layers if owner and trial["prefix_audit"] else 0),
         "Invalid G5.14 prefix traffic or source verification",
     )
     clocks = ["first_collective_ms", "collective_ms"]

@@ -13,7 +13,7 @@ import g520_verify
 import g521_verify
 import g533_windows
 import g534_stats
-from g1_verify import LAYERS, require
+from g1_verify import require
 from g2_verify import LOCAL, _device, _read, _traffic
 from g5_plan import details, trial_dir
 from g5_verify import check_wake
@@ -23,6 +23,7 @@ from g512_verify import PREFIX
 from g513_verify import verify_repeats
 from g514_verify import _transport
 from g534_plan import ORDERS
+from g535_model import profile
 
 
 def _options(*rows):
@@ -76,6 +77,7 @@ def _prepare(folder, spec, trial, route, worker, turns, residents, active):
             and row["request"] == worker["request"]
             and row["prime_request"] == prime
             and row["prefix_sha256"] is None
+            and type(row["warm_calls"]) is int
             and row["warm_calls"] == row["transport"]["data_calls"] + len(helpers)
             and "g515" not in row,
             "Wrong G5.34 prefix, rank or append traffic",
@@ -92,7 +94,8 @@ def _prepare(folder, spec, trial, route, worker, turns, residents, active):
             and ready["request"] == prime
             and ready["prefix_sha256"] is None
             and ready["transport"] == row["transport"]
-            and row["retained_layers"] == LAYERS
+            and type(row["retained_layers"]) is int
+            and row["retained_layers"] == profile(spec).layers
             and type(start) is int
             and type(seen) is int
             and owner["warm_start_ns"]
@@ -177,6 +180,8 @@ def _observe(root, spec, pool, trial, residents, active, task):
 
 
 def verify(root):
+    if _read(root / "plan.json").get("g535_moe"):
+        raise ValueError("Use g535_verify.py for Qwen3-30B-A3B")
     return verify_repeats(
         root,
         "G534",

@@ -21,8 +21,9 @@ from g2_worker import execution as append_execution
 from g5_link import group_link
 from g5_plan import details, resolve, topology, trial_dir, trials, wake_id, wake_prompt
 from g5_sweeps import CHUNK_STEPS, WIDTH_STAGES, chunk_stage, fixed_width, phase_sweep
+from g535_model import MOE
 from vllm.config import set_current_vllm_config
-from vllm.forward_context import set_forward_context
+from vllm.forward_context import get_forward_context, set_forward_context
 
 from vllm_ascend.ops.rotary_embedding import update_cos_sin
 from vllm_ascend.worker.worker import NPUWorker
@@ -216,6 +217,57 @@ class ChunkAppend(ReadbackControl):
         return self.record["chunk_index"] + 1 < self.record["chunks"]
 
 
+class _MoeGroupForward(execution.GroupForward):
+    @contextmanager
+    def installed(self, layers):
+        # MRv2 set up the owner's context for the complete scheduler allocation.
+        # Run local experts on decode rows plus one shard. Preserve the logical
+        # attention metadata and restore the original context before sampling.
+        ctx = get_forward_context()
+        original = ctx.additional_kwargs
+        local = dict(original, num_tokens=self.rows, max_tokens_across_dp=self.rows, padded_num_tokens=self.rows)
+        if original.get("mc2_mask") is not None:
+            local["mc2_mask"] = original["mc2_mask"][: self.rows]
+        ctx.additional_kwargs = local
+        try:
+            with super().installed(layers):
+                yield
+        finally:
+            ctx.additional_kwargs = original
+
+
+class _MoeAppend(ReadbackControl):
+    architecture = MOE.architecture
+
+    def make_forward(self, batch):
+        return _MoeGroupForward(batch, self.channel, self.layout, self.record["width"])
+
+
+def _check_moe_replica(model, config):
+    """Validate all ranks before opening the KV wire, including standby-only helpers."""
+    require(
+        type(model).__name__ == MOE.architecture
+        and not config.parallel_config.enable_expert_parallel
+        and model.config.num_experts == 128
+        and model.config.num_experts_per_tok == 8
+        and model.config.moe_intermediate_size == 768
+        and model.config.hidden_size == MOE.hidden
+        and len(model.model.layers) == MOE.layers,
+        "G5.35 expects a full Qwen3-30B-A3B replica with local experts",
+    )
+    for block in model.model.layers:
+        attn = block.self_attn
+        require(
+            attn.num_heads == MOE.query_heads
+            and attn.num_kv_heads == MOE.kv_heads
+            and attn.head_dim == MOE.dim
+            and attn.q_size == MOE.query_heads * MOE.dim
+            and attn.kv_size == MOE.kv_heads * MOE.dim
+            and getattr(block.mlp, "experts", None) is not None,
+            "Unexpected G5.35 QKV partition or dense feed-forward layer",
+        )
+
+
 class _AppendPrefix:
     """G5.24 transfers KV only after MixedAppend validates the live batch and retained prefix pages."""
 
@@ -312,6 +364,8 @@ class G5Worker(G2Worker):
             if _projection_probes(self._spec):
                 self._active_spec.update(g54_trial=trial, g54_width=self._pool.rules[trial["suffix"]])
         self._cfg = replace(G1, half=trial["suffix"] // 2)
+        if self._spec.get("g535_moe"):
+            self._cfg = replace(self._cfg, layers=MOE.layers, kv_heads=MOE.kv_heads, dim=MOE.dim, hidden=MOE.hidden)
         self._g2_folder = self._g2_root = trial_dir(root, trial)
         self._g2_stack = ExitStack()
         self._g2_step = self._g2_channel = self._wire = None
@@ -445,6 +499,8 @@ class G5Worker(G2Worker):
         prefix = self._prefix_options()
         hot = self._hot_options()
         state = owner_state(self, plan["model"])
+        if self._spec.get("g535_moe"):
+            _check_moe_replica(model, self.vllm_config)
         layers = attention_layers(model, self._cfg)
         pages = layout_checks.check_prime(metadata, layers, self._cfg)
         if prefix.get("prefix_phase") == "append":
@@ -568,6 +624,8 @@ class G5Worker(G2Worker):
             req, peers = admit(output, armed, cfg)
             actual = output.num_scheduled_tokens[req.req_id]
             step_type = ReadbackControl if _readback_control(self._spec) else GroupAppend
+            if self._spec.get("g535_moe"):
+                step_type = _MoeAppend
         require(
             resolve(self._pool, trial, actual) == self._route and route.owner == self._device,
             "Actual append changed groups",
@@ -700,7 +758,10 @@ class G5Worker(G2Worker):
         phase = prefix.pop("prefix_phase", None)
         state = owner_state(self, plan["model"])
         model = self.model_runner.get_model()
-        require(type(model).__name__ == "Qwen3ForCausalLM", "Unexpected helper model")
+        if self._spec.get("g535_moe"):
+            _check_moe_replica(model, self.vllm_config)
+        else:
+            require(type(model).__name__ == "Qwen3ForCausalLM", "Unexpected helper model")
         save(
             folder / f"join-{device}.json",
             dict(
