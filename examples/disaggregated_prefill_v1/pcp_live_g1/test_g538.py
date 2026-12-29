@@ -20,6 +20,7 @@ import g536_verify
 import g538_stats
 import g538_verify
 import launch_g5
+import review_g538
 from g5_plan import resolve, save, topology, trial_dir, trials
 from g536_config import four_streams_only
 from test_g3_sizes import KV_MIB
@@ -199,6 +200,14 @@ class TestG538(unittest.TestCase):
                         self.assertEqual(set(cell["by_owner"]), {"7"})
                         self.assertEqual(cell["timing"]["bg_tpot_mean_ms"]["pairs"], 12)
                 self.assertIn("TPOT", g538_stats.review(report))
+                summary, pairs = review_g538.review(report)
+                self.assertEqual(summary["counts"]["audit_tensors"], 12 * 96)
+                self.assertEqual(len(pairs), 24)
+                for pair in pairs:
+                    self.assertAlmostEqual(
+                        pair["span_saved_after_warm_ms"],
+                        (pair["native_tpot_ms"] - pair["pcp_tpot_ms"]) * 127 - pair["extra_warm_ms"],
+                    )
                 with self.assertRaises(ValueError):
                     g538_stats.review(dict(report, g538_four_streams=False, g538_single_owner=False))
                 folder = root / "graph"
@@ -266,6 +275,12 @@ class TestG538(unittest.TestCase):
         self.assertEqual((report["status"], report["trials"]), ("G538_SMOKE_REVIEW", 41))
         self.assertEqual(report["memory"]["owner_blocks"], 148)
         self.assertEqual((report["warmup_trials"], report["timing_trials"], report["audit_trials"]), (15, 20, 5))
+        self.assertEqual(review_g538.review(report)[0]["matched_pairs"], 10)
+        with (
+            patch.dict(report["cases"][0]["arms"]["audit"]["readback"], checked_tensors=0),
+            self.assertRaisesRegex(ValueError, "independent audit"),
+        ):
+            review_g538.review(report)
         block = report["by_background"]["4"]
         self.assertEqual(block["matched_seeds"], [39987])
         self.assertEqual(set(block["by_length"]), set(map(str, LENGTHS)))
