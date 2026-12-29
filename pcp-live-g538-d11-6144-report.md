@@ -16,7 +16,7 @@
 
 - 16 路数据是此前缺失的一格：旧的双发起卡配置在 trial 001 的 D6 助手 QKV 投影 OOM（申请 22 MiB、free 39.02 MiB、已分配 59.92 GiB）
 - 单发起卡后 D6 只当助手：KV 池 132 块（而非 168 块）、不捕获解码图，释放约 432 MiB KV 与图缓存，正好越过该点
-- 精度：两种负载 append 均 `12/12 both_correct`、`lost=0`；reuse 可比 2/2 正确，其余 10 个因泄露排除
+- 精度：两种负载 append 均 `12/12 both_correct`、`lost=0`；reuse 每种负载 6/6 可比且一致（合计 12/12）
 - `warm_plus_ttft`：4 路 −302.9 ms、16 路 −305.4 ms
 
 ## 配置
@@ -44,7 +44,7 @@
 ## 精度
 
 - append：4 路与 16 路均 12/12 判分正确，`lost=gained=0`
-- reuse：各 2/2 正确，10 个因 `reuse_leaked` 排除（预期）
+- reuse：4 路与 16 路各有 6 个可比比较，全部一致（12/12）；不可比的因 `reuse_leaked` 排除（预期）
 - `review_reasons`：`bg16_u6144_reuse_excluded`、`bg4_u6144_reuse_excluded`、`bg4_u6144_trajectory_changed`、`diagnostic_only`、`single_owner`
 
 ## 限制
