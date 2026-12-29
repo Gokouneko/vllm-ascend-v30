@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import os
 import tempfile
 import unittest
 from contextlib import asynccontextmanager, redirect_stderr, redirect_stdout
@@ -17,7 +18,7 @@ import launch_g1
 
 SHADOW = Path(__file__).resolve().parents[1] / "pcp_shadow"
 if not SHADOW.is_dir():
-    SHADOW = launch_g1.SITE
+    SHADOW = Path(os.environ.get("EXP") or launch_g1.SITE)
 
 
 class Session:
