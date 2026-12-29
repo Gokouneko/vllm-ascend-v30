@@ -55,6 +55,7 @@ def check_checkpoint(plan):
 
 def verify(root, *, g536=False):
     plan = _read(root / "plan.json")
+    require(not plan.get("g538_sweep"), "Use g538_verify.py on the G5.38 parent directory")
     require(not plan.get("g537_frequency"), "Use g537_verify.py on the G5.37 parent directory")
     require(plan.get("g536_graph", False) is g536, "Use g536_verify.py on the parent of both G5.36 deployments")
     checkpoint = check_checkpoint(plan)

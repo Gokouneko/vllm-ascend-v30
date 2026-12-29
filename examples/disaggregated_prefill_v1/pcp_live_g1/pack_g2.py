@@ -18,6 +18,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--g537", action="store_const", const="g537", dest="version", help="Repeated PCP4 appends")
+    variants.add_argument("--g538", action="store_const", const="g538", dest="version", help="PCP4 append lengths")
     variants.add_argument("--g21", action="store_const", const="g21", dest="version", help="Bundle G2.1")
     variants.add_argument("--g22", action="store_const", const="g22", dest="version", help="Bundle G2.2")
     variants.add_argument("--g3", action="store_const", const="g3", dest="version", help="Bundle G3")

@@ -16,55 +16,9 @@ from g5_verify import check_step
 from g51_verify import _residency
 from g510_verify import _links
 from g514_verify import _transport
-from g535_verify import check_checkpoint
-from g536_config import capture_sizes, decoder_mode, kv_bytes, memory_plan
-from g536_verify import check_receipt
+from g535_model import MAX_LEN
+from g536_verify import check_graph_services, check_receipt
 from g537_plan import APPEND_OUTPUT, BG_INPUT, BG_OUTPUT
-
-
-def _services(folder, spec, jobs):
-    require(
-        spec["deployment_order"] == ["graph"]
-        and spec["g536_mode"] == "graph"
-        and not (folder / "failure.json").exists(),
-        "Incomplete G5.37 graph deployment",
-    )
-    check_checkpoint(spec)
-    memory = spec["g536_memory"]
-    require(memory == memory_plan(jobs, memory["hccl_mb"]), "Wrong G5.37 memory profile")
-    commands = _read(folder / "commands.json")
-    p, device, _ = commands["prefiller"]
-    require(device == spec["p_device"] and "--enforce-eager" in p, "Wrong G5.37 prefiller")
-    for device in spec["devices"]:
-        cmd, visible, _ = commands[f"d{device}"]
-
-        def arg(name, cmd=cmd):
-            require(cmd.count(name) == 1, f"Missing or repeated {name}")
-            return cmd[cmd.index(name) + 1]
-
-        graph = decoder_mode("graph", memory, device) == "graph"
-        require(
-            visible == device
-            and arg("--worker-cls") == "g537_worker.G537Worker"
-            and arg("--kv-cache-memory-bytes") == str(kv_bytes(memory, device))
-            and arg("--block-size") == "128"
-            and arg("--max-num-batched-tokens") == "8192"
-            and arg("--dtype") == "bfloat16"
-            and "--no-async-scheduling" in cmd
-            and json.loads(arg("--additional-config"))["scheduler_config"]["decoder_append_prefill_enable"] is True
-            and ("--enforce-eager" in cmd) != graph
-            and ("--compilation-config" in cmd) == graph,
-            "Wrong G5.37 D service, capacity or execution mode",
-        )
-        if graph:
-            cfg = json.loads(arg("--compilation-config"))
-            require(
-                cfg["mode"] == 0
-                and cfg["cudagraph_mode"] == "FULL_DECODE_ONLY"
-                and cfg["decode_cudagraph_capture_request_sizes"] == capture_sizes(spec.get("g535_smoke", False))
-                and cfg["prefill_cudagraph_capture_token_sizes"] == [],
-                "Wrong G5.37 graph config",
-            )
 
 
 def _readback(worker, trial):
@@ -135,7 +89,8 @@ def verify(root):
     folder = root / "graph"
     spec = _read(folder / "plan.json")
     jobs = trials(spec)
-    _services(folder, spec, jobs)
+    require(spec.get("g537_frequency") is True, "Expected G5.37 archive")
+    check_graph_services(folder, spec, jobs, worker="g537_worker.G537Worker", max_len=MAX_LEN)
     active, residents = {}, {}
     rows = [verify_trial(folder, spec, t, residents=residents, active=active)[0] for t in jobs]
     require(not active and len({pid for pid, _ in residents.values()}) == 4, "Incomplete resident group lifecycle")

@@ -33,7 +33,7 @@ def _current(folder, devices):
     if not isinstance(trial, dict):
         return {}
     current = {}
-    for key in ("index", "owner", "background"):
+    for key in ("index", "owner", "background", "suffix"):
         value = trial.get(key)
         if type(value) is int and 0 <= value < 65536 and (key != "owner" or value in devices):
             current[key] = value

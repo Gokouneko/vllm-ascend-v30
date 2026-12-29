@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Run successive G5.36 deployments or the single G5.37 graph deployment."""
+"""Run successive G5.36 deployments or the G5.37/38 graph-only experiments."""
 
 import copy
 import uuid
@@ -16,10 +16,12 @@ def compare(args, deploy):
     label = "G536_SMOKE" if smoke else "G536"
     order = ["graph", "eager"] if getattr(args, "graph_first", False) else ["eager", "graph"]
     frequency = getattr(args, "g537_frequency", False)
-    if frequency:
-        from g537_plan import sequence
+    sweep = getattr(args, "g538_sweep", False)
+    if frequency or sweep:
+        from g5_plan import trials
 
-        label, order, total = ("G537_SMOKE" if smoke else "G537"), ["graph"], len(sequence(vars(args)))
+        label = ("G538" if sweep else "G537") + ("_SMOKE" if smoke else "")
+        order, total = ["graph"], len(trials(vars(args)))
     else:
         total = 24 if smoke else 370
     print(f"{label} order={','.join(order)} total_trials={total} decode_sizes={capture_sizes(smoke)}")
@@ -44,7 +46,9 @@ def compare(args, deploy):
         if args.dry_run:
             return 0
         stage = "verify"
-        if frequency:
+        if sweep:
+            from g538_verify import verify
+        elif frequency:
             from g537_verify import verify
         else:
             from g536_verify import verify
@@ -63,6 +67,10 @@ def compare(args, deploy):
             save(args.out / "summary.json", failure)
             save(args.out / "failure.json", dict(**failure, error=str(exc)))
         raise
+    if sweep:
+        from g538_stats import table
+
+        print(table(report))
     for path in result_files(args.out, stage=label.lower()):
         print(path)
     print(report["status"], args.out / "summary.json")

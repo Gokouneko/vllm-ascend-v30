@@ -15,9 +15,10 @@ def memory_plan(sequence, hccl_mb):
     """Use actual initiators, including remapped device IDs and the single-owner smoke."""
     if type(hccl_mb) is not int or not 1 <= hccl_mb <= HCCL_MB:
         raise ValueError("Expected a positive HCCL_BUFFSIZE up to 80 MB")
-    # During the mixed step the main sequence needs 97 blocks, plus
-    # 384 / 128 = 3 per background stream in both G5.36 and G5.37. The service with
-    # max_model_len=16384 must still fit 128 blocks, even on a helper.
+    # Main sequence, one decode block, three per background stream and
+    # seven spare. 132 also accommodates the largest reuse on a helper.
+    longest = max(t["suffix"] if t.get("g538_sweep") else 4096 for t in sequence)
+    main_blocks = (8192 + longest) // 128 + 1
     load = max(t["background"] for t in sequence)
     owners = sorted({t["owner"] for t in sequence})
     if load not in (4, 16) or not owners:
@@ -25,7 +26,7 @@ def memory_plan(sequence, hccl_mb):
     return dict(
         owners=owners,
         hccl_mb=hccl_mb,
-        owner_blocks=max(132, 97 + 3 * load + 7),
+        owner_blocks=max(132, main_blocks + 3 * load + 7),
         helper_blocks=132,
         block_bytes=BLOCK_BYTES,
         audit_reference="cpu",

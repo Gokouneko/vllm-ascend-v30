@@ -13,7 +13,7 @@ import g536_stats
 from g1_verify import require
 from g2_verify import _read
 from g5_plan import trial_dir, trials
-from g536_config import capture_sizes, configure_services, kv_bytes, memory_plan
+from g536_config import capture_sizes, configure_services, decoder_mode, kv_bytes, memory_plan
 
 
 def check_receipt(folder, spec, trial):
@@ -57,6 +57,61 @@ def validate_receipt(row, spec, trial, name):
                 f"Missing or unexpected G5.36 graph replay for {name}",
             )
     return row
+
+
+def check_graph_services(folder, spec, jobs, *, worker, max_len):
+    """Validate an isolated graph deployment, including eager-only helpers."""
+    require(
+        spec["deployment_order"] == ["graph"]
+        and spec["g536_mode"] == "graph"
+        and not (folder / "failure.json").exists(),
+        "Incomplete graph deployment",
+    )
+    g535_verify.check_checkpoint(spec)
+    memory = spec["g536_memory"]
+    require(memory == memory_plan(jobs, memory["hccl_mb"]), "Wrong memory profile")
+    commands = _read(folder / "commands.json")
+    p, device, _ = commands["prefiller"]
+    require(
+        device == spec["p_device"]
+        and "--enforce-eager" in p
+        and p[p.index("--max-model-len") + 1] == str(max_len)
+        and p[p.index("--max-num-batched-tokens") + 1] == "8192",
+        "Wrong prefiller",
+    )
+    for device in spec["devices"]:
+        cmd, visible, _ = commands[f"d{device}"]
+
+        def arg(name, cmd=cmd):
+            require(cmd.count(name) == 1, f"Missing or repeated {name}")
+            return cmd[cmd.index(name) + 1]
+
+        graph = decoder_mode("graph", memory, device) == "graph"
+        require(
+            visible == device
+            and arg("--worker-cls") == worker
+            and arg("--kv-cache-memory-bytes") == str(kv_bytes(memory, device))
+            and arg("--block-size") == "128"
+            and arg("--max-num-batched-tokens") == str(spec["budget"])
+            and arg("--max-model-len") == str(max_len)
+            and "--long-prefill-token-threshold" not in cmd
+            and "--enable-prefix-caching" in cmd
+            and arg("--dtype") == "bfloat16"
+            and "--no-async-scheduling" in cmd
+            and json.loads(arg("--additional-config"))["scheduler_config"]["decoder_append_prefill_enable"] is True
+            and ("--enforce-eager" in cmd) != graph
+            and ("--compilation-config" in cmd) == graph,
+            "Wrong D service, capacity or execution mode",
+        )
+        if graph:
+            cfg = json.loads(arg("--compilation-config"))
+            require(
+                cfg["mode"] == 0
+                and cfg["cudagraph_mode"] == "FULL_DECODE_ONLY"
+                and cfg["decode_cudagraph_capture_request_sizes"] == capture_sizes(spec.get("g535_smoke", False))
+                and cfg["prefill_cudagraph_capture_token_sizes"] == [],
+                "Wrong graph config",
+            )
 
 
 def _plans(root):

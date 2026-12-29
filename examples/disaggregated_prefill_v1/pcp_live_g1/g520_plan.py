@@ -3,7 +3,7 @@
 
 from g1_verify import require
 from g5_plan import topology
-from g5_sweeps import TRIGGER_LOADS
+from g5_sweeps import MOE_LENGTHS, TRIGGER_LOADS
 from g58_plan import CASES
 from g59_plan import check_retrieval, retrieval_trial
 from g513_plan import ABBA, BAAB
@@ -20,7 +20,11 @@ def projection_settings(trial):
             trial.get("g534_control") is True
             and trial.get("g531_trigger") is True
             and trial.get("prepare_only") is prepare
-            and trial["suffix"] == 4096
+            and (
+                (not prepare and trial.get("g535_moe") is True and trial["suffix"] in MOE_LENGTHS)
+                if trial.get("g538_sweep") is True
+                else trial["suffix"] == 4096
+            )
             and trial["background"] in LOADS
             and (not prepare or trial["variant"] == trial["check"] == trial["prefix_method"] == "native"),
             "G5.34 preparation-only control requires a matching local slot and load",

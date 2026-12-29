@@ -71,6 +71,12 @@ def parse(argv=None):
     )
     p.add_argument("--g535-moe", action="store_true", default=argparse.SUPPRESS, help="Use Qwen3-30B-A3B BF16 replicas")
     p.add_argument(
+        "--g538-sweep",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="G5.38 matched graph-only PCP4 across append lengths (optional --lengths 2048,3072,4096,6144,8192)",
+    )
+    p.add_argument(
         "--g537-frequency",
         action="store_true",
         default=argparse.SUPPRESS,
@@ -93,7 +99,7 @@ def parse(argv=None):
         dest="g535_smoke",
         action="store_true",
         default=argparse.SUPPRESS,
-        help="G5.35/36, run one 4096-token control block per deployment",
+        help="Use the single-owner smoke matrix with four background decodes",
     )
     p.add_argument("--gpu-memory-utilization", type=float, default=argparse.SUPPRESS, help="G5.35/36 replica fraction")
     p.add_argument(
@@ -147,11 +153,14 @@ def parse(argv=None):
     p.set_defaults(experiment="G5", served_name="qwen", async_scheduling=False, connector="v1", wake_match=WAKE_MATCH)
     a = p.parse_args(argv)
     frequency = getattr(a, "g537_frequency", False)
-    if frequency:
+    sweep = getattr(a, "g538_sweep", False)
+    if sweep and frequency:
+        p.error("Select either G5.37 frequency or G5.38 lengths")
+    if frequency or sweep:
         if not (getattr(a, "g536_graph", False) and getattr(a, "g536_low_memory", False)) or getattr(
             a, "graph_first", False
         ):
-            p.error("G5.37 requires --g536-graph --low-memory and runs only graph mode, omit --graph-first")
+            p.error("G5.37/38 require --g536-graph --low-memory and run only graph mode, omit --graph-first")
         a.g536_mode = "graph"
     if a.bg_output is None:
         a.bg_output = 256 if frequency else 128
@@ -179,6 +188,20 @@ def parse(argv=None):
             p.error("--g534-control requires --g531-trigger without --g532-confirm")
         if a.seed is None:
             a.seed = CONTROL_SEED
+        if sweep:
+            from g5_sweeps import MOE_LENGTHS
+            from g538_plan import model_len
+            from g538_plan import rules as length_rules
+
+            if a.lengths is None:
+                a.lengths = list(MOE_LENGTHS)
+            try:
+                selected_rules = length_rules(a.lengths)
+            except ValueError as exc:
+                p.error(str(exc))
+            if a.rules is None:
+                a.rules = selected_rules
+            a.g538_max_len = model_len(a.lengths)
         if a.rules is None:
             a.rules = CONTROL_RULES
         if a.lengths is None:
@@ -323,11 +346,11 @@ def parse(argv=None):
     if not a.dry_run and not (a.model / "config.json").is_file():
         p.error(f"Missing {a.model}/config.json")
     if getattr(a, "g535_moe", False):
-        from g535_model import inspect_model
+        from g535_model import MAX_LEN, inspect_model
 
         if not a.dry_run or (a.model / "config.json").exists():
             try:
-                a.g535_checkpoint = inspect_model(a.model)
+                a.g535_checkpoint = inspect_model(a.model, max_len=getattr(a, "g538_max_len", MAX_LEN))
             except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
                 p.error(f"G5.35 model check failed: {exc}")
     for module in ("run", "bench", "report", "check_env"):
@@ -376,9 +399,11 @@ def services(a):
         proxy[proxy.index("--decoder-ports") + 1] = str(port)
         result[f"proxy{device}"] = (proxy, None, f"http://{run.HOST}:{proxy_port(a, device)}/healthcheck")
     if getattr(a, "g535_moe", False):
-        from g535_model import configure_services
+        from g535_model import MAX_LEN, configure_services
 
-        configure_services(result, getattr(a, "gpu_memory_utilization", None))
+        configure_services(
+            result, getattr(a, "gpu_memory_utilization", None), max_len=getattr(a, "g538_max_len", MAX_LEN)
+        )
     if getattr(a, "g536_graph", False):
         import g536_config
 
@@ -578,9 +603,10 @@ def run_matrix(a, sequence, pool):
                 check_receipt(folder, vars(a), trial)
             save(folder / "checked.json", record)
             if getattr(a, "g536_low_memory", False) and trial["warmup"] and not sequence[trial["index"] + 1]["warmup"]:
-                print(f"G536_MEMORY_WARMUP_OK mode={a.g536_mode} trials={trial['index'] + 1}", flush=True)
+                stage = "G538" if getattr(a, "g538_sweep", False) else "G536"
+                print(f"{stage}_MEMORY_WARMUP_OK mode={a.g536_mode} trials={trial['index'] + 1}", flush=True)
     if chunk_stage(vars(a)) or getattr(a, "g536_graph", False):
-        # The parent verifies the two deployments together after releasing all services.
+        # Verify from the parent directory after releasing the deployment's services.
         return None
     return verify(a.out)
 
@@ -641,7 +667,9 @@ def run_deployment(a):
     )
     if spec.get("g530_profile"):
         label = "G530"
-    if spec.get("g537_frequency"):
+    if spec.get("g538_sweep"):
+        label = "G538_SMOKE" if spec.get("g535_smoke") else "G538"
+    elif spec.get("g537_frequency"):
         label = "G537_SMOKE" if spec.get("g535_smoke") else "G537"
     elif spec.get("g536_graph"):
         label = ("G536_SMOKE_" if spec.get("g535_smoke") else "G536_") + a.g536_mode.upper()
@@ -705,12 +733,20 @@ def run_deployment(a):
     if a.g521:
         print("G5.21 original projections, 16 streams: 20 warm-up, 144 timing, 48 audit and 3 drain trials")
     if spec.get("g535_moe"):
-        stage_name = "G5.37" if spec.get("g537_frequency") else "G5.36" if spec.get("g536_graph") else "G5.35"
+        stage_name = f"G5.{label[2:4]}"
         print(f"{stage_name} Qwen3-30B-A3B BF16, 48 layers, 32 query / 4 KV heads, TP=1, local experts, 768 MiB prefix")
         print("Each P/D device holds a full replica (~56.9 GiB for weights alone).")
         if "g535_checkpoint" not in spec:
             print("Preview only. The local checkpoint has not been checked.")
-        if spec.get("g537_frequency"):
+        if spec.get("g538_sweep"):
+            print(
+                f"Single-step PCP4 lengths={a.lengths} background={sorted({t['background'] for t in sequence})} "
+                f"max_model_len={a.g538_max_len} D_budget={a.budget} "
+                f"warmup={sum(t['warmup'] for t in sequence)} "
+                f"timing={sum(not t['warmup'] and not t['prefix_audit'] for t in sequence)} "
+                f"audits={sum(not t['warmup'] and t['slot'] == 'audit' for t in sequence)} drain=1"
+            )
+        elif spec.get("g537_frequency"):
             print(
                 f"Shared prefix, independent 4096-token branches: {sorted({t['injections'] for t in sequence})}, "
                 f"background={sorted({t['background'] for t in sequence})}, "

@@ -51,7 +51,7 @@ MAX_LEN = 16384
 WEIGHT_BYTES = 61_064_245_248
 
 
-def check_config(cfg):
+def check_config(cfg, *, max_len=MAX_LEN):
     require(isinstance(cfg, dict), "Expected a Qwen3-30B-A3B config.json object")
     for name, expected in EXPECTED.items():
         require(cfg.get(name) == expected, f"G5.35 expects Qwen3-30B-A3B {name}={expected}, got {cfg.get(name)!r}")
@@ -66,8 +66,8 @@ def check_config(cfg):
         cfg.get("decoder_sparse_step", 1) == 1
         and not cfg.get("mlp_only_layers")
         and not cfg.get("use_sliding_window")
-        and (cfg.get("max_position_embeddings") or 0) >= MAX_LEN,
-        "G5.35 expects MoE throughout and full attention for at least 16384 positions",
+        and (cfg.get("max_position_embeddings") or 0) >= max_len >= MAX_LEN,
+        f"Qwen3 MoE requires full attention for at least {max_len} positions",
     )
 
 
@@ -100,11 +100,11 @@ def _weight_files(model):
     return len(weights)
 
 
-def inspect_model(model):
+def inspect_model(model, *, max_len=MAX_LEN):
     """Check the local model without importing vLLM or loading any weights."""
     model = Path(model)
     raw = (model / "config.json").read_bytes()
-    check_config(json.loads(raw))
+    check_config(json.loads(raw), max_len=max_len)
     tok = model / "tokenizer.json"
     require(tok.is_file() and tok.stat().st_size > 0, f"Missing or empty {tok}")
     return dict(
@@ -117,11 +117,12 @@ def inspect_model(model):
         prefix_bytes=8192 * MOE.kv_bytes_per_token,
         tp=1,
         expert_parallel=False,
+        **({"checked_max_len": max_len} if max_len != MAX_LEN else {}),
         **EXPECTED,
     )
 
 
-def configure_services(commands, utilization):
+def configure_services(commands, utilization, *, max_len=MAX_LEN):
     """Each P/D runs its own complete MoE replica. Only the decoder prefix group spans cards."""
     for cmd, device, _ in commands.values():
         if device is None:
@@ -129,7 +130,7 @@ def configure_services(commands, utilization):
         for arg, value in (("--tensor-parallel-size", "1"), ("--data-parallel-size", "1"), ("--dtype", "bfloat16")):
             require(cmd[cmd.index(arg) + 1] == value, f"Unexpected G5.35 service {arg}")
         require("--enable-expert-parallel" not in cmd, "G5.35 uses local experts")
-        for arg, value in (("--max-model-len", MAX_LEN), ("--max-num-seqs", 24)):
+        for arg, value in (("--max-model-len", max_len), ("--max-num-seqs", 24)):
             cmd[cmd.index(arg) + 1] = str(value)
         if utilization is not None:
             cmd.extend(["--gpu-memory-utilization", str(utilization)])
@@ -140,7 +141,9 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", type=Path)
+    parser.add_argument("--max-model-len", type=int, default=MAX_LEN)
+    args = parser.parse_args()
     try:
-        print(json.dumps(inspect_model(parser.parse_args().model), indent=2))
+        print(json.dumps(inspect_model(args.model, max_len=args.max_model_len), indent=2))
     except (ValueError, OSError, KeyError, TypeError, IndexError, AttributeError) as exc:
         parser.error(str(exc))
