@@ -97,8 +97,13 @@ class TestG536(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unexpected"):
             g536_verify.check_receipt(self.root.parent, dict(spec, g536_mode="eager"), trial)
 
-    def replay(self, smoke):
-        args = _parse(self.root, *GRAPH, *(["--smoke", "--graph-first"] if smoke else []))
+    def replay(self, smoke, low_memory=False):
+        flags = ["--smoke"] if smoke else []
+        if smoke or low_memory:
+            flags.append("--graph-first")
+        if low_memory:
+            flags.append("--low-memory")
+        args = _parse(self.root, *GRAPH, *flags)
         args.dry_run = False
         args.g535_checkpoint = dict(
             **g535_model.EXPECTED,
@@ -118,6 +123,14 @@ class TestG536(unittest.TestCase):
             spec = _load(a.out / "plan.json")
             for job in trials(spec):
                 simulate_moe(a.out, spec, job)
+                if low_memory and job["mode"] == "C":
+                    path = trial_dir(a.out, job) / "worker.json"
+                    worker = _load(path)
+                    worker["g512"].update(
+                        reference_storage="cpu" if job["prefix_audit"] else "none",
+                        retained_tensors=96 if job["prefix_audit"] else 0,
+                    )
+                    save(path, worker)
                 row = receipt(job, a.g536_mode == "graph", smoke)
                 save(trial_dir(a.out, job) / "g536.json", row)
             return 0
@@ -136,6 +149,27 @@ class TestG536(unittest.TestCase):
         label = "G536_SMOKE" if smoke else "G536"
         self.assertEqual(report["status"], label + "_REVIEW")
         self.assertEqual(report["trials"], 24 if smoke else 370)
+        if low_memory:
+            self.assertEqual(report["memory"], args.g536_memory)
+            for dep in report["deployments"].values():
+                for case in dep["cases"]:
+                    self.assertEqual(case["arms"]["audit"]["readback"]["reference_storage"], "cpu")
+                    self.assertEqual(case["arms"]["pcp1"]["readback"]["retained_tensors"], 0)
+            audit = trials(vars(args))[1]
+            path = trial_dir(self.root / "eager", audit) / "worker.json"
+            worker = _load(path)
+            worker["g512"]["reference_storage"] = "none"
+            save(path, worker)
+            with (
+                patch.object(g59_inputs, "_tokenizer", return_value=tokenizer),
+                patch.object(g59_inputs, "score", return_value=True),
+                self.assertRaisesRegex(ValueError, "readback control"),
+            ):
+                g536_verify.verify(self.root)
+            worker["g512"]["reference_storage"] = "cpu"
+            save(path, worker)
+        else:
+            self.assertNotIn("memory", report)
         for load, block in report["comparison"]["by_background"].items():
             tpot = block["timing"]["bg_tpot_mean_ms"]
             for contrast in ("C-A", "D-B"):
@@ -169,3 +203,9 @@ class TestG536(unittest.TestCase):
 
     def test_full(self):
         self.replay(False)
+
+    def test_full_low_memory(self):
+        self.replay(False, low_memory=True)
+
+    def test_smoke_low_memory(self):
+        self.replay(True, low_memory=True)

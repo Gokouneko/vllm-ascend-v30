@@ -90,6 +90,13 @@ def parse(argv=None):
         help="G5.35/36, run one 4096-token control block per deployment",
     )
     p.add_argument("--gpu-memory-utilization", type=float, default=argparse.SUPPRESS, help="G5.35/36 replica fraction")
+    p.add_argument(
+        "--low-memory",
+        dest="g536_low_memory",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="G5.36 only, bound decoder KV and HCCL buffers and keep audit references on CPU",
+    )
     variants.add_argument("--g525", action="store_true", help="Compare 4096/8192 with prime and append PCP4")
     variants.add_argument("--g524", action="store_true", help="Compare prime and append prefix transfer on PCP4")
     variants.add_argument("--g523", action="store_true", help="Compare 2048/3072/4096 on the same two owners")
@@ -137,6 +144,10 @@ def parse(argv=None):
     if getattr(a, "g536_graph", False):
         if not getattr(a, "g535_moe", False):
             p.error("--g536-graph requires --g535-moe")
+        if getattr(a, "g536_low_memory", False) and not hasattr(a, "gpu_memory_utilization"):
+            a.gpu_memory_utilization = 0.975
+    elif getattr(a, "g536_low_memory", False):
+        p.error("--low-memory requires --g536-graph")
     elif getattr(a, "graph_first", False):
         p.error("--graph-first requires --g536-graph")
     if getattr(a, "g535_moe", False):
@@ -282,6 +293,11 @@ def parse(argv=None):
         require(min(a.startup_timeout, a.timeout, a.seed) > 0, "Timeouts and seed must be positive")
         require((a.g520 or 1 <= a.background <= 16) and 32 < a.bg_output <= 24320, "Invalid background or bg-output")
         sequence = trials(vars(a))
+        if getattr(a, "g536_low_memory", False):
+            from g536_config import HCCL_MB, memory_plan
+
+            # Never increase an existing, smaller HCCL budget on a shared host.
+            a.g536_memory = memory_plan(sequence, min(HCCL_MB, int(os.getenv("HCCL_BUFFSIZE", str(HCCL_MB)))))
         if a.g51:
             g51_verify.check_plan(vars(a))
         if a.g52:
@@ -352,7 +368,9 @@ def services(a):
         import g536_config
 
         require(hasattr(a, "g536_mode"), "Select the G5.36 deployment before building services")
-        g536_config.configure_services(result, a.g536_mode, getattr(a, "g535_smoke", False))
+        g536_config.configure_services(
+            result, a.g536_mode, getattr(a, "g535_smoke", False), getattr(a, "g536_memory", None)
+        )
     return result
 
 
@@ -530,6 +548,8 @@ def run_matrix(a, sequence, pool):
 
                 check_receipt(folder, vars(a), trial)
             save(folder / "checked.json", record)
+            if getattr(a, "g536_low_memory", False) and trial["warmup"] and not sequence[trial["index"] + 1]["warmup"]:
+                print(f"G536_MEMORY_WARMUP_OK mode={a.g536_mode} trials={trial['index'] + 1}", flush=True)
     if chunk_stage(vars(a)) or getattr(a, "g536_graph", False):
         # The parent verifies the two deployments together after releasing all services.
         return None
@@ -770,6 +790,8 @@ def run_deployment(a):
             if name.startswith("d"):
                 cwd = a.out / name
                 cwd.mkdir()
+                if spec.get("g536_low_memory"):
+                    env["HCCL_BUFFSIZE"] = str(a.g536_memory["hccl_mb"])
                 env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(launch_g1.HERE), env.get("PYTHONPATH")]))
             with (a.out / f"{name}.log").open("wb") as log:
                 processes[name] = subprocess.Popen(

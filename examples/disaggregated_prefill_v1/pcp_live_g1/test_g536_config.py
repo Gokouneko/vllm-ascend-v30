@@ -3,6 +3,7 @@
 
 import io
 import json
+import os
 import sys
 import unittest
 from contextlib import redirect_stderr
@@ -26,6 +27,7 @@ class TestG536Config(unittest.TestCase):
     def test_selection_and_isolation(self):
         for flags in (
             ("--g536-graph",),
+            (*MOE, "--low-memory"),
             (*FLAGS, "--g536-graph"),
             ("--g535-moe", "--g536-graph"),
             (*MOE, "--graph-first"),
@@ -45,6 +47,35 @@ class TestG536Config(unittest.TestCase):
         parent.g536_mode = "unexpected"
         with self.assertRaisesRegex(ValueError, "eager or graph"):
             launch_g5.services(parent)
+
+    def test_low_memory(self):
+        for smoke, owners, blocks in ((True, [11], 132), (False, [6, 11], 152)):
+            with self.subTest(smoke=smoke), patch.dict(os.environ, HCCL_BUFFSIZE="200"):
+                flags = ["--low-memory", "--devices", "6,7,10,11"]
+                if smoke:
+                    flags.append("--smoke")
+                a = _parse("/unused", *GRAPH, *flags)
+                self.assertEqual(a.g536_memory["owners"], owners)
+                self.assertEqual(a.g536_memory["hccl_mb"], 80)
+                self.assertEqual(a.gpu_memory_utilization, 0.975)
+                for mode in ("eager", "graph"):
+                    a.g536_mode = mode
+                    services = launch_g5.services(a)
+                    self.assertNotIn("--kv-cache-memory-bytes", services["prefiller"][0])
+                    for d in a.devices:
+                        cmd = services[f"d{d}"][0]
+                        self.assertEqual(cmd.count("--kv-cache-memory-bytes"), 1)
+                        value = int(cmd[cmd.index("--kv-cache-memory-bytes") + 1])
+                        self.assertEqual(value, (blocks if d in owners else 132) * (12 << 20))
+                        self.assertEqual("--compilation-config" in cmd, d in owners and mode == "graph")
+                        self.assertEqual("--enforce-eager" in cmd, d not in owners or mode == "eager")
+                        self.assertEqual(cmd[cmd.index("--max-num-batched-tokens") + 1], "8192")
+        with patch.dict(os.environ, HCCL_BUFFSIZE="64"):
+            a = _parse("/unused", *GRAPH, "--low-memory", "--gpu-memory-utilization", "0.97")
+            self.assertEqual(a.g536_memory["hccl_mb"], 64)
+            self.assertEqual(a.gpu_memory_utilization, 0.97)
+        with patch.dict(os.environ, HCCL_BUFFSIZE="0"), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            _parse("/unused", *GRAPH, "--low-memory")
 
     def test_only_decoders_can_replay(self):
         for smoke, sizes in ((True, [4, 5]), (False, [4, 5, 16, 17])):

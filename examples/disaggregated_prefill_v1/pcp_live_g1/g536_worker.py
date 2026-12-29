@@ -3,13 +3,14 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import replace
 
 from g1_split import temporary_method
 from g1_verify import require
 from g1_worker import save
 from g5_worker import G5Worker
-from g536_config import capture_sizes
+from g536_config import capture_sizes, decoder_mode, kv_bytes
 
 
 def _exact(desc, size):
@@ -20,7 +21,16 @@ def runtime(worker):
     """Inspect the initialized manager, after the platform and the attention backend have resolved the mode."""
     spec, cfg = worker._spec, worker.vllm_config
     manager = worker.model_runner.cudagraph_manager
-    mode = spec["g536_mode"]
+    memory = spec.get("g536_memory")
+    mode = decoder_mode(spec["g536_mode"], memory, worker._device)
+    if memory:
+        require(
+            spec.get("g536_low_memory") is True
+            and os.environ.get("HCCL_BUFFSIZE") == str(memory["hccl_mb"])
+            and cfg.cache_config.kv_cache_memory_bytes == kv_bytes(memory, worker._device)
+            and cfg.cache_config.block_size == 128,
+            "Wrong G5.36 decoder HCCL or KV memory budget",
+        )
     require(
         spec.get("g536_graph") is True
         and spec.get("g535_moe") is True

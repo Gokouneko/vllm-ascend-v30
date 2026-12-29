@@ -13,7 +13,7 @@ import g536_stats
 from g1_verify import require
 from g2_verify import _read
 from g5_plan import trial_dir, trials
-from g536_config import capture_sizes, configure_services
+from g536_config import capture_sizes, configure_services, kv_bytes, memory_plan
 
 
 def check_receipt(folder, spec, trial):
@@ -81,16 +81,29 @@ def _plans(root):
     # Rebuild the graph commands from the archived eager deployment. This also
     # checks that model, memory budget, PR #19884 and all P/proxy options agree.
     commands = services["eager"]
+    memory = first.get("g536_memory")
+    require(
+        first.get("g536_low_memory", False) is (memory is not None)
+        and (memory is None or memory == memory_plan(trials(first), memory["hccl_mb"])),
+        "Inconsistent G5.36 memory plan",
+    )
     require(commands["prefiller"][1] == first["p_device"], "Wrong P device")
     for device in first["devices"]:
         cmd, visible, _ = commands[f"d{device}"]
+        if memory:
+            require(
+                cmd.count("--kv-cache-memory-bytes") == 1
+                and cmd[cmd.index("--kv-cache-memory-bytes") + 1] == str(kv_bytes(memory, device))
+                and cmd[cmd.index("--block-size") + 1] == "128",
+                "Wrong G5.36 decoder KV budget",
+            )
         pos = cmd.index("--worker-cls") + 1
         require(
             visible == device and cmd[pos] == "g536_worker.G536Worker" and "--no-async-scheduling" in cmd,
             "Wrong D worker or scheduler",
         )
         cmd[pos] = "g5_worker.G5Worker"
-    configure_services(commands, "graph", first.get("g535_smoke", False))
+    configure_services(commands, "graph", first.get("g535_smoke", False), memory)
     require(commands == services["graph"], "G5.36 service commands do not match")
     return plans
 
@@ -133,6 +146,7 @@ def verify(root):
         trials=sum(d["trials"] for d in deployments.values()),
         deployment_order=plans["graph"]["deployment_order"],
         gpu_memory_utilization=plans["graph"].get("gpu_memory_utilization"),
+        **({"memory": plans["graph"]["g536_memory"]} if plans["graph"].get("g536_low_memory") else {}),
         execution=evidence,
         comparison=comparison,
         deployments=deployments,

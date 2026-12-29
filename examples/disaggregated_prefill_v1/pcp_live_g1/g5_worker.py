@@ -181,23 +181,27 @@ class GroupAppend(MixedAppend):
 class ReadbackControl(GroupAppend):
     """Keep identical tensor lifetimes when comparing full and disabled diagnostic KV reads."""
 
+    def _retained_tensors(self):
+        require(
+            self.written is not None
+            and len(self.written) == len(self.layers) == self.layout.layers
+            and all(len(pair) == 2 for pair in self.written),
+            "Incomplete PCP append tensors",
+        )
+        return 2 * len(self.layers)
+
+    def _verify_append(self):
+        append_execution.verify_append_batched(self.layers, self.pages, self.written, self.layout)
+
     def check_commit(self):
         audit = self.record["g512"]
         method = audit["check"]
         require(method in (("batched", "no_readback") if self.split else ("native",)), "Wrong KV readback control")
         require(self.record["kv_checked"] is False, "Readback already completed")
-        retained = 0
-        if self.split:
-            require(
-                self.written is not None
-                and len(self.written) == len(self.layers) == self.layout.layers
-                and all(len(pair) == 2 for pair in self.written),
-                "Incomplete PCP append tensors",
-            )
-            retained = 2 * len(self.layers)
+        retained = self._retained_tensors() if self.split else 0
         start = time.monotonic_ns()
         if method == "batched":
-            append_execution.verify_append_batched(self.layers, self.pages, self.written, self.layout)
+            self._verify_append()
             self.record["kv_checked"] = True
         release = time.monotonic_ns()
         self.written = None
@@ -241,6 +245,26 @@ class _MoeAppend(ReadbackControl):
 
     def make_forward(self, batch):
         return _MoeGroupForward(batch, self.channel, self.layout, self.record["width"])
+
+
+class _LowMemoryMoeAppend(_MoeAppend):
+    """G5.36 only. Keep the original cache write, change the lifetime of its diagnostic copy."""
+
+    def make_forward(self, batch):
+        from g536_readback import OwnerReferences
+
+        forward = super().make_forward(batch)
+        audit = self.record["g512"]
+        forward.written = OwnerReferences(self.layout, audit["check"])
+        audit["reference_storage"] = forward.written.storage
+        return forward
+
+    def _retained_tensors(self):
+        require(self.written is not None, "Missing G5.36 KV references")
+        return self.written.retained_tensors(self.layers, self.record["g512"])
+
+    def _verify_append(self):
+        self.written.verify(self.layers, self.pages)
 
 
 def _check_moe_replica(model, config):
@@ -626,6 +650,8 @@ class G5Worker(G2Worker):
             step_type = ReadbackControl if _readback_control(self._spec) else GroupAppend
             if self._spec.get("g535_moe"):
                 step_type = _MoeAppend
+                if self._spec.get("g536_graph") and self._spec.get("g536_low_memory") and route.width > 1:
+                    step_type = _LowMemoryMoeAppend
         require(
             resolve(self._pool, trial, actual) == self._route and route.owner == self._device,
             "Actual append changed groups",

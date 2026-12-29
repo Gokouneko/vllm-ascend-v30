@@ -3,13 +3,51 @@
 
 import json
 
+from g535_model import MOE
+
+# A packed prefix broadcast is 64 MiB. Leave room above it, but avoid
+# reserving the default 200 MB for each direction of the resident PCP group.
+HCCL_MB = 80
+BLOCK_BYTES = 128 * MOE.kv_bytes_per_token
+
+
+def memory_plan(sequence, hccl_mb):
+    """Use actual initiators, including remapped device IDs and the single-owner smoke."""
+    if type(hccl_mb) is not int or not 1 <= hccl_mb <= HCCL_MB:
+        raise ValueError("Expected a positive HCCL_BUFFSIZE up to 80 MB")
+    # During the mixed step the main sequence needs 97 blocks, plus
+    # ceil((256 + 128) / 128) = 3 per background stream. The service with
+    # max_model_len=16384 must still fit 128 blocks, even on a helper.
+    load = max(t["background"] for t in sequence)
+    owners = sorted({t["owner"] for t in sequence})
+    if load not in (4, 16) or not owners:
+        raise ValueError("Unexpected G5.36 memory profile")
+    return dict(
+        owners=owners,
+        hccl_mb=hccl_mb,
+        owner_blocks=max(132, 97 + 3 * load + 7),
+        helper_blocks=132,
+        block_bytes=BLOCK_BYTES,
+        audit_reference="cpu",
+    )
+
+
+def kv_bytes(memory, device):
+    role = "owner_blocks" if device in memory["owners"] else "helper_blocks"
+    return memory[role] * BLOCK_BYTES
+
+
+def decoder_mode(mode, memory, device):
+    # A card that ever initiates must keep its graphs for the whole deployment.
+    return "eager" if memory and device not in memory["owners"] else mode
+
 
 def capture_sizes(smoke):
     # The append adds one decode stream to the background batch after the mixed step.
     return [4, 5] if smoke else [4, 5, 16, 17]
 
 
-def configure_services(commands, mode, smoke):
+def configure_services(commands, mode, smoke, memory=None):
     if mode not in ("eager", "graph"):
         raise ValueError("G5.36 requires an eager or graph deployment")
     for name, (cmd, device, _) in commands.items():
@@ -23,7 +61,17 @@ def configure_services(commands, mode, smoke):
         if name != f"d{device}" or cmd[worker] != "g5_worker.G5Worker":
             raise ValueError(f"Unexpected G5.35 decoder on {name}")
         cmd[worker] = "g536_worker.G536Worker"
-        if mode == "graph":
+        if memory:
+            option = "--kv-cache-memory-bytes"
+            value = str(kv_bytes(memory, device))
+            if option in cmd:
+                # Offline verification reconstructs the graph side from the
+                # archived eager command, which already has the same budget.
+                if cmd.count(option) != 1 or cmd[cmd.index(option) + 1] != value:
+                    raise ValueError(f"Wrong G5.36 KV capacity on {name}")
+            else:
+                cmd.extend([option, value])
+        if decoder_mode(mode, memory, device) == "graph":
             # Keep the dynamic PCP forward outside torch.compile. MRv2 replays
             # pre-captured ACLGraphs only for eligible ordinary decode batches.
             config = dict(

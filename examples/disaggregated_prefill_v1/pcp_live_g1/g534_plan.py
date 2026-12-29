@@ -48,6 +48,9 @@ def sequence(spec):
         )
         if spec.get("g535_moe"):
             item["g535_moe"] = True
+        if spec.get("g536_low_memory"):
+            require(spec.get("g536_graph") is True, "Low-memory trials require G5.36")
+            item["g536_low_memory"] = True
         item.update(projection_settings(item))
         jobs.append(item)
 

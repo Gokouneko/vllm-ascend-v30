@@ -135,6 +135,23 @@ class TestG536Worker(WorkerFixture):
         self.assertEqual(self.step(w, [1] * 4, active=False).cg_mode, Mode.NONE)
         self.assertFalse(hasattr(w, "_g536_record"))
 
+    @patch.dict(os.environ, HCCL_BUFFSIZE="80")
+    def test_low_memory_roles(self):
+        for device, eager, blocks in ((5, True, 132), (4, False, 152), (7, False, 152)):
+            w = self.make_worker(eager=eager)
+            w._device = device
+            w._spec.update(
+                g536_mode="graph",
+                g536_low_memory=True,
+                g536_memory=dict(owners=[4, 7], hccl_mb=80, owner_blocks=152, helper_blocks=132),
+            )
+            cfg = w.vllm_config.cache_config = NS(kv_cache_memory_bytes=blocks * (12 << 20), block_size=128)
+            with patch.object(cfg, "block_size", 64), self.assertRaisesRegex(ValueError, "budget"):
+                self.graph.runtime(w)
+            with patch.dict(os.environ, HCCL_BUFFSIZE="200"), self.assertRaisesRegex(ValueError, "budget"):
+                self.graph.runtime(w)
+            self.assertEqual(self.graph.runtime(w)["mode"], "eager" if eager else "graph")
+
     def test_runtime_guard(self):
         w = self.make_worker()
         manager = w.model_runner.cudagraph_manager

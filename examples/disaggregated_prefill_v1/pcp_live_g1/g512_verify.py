@@ -21,8 +21,11 @@ def _timing(trial, worker, turns):
     trace = worker.get("g512")
     expected = "batched" if trial["check"] == "drain" else trial["check"]
     split = trial["mode"] == "C"
-    retained = 2 * profile(trial).layers if split else 0
-    checked = retained if expected == "batched" else 0
+    low_memory = trial.get("g536_low_memory") is True and split
+    tensors = 2 * profile(trial).layers if split else 0
+    checked = tensors if expected == "batched" else 0
+    retained = checked if low_memory else tensors
+    storage = ("cpu" if checked else "none") if low_memory else None
     require(
         expected in CONTROLS
         and (expected != "native") == split
@@ -30,6 +33,7 @@ def _timing(trial, worker, turns):
         and trace.get("check") == expected
         and type(trace.get("retained_tensors")) is int
         and trace["retained_tensors"] == retained
+        and trace.get("reference_storage") == storage
         and type(trace.get("checked_tensors")) is int
         and trace["checked_tensors"] == checked
         and worker.get("kv_checked") is bool(checked),
@@ -74,6 +78,8 @@ def _observe(root, spec, pool, trial, residents, active, task):
     data, traces = g511_verify.observe_readback(root, spec, pool, trial, residents, active, task, "g512", _timing)
     result, record, _ = data
     worker, _ = traces
+    if trial.get("g536_low_memory") and trial["mode"] == "C":
+        result["readback"]["reference_storage"] = worker["g512"]["reference_storage"]
     timing = result["timing"]
     remaining = timing["warm_ms"] - timing["setup_ms"] - sum(timing[k] for k in PREFIX)
     require(remaining >= -1e-6, "Prefix components exceed the observed warm interval")

@@ -16,6 +16,12 @@ def compare(args, deploy):
     label = "G536_SMOKE" if smoke else "G536"
     order = ["graph", "eager"] if getattr(args, "graph_first", False) else ["eager", "graph"]
     print(f"{label} order={','.join(order)} total_trials={24 if smoke else 370} decode_sizes={capture_sizes(smoke)}")
+    if getattr(args, "g536_low_memory", False):
+        m = args.g536_memory
+        print(
+            f"Low memory: owners={m['owners']} owner_blocks={m['owner_blocks']} helper_blocks={m['helper_blocks']} "
+            f"block_bytes={m['block_bytes']} D_HCCL_BUFFSIZE={m['hccl_mb']} audit_reference=cpu"
+        )
     if not args.dry_run:
         launch_g1.create_output(args)
     completed = []
@@ -38,6 +44,12 @@ def compare(args, deploy):
     except (Exception, SystemExit, KeyboardInterrupt) as exc:
         if not args.dry_run:
             failure = dict(status=f"{label}_FAIL", stage=stage, completed=completed, error_type=type(exc).__name__)
+            if getattr(args, "g536_low_memory", False):
+                failure["memory"] = args.g536_memory
+            if stage in order:
+                from g536_failure import failure_context
+
+                failure["diagnostics"] = failure_context(args.out / stage, args.devices, args.p_device)
             save(args.out / "summary.json", failure)
             save(args.out / "failure.json", dict(**failure, error=str(exc)))
         raise

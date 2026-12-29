@@ -180,6 +180,13 @@ def check_step(folder, spec, trial, rows, turns, *, step_folder=None, index=0, s
         "Inconsistent G5 model selection",
     )
     model = profile(spec)
+    low_memory = spec.get("g536_low_memory", False)
+    require(
+        type(low_memory) is bool
+        and low_memory is trial.get("g536_low_memory", False)
+        and (not low_memory or (spec.get("g536_graph") is True and spec.get("g535_moe") is True)),
+        "Inconsistent G5.36 low-memory selection",
+    )
     step_folder = step_folder or folder
     mode, suffix, n = trial["mode"], trial["suffix"], spec["background"]
     size = suffix // steps
@@ -255,7 +262,8 @@ def check_step(folder, spec, trial, rows, turns, *, step_folder=None, index=0, s
             split
             and trace.get("check") == "no_readback"
             and trace.get("checked_tensors") == 0
-            and trace.get("retained_tensors") == 2 * model.layers,
+            and trace.get("retained_tensors") == (0 if low_memory else 2 * model.layers)
+            and trace.get("reference_storage") == ("none" if low_memory else None),
             "Expected explicit G5.12 no-readback evidence",
         )
     require(
