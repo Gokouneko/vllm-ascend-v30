@@ -81,10 +81,16 @@ def parse(argv=None):
     )
     p.add_argument(
         "--four-streams",
-        dest="g539_four_streams",
         action="store_true",
         default=argparse.SUPPRESS,
-        help="G5.39 only: six seeds, four background decodes, last D device initiates all PCP4 trials",
+        help="G5.38/39: six seeds, four background decodes, last D device initiates all PCP4 trials",
+    )
+    p.add_argument(
+        "--single-owner",
+        dest="g538_single_owner",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="G5.38 only: keep four and sixteen background decodes but let only the last D device initiate",
     )
     p.add_argument(
         "--g538-sweep",
@@ -170,10 +176,19 @@ def parse(argv=None):
     a = p.parse_args(argv)
     frequency = getattr(a, "g537_frequency", False)
     sweep = getattr(a, "g538_sweep", False)
-    if getattr(a, "g539_four_streams", False) and (
-        not getattr(a, "g539_chunked", False) or getattr(a, "g535_smoke", False)
-    ):
-        p.error("--four-streams requires run_g539.sh without --smoke")
+    four_streams = vars(a).pop("four_streams", False)
+    single_owner = getattr(a, "g538_single_owner", False)
+    if sum((four_streams, single_owner, getattr(a, "g535_smoke", False))) > 1:
+        p.error("Choose only one of --four-streams, --single-owner and --smoke")
+    if single_owner and (not sweep or getattr(a, "g539_chunked", False)):
+        p.error("--single-owner requires run_g538.sh")
+    if four_streams:
+        if not sweep:
+            p.error("--four-streams requires run_g538.sh or run_g539.sh")
+        if getattr(a, "g539_chunked", False):
+            a.g539_four_streams = True
+        else:
+            a.g538_four_streams = True
     if getattr(a, "g539_chunked", False):
         from g539_plan import order_for
 

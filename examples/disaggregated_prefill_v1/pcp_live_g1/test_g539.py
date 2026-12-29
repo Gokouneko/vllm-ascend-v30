@@ -187,7 +187,7 @@ class TestG539(unittest.TestCase):
 
     def test_invalid_schedules(self):
         with _offline(), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            _parse(self.root, *test_g538.FLAGS, "--four-streams")
+            _parse(self.root, *FLAGS, "--single-owner")
         for flags in (
             ("--smoke", "--four-streams"),
             ("--schedules", "2,4"),

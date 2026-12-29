@@ -3,6 +3,7 @@
 
 import argparse
 import json
+from functools import partial
 from pathlib import Path
 
 import g520_verify
@@ -33,7 +34,7 @@ def _details(spec, group, task, data, comparisons):
 def verify(root):
     folder = root / "graph"
     spec = _read(folder / "plan.json")
-    require(spec.get("g538_sweep") is True, "Expected a G5.38 plan")
+    require(spec.get("g538_sweep") is True and not spec.get("g539_chunked"), "Expected a G5.38 plan")
     jobs = trials(spec)
     limit = model_len(spec["lengths"])
     require(
@@ -50,20 +51,26 @@ def verify(root):
         )
         receipts.append(graph)
     smoke = spec.get("g535_smoke", False)
+    four_streams = spec.get("g538_four_streams", False)
+    single_owner = spec.get("g538_single_owner", False)
+    owners = 1 if smoke or four_streams or single_owner else 2
+    loads = 1 if smoke or four_streams else 2
     report = verify_repeats(
         folder,
         "G538_SMOKE" if smoke else "G538",
         g534_verify._observe,
         plan_flag="g538_sweep",
-        summarize=g538_stats.summarize,
+        summarize=partial(g538_stats.summarize, four_streams=four_streams, single_owner=single_owner),
         case_details=_details,
-        expected_cases=len(spec["lengths"]) * (1 if smoke else 24),
+        expected_cases=len(spec["lengths"]) * owners * loads * (1 if smoke else 6),
         expected_groups=1,
     )
     report.update(
         checkpoint=spec["g535_checkpoint"],
         memory=spec["g536_memory"],
         smoke=smoke,
+        g538_four_streams=four_streams,
+        g538_single_owner=single_owner,
         execution=receipts,
         lengths=spec["lengths"],
         max_model_len=limit,

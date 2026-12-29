@@ -71,7 +71,92 @@ def _cases(lengths=MOE_LENGTHS, *, smoke=False):
     return cells
 
 
+def _single_owner_report(lengths, *, four_streams, blocks):
+    from test_g536 import receipt
+
+    loads = (4,) if four_streams else (4, 16)
+    cases = [dict(c, owner=11) for c in _cases(lengths) if c["owner"] == 7 and c["background"] in loads]
+    execution = []
+
+    def append(load, tokens):
+        row = receipt(dict(owner=11, background=load, index=len(execution)), True, four_streams)
+        row["mixed_tokens"] = load + tokens
+        execution.append(row)
+
+    for length, load in product(reversed(lengths), reversed(loads)):
+        for _ in range(3):
+            append(load, length)
+    for c in cases:
+        for arm in c["arms"].values():
+            arm["index"] = len(execution)
+            append(c["background"], c["suffix"])
+    append(4, lengths[0])
+    profile = dict(four_streams=four_streams, single_owner=not four_streams)
+    return dict(
+        summarize(cases, **profile),
+        smoke=False,
+        g538_four_streams=four_streams,
+        g538_single_owner=not four_streams,
+        devices=[6, 7, 10, 11],
+        memory=dict(
+            owners=[11], owner_blocks=blocks, helper_blocks=132, block_bytes=12 << 20, hccl_mb=80, audit_reference="cpu"
+        ),
+        lengths=list(lengths),
+        execution=execution,
+        trials=len(execution),
+        warmup_trials=3 * len(loads) * len(lengths),
+        timing_trials=4 * len(cases),
+        audit_trials=len(cases),
+        pcp_trials=2 * len(loads) * len(lengths) + 3 * len(cases) + 1,
+        drain_trials=1,
+        groups_closed=1,
+    )
+
+
 class TestLengthStats(unittest.TestCase):
+    def test_single_initiator_profiles(self):
+        for lengths, four, blocks, total in (
+            (MOE_LENGTHS, True, 148, 166),
+            ((2048, 6144), True, 132, 67),
+            ((2048, 3072, 4096, 6144), False, 168, 265),
+            ((8192,), False, 184, 67),
+        ):
+            with self.subTest(four=four, lengths=lengths):
+                report = _single_owner_report(lengths, four_streams=four, blocks=blocks)
+                self.assertEqual(report["trials"], total)
+                self.assertIn("Best observed reduction", review(json.loads(json.dumps(report))))
+                self.assertEqual(set(report["by_background"]), {"4"} if four else {"4", "16"})
+                for block in report["by_background"].values():
+                    self.assertEqual(block["matched_seeds"], list(range(39987, 39993)))
+                    for cell in block["by_length"].values():
+                        self.assertEqual(set(cell["by_owner"]), {"11"})
+                        self.assertEqual(cell["timing"][TPOT]["pairs"], 12)
+                for change in (
+                    dict(g538_single_owner=four),
+                    dict(g538_four_streams=not four),
+                    dict(devices=[11, 7, 10, 6]),
+                    dict(memory=dict(report["memory"], owner_blocks=blocks - 1)),
+                    dict(timing_trials=0),
+                    dict(execution=report["execution"][:-1]),
+                ):
+                    with self.assertRaises(ValueError):
+                        review(dict(report, **change))
+                report["execution"][-1]["captured"] = [4, 5, 16, 17] if four else [4, 5]
+                with self.assertRaisesRegex(ValueError, "execution mode"):
+                    review(report)
+
+    def test_single_owner_cannot_be_smoke_or_incomplete(self):
+        cases = [c for c in _cases((2048,)) if c["owner"] == 7]
+        for options in (dict(four_streams=True), dict(single_owner=True)):
+            with self.assertRaises(ValueError):
+                summarize(_cases((2048,), smoke=True), "G538_SMOKE", **options)
+            with self.assertRaises(ValueError):
+                summarize(cases[1:], **options)
+        with self.assertRaises(ValueError):
+            summarize(cases, four_streams=True)
+        with self.assertRaises(ValueError):
+            summarize(cases, single_owner=True, four_streams=True)
+
     def test_offline_table_matches_cases(self):
         report = dict(summarize(_cases()), smoke=False, lengths=list(MOE_LENGTHS))
         self.assertIn("ms/token=[8192]   percent=[2048]", review(json.loads(json.dumps(report))))

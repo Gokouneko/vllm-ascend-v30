@@ -11,22 +11,23 @@ from g5_sweeps import CONTROL_SEED, MOE_LENGTHS
 from g513_verify import MATCHED, PAIRS
 from g520_plan import LOADS
 from g534_stats import PRE, REPEATS, TPOT
+from g536_config import memory_plan
+from g536_verify import validate_receipt
 from g537_stats import SLOTS, _metric, _record_score
 
 BASE = (TPOT, "append_ttft_ms", "warm_ms", "warm_plus_ttft_ms", "mixed_ms", "exchange_ms")
 WINDOWS = ("bg_peak_mean_ms", "bg_peak_contribution_ms", "bg_other_contribution_ms", PRE, "bg_post_mean_ms")
 
 
-def _validate(cases, smoke, *, four_streams=False):
+def _validate(cases, smoke, *, four_streams=False, single_owner=False):
     lengths = sorted({c["suffix"] for c in cases})
     owners = sorted({c["owner"] for c in cases})
-    single_owner = smoke or four_streams
-    loads = LOADS[:1] if single_owner else LOADS
+    loads = LOADS[:1] if smoke or four_streams else LOADS
     seeds = range(CONTROL_SEED + 1, CONTROL_SEED + (2 if smoke else 7))
     require(
         lengths
         and set(lengths) <= set(MOE_LENGTHS)
-        and len(owners) == (1 if single_owner else 2)
+        and len(owners) == (1 if smoke or four_streams or single_owner else 2)
         and all(type(d) is int and d >= 0 for d in owners),
         "Invalid G5.38 lengths or owners",
     )
@@ -164,11 +165,17 @@ def _best(cells):
     )
 
 
-def summarize(cases, label="G538"):
+def summarize(cases, label="G538", *, four_streams=False, single_owner=False):
     require(label in ("G538", "G538_SMOKE"), "Expected G5.38")
     smoke = label == "G538_SMOKE"
-    loads, lengths, owners = _validate(cases, smoke)
+    require(
+        type(four_streams) is bool and type(single_owner) is bool and sum((smoke, four_streams, single_owner)) <= 1,
+        "Conflicting G5.38 workload profiles",
+    )
+    loads, lengths, owners = _validate(cases, smoke, four_streams=four_streams, single_owner=single_owner)
     result, reasons = {}, {"smoke_only" if smoke else "diagnostic_only"}
+    if four_streams or single_owner:
+        reasons.add("four_streams_only" if four_streams else "single_owner")
     for load in loads:
         rows = [c for c in cases if c["background"] == load]
         matched, excluded, missing = _matched(rows)
@@ -224,16 +231,56 @@ def table(report):
     return "\n".join(lines)
 
 
+def _single_owner_evidence(report, four_streams):
+    """Check that the sole initiator, KV allocation and graph receipts match the reduced matrix."""
+    devices, memory = report["devices"], report["memory"]
+    lengths, loads = report["lengths"], LOADS[:1] if four_streams else LOADS
+    require(len(set(devices)) == len(devices) == 4, "Wrong G5.38 PCP group")
+    owner = devices[-1]
+    profile = dict(g538_sweep=True, owner=owner, background=max(loads), suffix=max(lengths))
+    require(
+        memory == memory_plan([profile], memory["hccl_mb"]) and all(c["owner"] == owner for c in report["cases"]),
+        "Wrong G5.38 initiator or memory profile",
+    )
+    # Per length and load: 3 warmups, then six sets of 4 timed runs and one independent audit.
+    cells = len(loads) * len(lengths)
+    total = 33 * cells + 1
+    require(
+        report["trials"] == len(report["execution"]) == total
+        and report["warmup_trials"] == 3 * cells
+        and report["timing_trials"] == 24 * cells
+        and report["audit_trials"] == 6 * cells
+        and report["pcp_trials"] == 20 * cells + 1
+        and report["drain_trials"] == report["groups_closed"] == 1,
+        "Incomplete G5.38 single-owner run",
+    )
+    warmup = [(n, k) for k in reversed(lengths) for n in reversed(loads) for _ in range(3)]
+    observed = {a["index"]: (c["background"], c["suffix"]) for c in report["cases"] for a in c["arms"].values()}
+    require(set(observed) == set(range(len(warmup), total - 1)), "Missing G5.38 timing or audit receipts")
+    observed.update(enumerate(warmup))
+    observed[total - 1] = loads[0], lengths[0]
+    spec = dict(g536_mode="graph", g538_sweep=True, g538_four_streams=four_streams, g538_single_owner=not four_streams)
+    for index, row in enumerate(report["execution"]):
+        load, length = observed[index]
+        trial = dict(index=index, owner=owner, background=load, suffix=length)
+        validate_receipt(row, spec, trial, str(index))
+        require(row["after"][str(load + 1)]["replays"] == 31, "Wrong G5.38 append decode count")
+
+
 def review(report):
     """Rebuild the timing table from a transferred summary without the original tokenizer."""
     label = "G538_SMOKE" if report["smoke"] else "G538"
-    require(report["status"] == f"{label}_REVIEW", "Expected completed G5.38 summary")
-    result = summarize(report["cases"], label)
+    require(type(report["smoke"]) is bool and report["status"] == f"{label}_REVIEW", "Expected completed G5.38 summary")
+    four_streams = report.get("g538_four_streams", False)
+    single_owner = report.get("g538_single_owner", False)
+    result = summarize(report["cases"], label, four_streams=four_streams, single_owner=single_owner)
     require(
         result["by_background"] == report["by_background"]
         and all(sorted(map(int, b["by_length"])) == report["lengths"] for b in result["by_background"].values()),
         "G5.38 summary differs from the matched timing cases",
     )
+    if four_streams or single_owner:
+        _single_owner_evidence(report, four_streams)
     return table(result)
 
 

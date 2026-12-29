@@ -32,6 +32,15 @@ def sequence(spec):
     lengths = spec["lengths"]
     check_retrieval(spec, "g520", rules=rules(lengths), lengths=lengths)
     smoke = spec.get("g535_smoke", False)
+    four_streams = spec.get("g538_four_streams", False)
+    single_owner = spec.get("g538_single_owner", False)
+    require(
+        all(type(flag) is bool for flag in (smoke, four_streams, single_owner))
+        and sum((smoke, four_streams, single_owner)) <= 1
+        and not (spec.get("g539_chunked") and (four_streams or single_owner))
+        and not (spec.get("g539_four_streams") and not spec.get("g539_chunked")),
+        "Conflicting G5.38/39 owner and background settings",
+    )
     require(
         all(
             spec.get(key) is True
@@ -39,14 +48,15 @@ def sequence(spec):
         )
         and not any(spec.get(k) for k in ("g532_confirm", "g537_frequency", "graph_first"))
         and (spec["g536_mode"] == "graph" or (spec.get("g539_chunked") and spec["g536_mode"] == "eager"))
-        and type(smoke) is bool
         and type(spec["budget"]) is int
         and spec["budget"] == max(8192, max(lengths) + 128)
         and spec["seed"] == CONTROL_SEED,
         "G5.38 needs graph-only low-memory PCP4 and matched inputs with a complete single-step budget",
     )
     jobs = []
-    owners, loads = (OWNERS[:1], LOADS[:1]) if four_streams_only(spec) else (OWNERS, LOADS)
+    only_four = four_streams_only(spec)
+    owners = OWNERS[:1] if only_four or single_owner else OWNERS
+    loads = LOADS[:1] if only_four else LOADS
 
     def add(case, iteration, length, load, slot):
         native = slot.startswith("native")

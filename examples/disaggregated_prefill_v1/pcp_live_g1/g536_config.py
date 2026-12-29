@@ -44,8 +44,12 @@ def decoder_mode(mode, memory, device):
 
 
 def four_streams_only(spec):
-    """The G5.39 single-owner run keeps the smoke footprint with all six seeds."""
-    return spec.get("g535_smoke", False) or (spec.get("g539_chunked") is True and spec.get("g539_four_streams", False))
+    """The four-stream sweeps keep the smoke footprint with all six seeds."""
+    if spec.get("g535_smoke", False):
+        return True
+    if spec.get("g539_chunked"):
+        return spec.get("g539_four_streams", False)
+    return spec.get("g538_sweep") is True and spec.get("g538_four_streams", False)
 
 
 def capture_sizes(four_only):

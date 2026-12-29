@@ -2,6 +2,7 @@
 """CPU replay of the ACLGraph append-length sweep, including real G2 client streams."""
 
 import io
+import json
 import lzma
 import sys
 import tempfile
@@ -16,9 +17,11 @@ import g59_inputs
 import g535_model
 import g536_run
 import g536_verify
+import g538_stats
 import g538_verify
 import launch_g5
 from g5_plan import resolve, save, topology, trial_dir, trials
+from g536_config import four_streams_only
 from test_g3_sizes import KV_MIB
 from test_g5_verify import _load
 from test_g59_inputs import _Characters
@@ -68,7 +71,7 @@ def simulate(root, spec, job):
                 audit = job["prefix_audit"]
                 row["g512"].update(reference_storage="cpu" if audit else "none", retained_tensors=96 if audit else 0)
             save(path, row)
-    graph = receipt(job, True, spec.get("g535_smoke", False))
+    graph = receipt(job, True, four_streams_only(spec))
     graph["mixed_tokens"] = job["background"] + suffix
     save(folder / "g536.json", graph)
 
@@ -146,6 +149,65 @@ class TestG538(unittest.TestCase):
                 self.assertGreaterEqual(int(cmd[cmd.index("--max-model-len") + 1]), 8192 + 8192 + 128 + 32)
                 self.assertNotIn("--long-prefill-token-threshold", cmd)
 
+    def test_single_initiator_plans_and_services(self):
+        for flag, lengths, loads, blocks in (
+            ("--four-streams", LENGTHS, (4,), 148),
+            ("--single-owner", (6144,), (4, 16), 168),
+        ):
+            with self.subTest(flag=flag):
+                selection = [] if lengths == LENGTHS else ["--lengths", "6144"]
+                args = _parse(self.root, *FLAGS, flag, *selection, "--devices", "6,7,10,11", "--p-device", "14")
+                jobs = trials(vars(args))
+                cells = len(loads) * len(lengths)
+                self.assertEqual((len(jobs), jobs[-1]["slot"]), (33 * cells + 1, "drain"))
+                self.assertEqual({t["owner"] for t in jobs}, {11})
+                self.assertEqual(sum(t["warmup"] for t in jobs), 3 * cells)
+                self.assertEqual(sum(t["slot"] == "audit" and not t["warmup"] for t in jobs), 6 * cells)
+                timed = [t for t in jobs if not t["warmup"] and not t["prefix_audit"]]
+                self.assertEqual(
+                    Counter((t["suffix"], t["background"], t["seed"]) for t in timed),
+                    {(n, b, s): 4 for n in lengths for b in loads for s in range(39987, 39993)},
+                )
+                self.assertEqual(args.g536_memory["owners"], [11])
+                services = launch_g5.services(args)
+                for d in args.devices:
+                    cmd = services[f"d{d}"][0]
+                    kv_bytes = int(cmd[cmd.index("--kv-cache-memory-bytes") + 1])
+                    self.assertEqual(kv_bytes, (blocks if d == 11 else 132) * (12 << 20))
+                    self.assertEqual("--enforce-eager" in cmd, d != 11)
+                    self.assertEqual("--compilation-config" in cmd, d == 11)
+                    if d == 11:
+                        config = json.loads(cmd[cmd.index("--compilation-config") + 1])
+                        self.assertEqual(
+                            config["decode_cudagraph_capture_request_sizes"], [m for n in loads for m in (n, n + 1)]
+                        )
+
+    def test_single_initiator_replay(self):
+        for flag, lengths, loads in (("--four-streams", "2048,8192", {"4"}), ("--single-owner", "6144", {"4", "16"})):
+            with self.subTest(flag=flag), redirect_stdout(io.StringIO()):
+                root = self.root.parent / flag[2:]
+                report = replay(root, flag, "--lengths", lengths)
+                self.assertEqual((report["status"], report["trials"]), ("G538_REVIEW", 67))
+                self.assertFalse(report["smoke"])
+                self.assertIs(report["g538_four_streams"], flag == "--four-streams")
+                self.assertIs(report["g538_single_owner"], flag == "--single-owner")
+                self.assertEqual(set(report["by_background"]), loads)
+                for block in report["by_background"].values():
+                    self.assertEqual(block["matched_seeds"], list(range(39987, 39993)))
+                    self.assertEqual(set(block["by_length"]), set(lengths.split(",")))
+                    for cell in block["by_length"].values():
+                        self.assertEqual(set(cell["by_owner"]), {"7"})
+                        self.assertEqual(cell["timing"]["bg_tpot_mean_ms"]["pairs"], 12)
+                self.assertIn("TPOT", g538_stats.review(report))
+                with self.assertRaises(ValueError):
+                    g538_stats.review(dict(report, g538_four_streams=False, g538_single_owner=False))
+                folder = root / "graph"
+                spec = _load(folder / "plan.json")
+                path = trial_dir(folder, trials(spec)[1]) / "g536.json"
+                save(path, dict(_load(path), captured=[4, 5, 16, 17] if len(loads) == 1 else [4, 5]))
+                with _offline(), self.assertRaises(ValueError):
+                    g538_verify.verify(root)
+
     def test_length_selection(self):
         for lengths in ((2048, 4096), (8192,)):
             args = _parse(self.root, *FLAGS, "--lengths", ",".join(map(str, lengths)))
@@ -159,6 +221,10 @@ class TestG538(unittest.TestCase):
             ("--lengths", "1024"),
             ("--rules", "2048:2,3072:4,4096:4,6144:4,8192:4"),
             ("--g537-frequency",),
+            ("--smoke", "--four-streams"),
+            ("--smoke", "--single-owner"),
+            ("--single-owner", "--four-streams"),
+            ("--g539-chunked", "--single-owner"),
             ("--graph-first",),
             ("--bg-output", "256"),
             ("--pad-projections",),
@@ -167,6 +233,9 @@ class TestG538(unittest.TestCase):
                 _parse(self.root, *FLAGS, *options)
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             _parse(self.root, *GRAPH, "--g538-sweep")
+        for flag in ("--four-streams", "--single-owner"):
+            with self.subTest(flag=flag), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                _parse(self.root, *GRAPH, "--low-memory", flag)
 
     def test_matched_prompts(self):
         with _offline():
