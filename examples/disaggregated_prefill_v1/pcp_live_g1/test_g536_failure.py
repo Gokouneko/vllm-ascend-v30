@@ -55,6 +55,21 @@ class TestFailureContext(unittest.TestCase):
         self.assertEqual((prefiller["device"], prefiller["role"], prefiller["kv_blocks"]), (8, "prefiller", 128))
         self.assertFalse(owner["oom"])
 
+    def test_hccl_oom_records_reporting_device_without_inventing_allocator_data(self):
+        self.devices = [6, 7, 10, 11]
+        trial = dict(index=1, owner=11, background=16, suffix=8192, slot="audit")
+        self.write("summary.json", dict(current=trial))
+        self.write("d6.log", "RuntimeError: HCCL error: internal error\n")
+        self.write("d10.log", "EngineDeadError: private\n")
+        self.write("d11.log", "num_blocks=184\nRuntimeError: HCCL error: out of memory\nprivate\n")
+        result = self.context()
+        self.assertEqual(result["current"], trial)
+        self.assertEqual([w["device"] for w in result["workers"] if w["oom"]], [11])
+        self.assertEqual(
+            result["workers"][3],
+            dict(device=11, role="owner", oom=True, hccl_oom=True, log_available=True, kv_blocks=184),
+        )
+
     def test_guard_is_not_proof_of_preemption(self):
         self.write("summary.json", dict(current=dict(index=4, owner=4, background=16, slot="native1")))
         self.write("d4.log", "Expected a single complete new append with active decodes and no preemption\n")

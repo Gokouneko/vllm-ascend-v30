@@ -82,6 +82,11 @@ def _worker(path, device, role):
             # This guard also fails on incomplete appends or missing background decodes.
             row.setdefault("preemption_hint", "mixed_step_guard")
 
+        # A collective can report OOM on a peer of the failing rank. HCCL
+        # does not provide the allocator's requested/free byte counts here.
+        if re.search(r"\bHCCL error\s*:\s*out of memory\b", text, re.I):
+            row["oom"] = True
+            row["hccl_oom"] = True
         if "requested_mib" in row:
             continue
         for match in re.finditer(r"\bNPU out of memory\b", text, re.I):
