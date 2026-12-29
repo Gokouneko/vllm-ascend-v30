@@ -10,6 +10,7 @@ from g1_verify import require
 from g513_verify import MATCHED
 from g534_stats import ADJUSTED, PRE, REPEATS, TPOT
 from g535_model import MOE
+from g536_config import memory_plan
 from g536_verify import validate_receipt
 from g537_stats import SLOTS, _metric, _record_score
 from g539_plan import order_for
@@ -81,7 +82,7 @@ def _check_arm(arm, slot, load, chunks):
         )
 
 
-def _grid(cases, smoke):
+def _grid(cases, smoke, four_streams):
     deployments = defaultdict(list)
     for c in cases:
         require(
@@ -101,7 +102,7 @@ def _grid(cases, smoke):
     reference = None
     grid = defaultdict(dict)
     for (mode, k), rows in deployments.items():
-        loads, _, owners = g538_stats._validate(rows, smoke)
+        loads, _, owners = g538_stats._validate(rows, smoke, four_streams=four_streams)
         order = {}
         for c in rows:
             key = c["background"], c["seed"], c["owner"]
@@ -199,11 +200,14 @@ def _issues(cell):
                     yield f"{turn}_{field}"
 
 
-def summarize(cases, label="G539"):
+def summarize(cases, label="G539", *, four_streams=False):
     require(label in ("G539", "G539_SMOKE"), "Expected G5.39")
     smoke = label == "G539_SMOKE"
-    loads, owners, modes, counts, grid = _grid(cases, smoke)
+    require(type(four_streams) is bool and not (four_streams and smoke), "Invalid G5.39 four-stream profile")
+    loads, owners, modes, counts, grid = _grid(cases, smoke, four_streams)
     reasons = {"smoke_only" if smoke else "diagnostic_only"}
+    if four_streams:
+        reasons.add("four_streams_only")
     result = {}
     for load in loads:
         rows = {(s, d): grid[n, s, d] for n, s, d in sorted(grid) if n == load}
@@ -269,31 +273,49 @@ def table(report):
 def _replays(report):
     """Check all archived replay counts and link each measured arm to its exact mixed steps."""
     execution = report["execution"]
-    expected = 9 if report["smoke"] else 133
+    four_streams = report.get("g539_four_streams", False)
+    warmup, expected = (3, 9) if report["smoke"] else (3, 34) if four_streams else (12, 133)
+    fixed_load = None
+    if four_streams:
+        devices, memory = report["devices"], report["memory"]
+        require(len(set(devices)) == len(devices) == 4, "Wrong G5.39 PCP group")
+        profile = dict(g538_sweep=True, owner=devices[-1], background=4, suffix=8192)
+        fixed_load = devices[-1], 4
+        require(
+            memory == memory_plan([profile], memory["hccl_mb"])
+            and all(c["owner"] == devices[-1] for c in report["cases"]),
+            "Wrong G5.39 four-stream owner or memory profile",
+        )
     require(
         set(execution) == set(report["deployment_order"]) and report["trials"] == expected * len(execution),
         "Incomplete G5.39 execution summary",
     )
     for name, rows in execution.items():
         mode, chunks = name.split("-")
-        spec = dict(g539_chunked=True, g535_smoke=report["smoke"], g536_mode=mode, chunks=int(chunks))
+        spec = dict(
+            g539_chunked=True,
+            g539_four_streams=four_streams,
+            g535_smoke=report["smoke"],
+            g536_mode=mode,
+            chunks=int(chunks),
+        )
         require(len(rows) == expected, "Incomplete G5.39 receipts")
         observed = {}
         for c in report["cases"]:
             if c["mode"] == mode and c["chunks"] == int(chunks):
                 for arm in c["arms"].values():
                     observed[arm["index"]] = (c["owner"], c["background"])
-        require(set(observed) == set(range(3 if report["smoke"] else 12, expected - 1)), "Missing G5.39 arms")
+        require(set(observed) == set(range(warmup, expected - 1)), "Missing G5.39 arms")
         for index, row in enumerate(rows):
-            owner, load = observed.get(index, (row["owner"], row["background"]))
+            owner, load = observed.get(index, fixed_load or (row["owner"], row["background"]))
             trial = dict(index=index, owner=owner, background=load, chunks=int(chunks), suffix=8192)
             validate_receipt(row, spec, trial, name)
 
 
 def review(report):
     label = "G539_SMOKE" if report["smoke"] else "G539"
-    require(report["status"] == f"{label}_REVIEW", "Expected completed G5.39 summary")
-    result = summarize(report["cases"], label)
+    require(type(report["smoke"]) is bool and report["status"] == f"{label}_REVIEW", "Expected completed G5.39 summary")
+    result = summarize(report["cases"], label, four_streams=report.get("g539_four_streams", False))
     deployments = {f"{c['mode']}-{c['chunks']}" for c in report["cases"]}
     require(
         result["by_background"] == report["by_background"]

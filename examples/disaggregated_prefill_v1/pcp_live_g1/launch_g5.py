@@ -80,6 +80,13 @@ def parse(argv=None):
         "--with-eager", action="store_true", default=argparse.SUPPRESS, help="G5.39 also repeat every schedule in Eager"
     )
     p.add_argument(
+        "--four-streams",
+        dest="g539_four_streams",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="G5.39 only: six seeds, four background decodes, last D device initiates all PCP4 trials",
+    )
+    p.add_argument(
         "--g538-sweep",
         action="store_true",
         default=argparse.SUPPRESS,
@@ -163,6 +170,10 @@ def parse(argv=None):
     a = p.parse_args(argv)
     frequency = getattr(a, "g537_frequency", False)
     sweep = getattr(a, "g538_sweep", False)
+    if getattr(a, "g539_four_streams", False) and (
+        not getattr(a, "g539_chunked", False) or getattr(a, "g535_smoke", False)
+    ):
+        p.error("--four-streams requires run_g539.sh without --smoke")
     if getattr(a, "g539_chunked", False):
         from g539_plan import order_for
 
@@ -435,7 +446,7 @@ def services(a):
         g536_config.configure_services(
             result,
             a.g536_mode,
-            getattr(a, "g535_smoke", False),
+            g536_config.four_streams_only(vars(a)),
             getattr(a, "g536_memory", None),
             frequency=getattr(a, "g537_frequency", False),
         )

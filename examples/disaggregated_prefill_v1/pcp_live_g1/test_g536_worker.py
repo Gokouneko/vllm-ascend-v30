@@ -130,10 +130,14 @@ class TestG536Worker(WorkerFixture):
     def test_g539_replays_only_decode_around_consecutive_eager_chunks(self):
         from g536_verify import check_receipt
 
-        for chunks, eager in ((1, False), (2, True), (4, False)):
-            with self.subTest(chunks=chunks, eager=eager):
+        for chunks, eager, four in ((1, False, False), (2, True, False), (4, False, False), (4, False, True)):
+            with self.subTest(chunks=chunks, eager=eager, four=four):
                 w = self.make_worker(eager=eager)
-                w._spec.update(g539_chunked=True, chunks=chunks)
+                w._spec.update(g539_chunked=True, chunks=chunks, g539_four_streams=four)
+                if four:
+                    with self.assertRaisesRegex(ValueError, "Unexpected G5.36 captures"):
+                        self.graph.runtime(w)
+                    w.model_runner.cudagraph_manager = Manager([4, 5])
                 trial = dict(index=w._index, owner=w._device, background=4, suffix=8192, chunks=chunks)
                 self.step(w, [1], "prime")
                 self.step(w, [1] * 4)

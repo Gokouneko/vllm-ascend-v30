@@ -13,7 +13,7 @@ import g536_stats
 from g1_verify import require
 from g2_verify import _read
 from g5_plan import trial_dir, trials
-from g536_config import capture_sizes, configure_services, decoder_mode, kv_bytes, memory_plan
+from g536_config import capture_sizes, configure_services, decoder_mode, four_streams_only, kv_bytes, memory_plan
 
 
 def check_receipt(folder, spec, trial):
@@ -24,7 +24,7 @@ def validate_receipt(row, spec, trial, name):
     """Apply the same replay checks to an original receipt and its copy in the summary."""
     mode, load = spec["g536_mode"], trial["background"]
     graph = mode == "graph"
-    sizes = capture_sizes(spec.get("g535_smoke", False))
+    sizes = capture_sizes(four_streams_only(spec))
     tokens = trial["suffix"]
     if spec.get("g539_chunked"):
         chunks = spec["chunks"]
@@ -137,7 +137,7 @@ def check_graph_services(folder, spec, jobs, *, worker, max_len):
             require(
                 cfg["mode"] == 0
                 and cfg["cudagraph_mode"] == "FULL_DECODE_ONLY"
-                and cfg["decode_cudagraph_capture_request_sizes"] == capture_sizes(spec.get("g535_smoke", False))
+                and cfg["decode_cudagraph_capture_request_sizes"] == capture_sizes(four_streams_only(spec))
                 and cfg["prefill_cudagraph_capture_token_sizes"] == [],
                 "Wrong graph config",
             )

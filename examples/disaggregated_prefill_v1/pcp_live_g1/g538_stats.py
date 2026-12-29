@@ -17,15 +17,16 @@ BASE = (TPOT, "append_ttft_ms", "warm_ms", "warm_plus_ttft_ms", "mixed_ms", "exc
 WINDOWS = ("bg_peak_mean_ms", "bg_peak_contribution_ms", "bg_other_contribution_ms", PRE, "bg_post_mean_ms")
 
 
-def _validate(cases, smoke):
+def _validate(cases, smoke, *, four_streams=False):
     lengths = sorted({c["suffix"] for c in cases})
     owners = sorted({c["owner"] for c in cases})
-    loads = LOADS[:1] if smoke else LOADS
+    single_owner = smoke or four_streams
+    loads = LOADS[:1] if single_owner else LOADS
     seeds = range(CONTROL_SEED + 1, CONTROL_SEED + (2 if smoke else 7))
     require(
         lengths
         and set(lengths) <= set(MOE_LENGTHS)
-        and len(owners) == (1 if smoke else 2)
+        and len(owners) == (1 if single_owner else 2)
         and all(type(d) is int and d >= 0 for d in owners),
         "Invalid G5.38 lengths or owners",
     )

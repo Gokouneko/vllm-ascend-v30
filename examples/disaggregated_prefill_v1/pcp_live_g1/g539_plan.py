@@ -42,8 +42,11 @@ def deployments(args):
 def sequence(spec):
     order = order_for(spec["schedules"], spec["with_eager"])
     chunks = spec["chunks"]
+    four_streams = spec.get("g539_four_streams", False)
     require(
         spec.get("g539_chunked") is True
+        and type(four_streams) is bool
+        and not (four_streams and spec.get("g535_smoke"))
         and spec["lengths"] == [SUFFIX]
         and spec["deployment_order"] == order
         and type(chunks) is int

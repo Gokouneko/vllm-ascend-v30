@@ -61,6 +61,38 @@ def _cases(counts=(4, 1, 2), *, smoke=True, eager=False):
 
 
 class TestChunkStats(unittest.TestCase):
+    def test_four_streams_keeps_all_seeds_and_both_modes(self):
+        cells = [c for c in _cases(smoke=False, eager=True) if c["background"] == 4 and c["owner"] == 7]
+        report = summarize(cells, four_streams=True)
+        self.assertEqual(report["status"], "G539_REVIEW")
+        self.assertIn("four_streams_only", report["review_reasons"])
+        self.assertEqual(set(report["by_background"]), {"4"})
+        block = report["by_background"]["4"]
+        self.assertEqual(block["matched_seeds"], list(range(39987, 39993)))
+        self.assertEqual(block["by_owner"], {"7": block["by_mode"]})
+        two = block["by_mode"]["graph"]["2"]
+        self.assertEqual(two["vs_single_pcp"]["timing"][TPOT]["pairs"], 12)
+        self.assertEqual(two["chunk_change_vs_eager_ms"], -2)
+        cells[0]["arms"]["native2"]["inputs_sha256"] = "different"
+        block = summarize(cells, four_streams=True)["by_background"]["4"]
+        self.assertEqual(block["excluded_seeds"], [39987])
+        for schedules in block["by_mode"].values():
+            self.assertEqual(schedules["4"]["vs_single_pcp"]["timing"][TPOT]["pairs"], 10)
+
+    def test_four_streams_rejects_wrong_profile_or_incomplete_grid(self):
+        full = _cases(smoke=False)
+        cells = [c for c in full if c["background"] == 4 and c["owner"] == 7]
+        with self.assertRaises(ValueError):
+            summarize(cells)
+        with self.assertRaises(ValueError):
+            summarize(_cases(), "G539_SMOKE", four_streams=True)
+        for rows in (full, _cases(), cells[:-1], [c for c in full if c["background"] == 4]):
+            with self.assertRaises(ValueError):
+                summarize(rows, four_streams=True)
+        cells[0]["order"] = "ABBA"
+        with self.assertRaisesRegex(ValueError, "Unbalanced"):
+            summarize(cells, four_streams=True)
+
     def test_paired_effects(self):
         cells = _cases(smoke=False, eager=True)
         cells.reverse()

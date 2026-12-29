@@ -16,7 +16,7 @@ from g513_plan import ABBA, BAAB
 from g513_verify import PAIRS
 from g526_evidence import inspect_trial
 from g526_plan import SUFFIX
-from g536_config import configure_services
+from g536_config import configure_services, four_streams_only
 from g536_verify import check_graph_services, check_receipt
 from g538_plan import model_len
 from g539_plan import order_for
@@ -34,7 +34,7 @@ def _commands(folder, spec):
         if spec["g536_mode"] == "eager":
             cmd[cmd.index("--worker-cls") + 1] = "g5_worker.G5Worker"
     if spec["g536_mode"] == "eager":
-        configure_services(commands, "graph", spec.get("g535_smoke", False), spec["g536_memory"])
+        configure_services(commands, "graph", four_streams_only(spec), spec["g536_memory"])
     return commands
 
 
@@ -125,13 +125,15 @@ def _deployment(folder, spec, jobs):
 def verify(root):
     first, plans = _plans(root)
     smoke = first.get("g535_smoke", False)
+    four_streams = first.get("g539_four_streams", False)
     cases, execution = [], {}
     for name, (spec, jobs) in plans.items():
         blocks, execution[name] = _deployment(root / name, spec, jobs)
         cases.extend(blocks)
     return dict(
-        **g539_stats.summarize(cases, "G539_SMOKE" if smoke else "G539"),
+        **g539_stats.summarize(cases, "G539_SMOKE" if smoke else "G539", four_streams=four_streams),
         smoke=smoke,
+        g539_four_streams=four_streams,
         schedules=first["schedules"],
         with_eager=first["with_eager"],
         deployment_order=list(plans),

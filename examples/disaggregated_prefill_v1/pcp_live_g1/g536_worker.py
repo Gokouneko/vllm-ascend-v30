@@ -10,7 +10,7 @@ from g1_split import temporary_method
 from g1_verify import require
 from g1_worker import save
 from g5_worker import G5Worker
-from g536_config import capture_sizes, decoder_mode, kv_bytes
+from g536_config import capture_sizes, decoder_mode, four_streams_only, kv_bytes
 
 
 def _exact(desc, size):
@@ -44,7 +44,7 @@ def runtime(worker):
     require(
         manager.cudagraph_mode.name == expected, f"G5.36 expected effective {expected}, got {manager.cudagraph_mode}"
     )
-    sizes = capture_sizes(spec.get("g535_smoke", False)) if mode == "graph" else []
+    sizes = capture_sizes(four_streams_only(spec)) if mode == "graph" else []
     captured = sorted(desc.num_tokens for desc in manager.graphs if _exact(desc, desc.num_tokens))
     require(
         captured == sizes and len(manager.graphs) == len(sizes), f"Unexpected G5.36 captures {captured}, need {sizes}"

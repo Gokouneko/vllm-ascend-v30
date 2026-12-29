@@ -43,12 +43,17 @@ def decoder_mode(mode, memory, device):
     return "eager" if memory and device not in memory["owners"] else mode
 
 
-def capture_sizes(smoke):
+def four_streams_only(spec):
+    """The G5.39 single-owner run keeps the smoke footprint with all six seeds."""
+    return spec.get("g535_smoke", False) or (spec.get("g539_chunked") is True and spec.get("g539_four_streams", False))
+
+
+def capture_sizes(four_only):
     # The append adds one decode stream to the background batch after the mixed step.
-    return [4, 5] if smoke else [4, 5, 16, 17]
+    return [4, 5] if four_only else [4, 5, 16, 17]
 
 
-def configure_services(commands, mode, smoke, memory=None, *, frequency=False):
+def configure_services(commands, mode, four_only, memory=None, *, frequency=False):
     if mode not in ("eager", "graph"):
         raise ValueError("G5.36 requires an eager or graph deployment")
     for name, (cmd, device, _) in commands.items():
@@ -78,7 +83,7 @@ def configure_services(commands, mode, smoke, memory=None, *, frequency=False):
             config = dict(
                 mode=0,
                 cudagraph_mode="FULL_DECODE_ONLY",
-                decode_cudagraph_capture_request_sizes=capture_sizes(smoke),
+                decode_cudagraph_capture_request_sizes=capture_sizes(four_only),
                 prefill_cudagraph_capture_token_sizes=[],
             )
             pos = cmd.index("--additional-config") + 1

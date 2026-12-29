@@ -8,7 +8,7 @@ import launch_g1
 from g1_verify import require
 from g5_plan import save
 from g518_results import result_files
-from g536_config import capture_sizes
+from g536_config import capture_sizes, four_streams_only
 
 
 def compare(args, deploy):
@@ -33,7 +33,8 @@ def compare(args, deploy):
         order, total = ["graph"], len(trials(vars(args)))
     else:
         total = 24 if smoke else 370
-    print(f"{label} order={','.join(order)} total_trials={total} decode_sizes={capture_sizes(smoke)}")
+    sizes = capture_sizes(four_streams_only(vars(args)))
+    print(f"{label} order={','.join(order)} total_trials={total} decode_sizes={sizes}")
     if getattr(args, "g536_low_memory", False):
         m = args.g536_memory
         print(

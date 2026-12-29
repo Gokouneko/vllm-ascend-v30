@@ -2,9 +2,11 @@
 """CPU replay of real client streams with consecutive MoE mixed steps and decode receipts."""
 
 import io
+import json
 import lzma
 import tempfile
 import unittest
+from collections import Counter
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
@@ -21,6 +23,7 @@ import test_g524
 import test_g526
 import test_g538
 from g5_plan import save, trial_dir, trials
+from g536_config import four_streams_only
 from test_g5_verify import _load
 from test_g531 import _parse
 from test_g536 import receipt
@@ -36,7 +39,7 @@ def simulate(root, spec, job):
     folder = trial_dir(root, job)
     chunks, load = job["chunks"], job["background"]
     size = 8192 // chunks
-    graph = receipt(job, spec["g536_mode"] == "graph", spec.get("g535_smoke", False))
+    graph = receipt(job, spec["g536_mode"] == "graph", four_streams_only(spec))
     graph.update(mixed_tokens=size + load, mixed_steps=[size + load] * chunks)
     save(folder / "g536.json", graph)
     if chunks == 1:
@@ -137,8 +140,56 @@ class TestG539(unittest.TestCase):
                         self.assertEqual(int(cmd[cmd.index(flag) + 1]), 8192 // a.chunks)
             self.assertEqual(timed[1:], [timed[0], timed[0]])
 
+    def test_four_streams_remapped_devices(self):
+        with _offline():
+            args = _parse(
+                self.root, *FLAGS, "--four-streams", "--with-eager", "--devices", "6,7,10,11", "--p-device", "14"
+            )
+            self.assertEqual(args.g536_memory["owners"], [11])
+            plans = g539_plan.deployments(args)
+            self.assertEqual(len(plans), 6)
+            for name, a in plans:
+                jobs = trials(vars(a))
+                self.assertEqual({(t["owner"], t["background"], t["suffix"]) for t in jobs}, {(11, 4, 8192)})
+                self.assertEqual((len(jobs), sum(t["warmup"] for t in jobs), jobs[-1]["slot"]), (34, 3, "drain"))
+                timed = [t for t in jobs if not t["warmup"] and not t["prefix_audit"]]
+                self.assertEqual(Counter(t["seed"] for t in timed), dict.fromkeys(range(39987, 39993), 4))
+                self.assertEqual(sum(t["slot"] == "audit" and not t["warmup"] for t in jobs), 6)
+                services = launch_g5.services(a)
+                for d in a.devices:
+                    cmd = services[f"d{d}"][0]
+                    kv_bytes = int(cmd[cmd.index("--kv-cache-memory-bytes") + 1])
+                    self.assertEqual(kv_bytes, (148 if d == 11 else 132) * (12 << 20))
+                    graph = name.startswith("graph-") and d == 11
+                    self.assertEqual("--compilation-config" in cmd, graph)
+                    self.assertEqual("--enforce-eager" in cmd, not graph)
+                    if graph:
+                        cfg = json.loads(cmd[cmd.index("--compilation-config") + 1])
+                        self.assertEqual(cfg["decode_cudagraph_capture_request_sizes"], [4, 5])
+
+    def test_four_streams_replay(self):
+        with redirect_stdout(io.StringIO()):
+            report = replay(self.root, "--four-streams", "--schedules", "1,4")
+        self.assertEqual((report["status"], report["trials"]), ("G539_REVIEW", 68))
+        self.assertFalse(report["smoke"])
+        self.assertTrue(report["g539_four_streams"])
+        self.assertEqual(set(report["by_background"]), {"4"})
+        block = report["by_background"]["4"]
+        self.assertEqual(block["matched_seeds"], list(range(39987, 39993)))
+        self.assertEqual(set(block["by_owner"]), {"7"})
+        self.assertEqual(block["by_mode"]["graph"]["4"]["vs_single_pcp"]["timing"]["bg_tpot_mean_ms"]["pairs"], 12)
+        self.assertIn("vs 1-step PCP4", g539_stats.review(report))
+        with self.assertRaises(ValueError):
+            g539_stats.review(dict(report, g539_four_streams=False))
+        report["execution"]["graph-4"][3]["captured"] = [4, 5, 16, 17]
+        with self.assertRaises(ValueError):
+            g539_stats.review(report)
+
     def test_invalid_schedules(self):
+        with _offline(), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            _parse(self.root, *test_g538.FLAGS, "--four-streams")
         for flags in (
+            ("--smoke", "--four-streams"),
             ("--schedules", "2,4"),
             ("--schedules", "1,1,2"),
             ("--schedules", "1,3"),

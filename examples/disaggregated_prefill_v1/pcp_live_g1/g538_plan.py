@@ -8,6 +8,7 @@ from g513_plan import ABBA, BAAB
 from g520_plan import LOADS, WARMUP, projection_settings
 from g523_plan import OWNERS
 from g535_model import MAX_LEN
+from g536_config import four_streams_only
 
 
 def rules(lengths):
@@ -45,7 +46,7 @@ def sequence(spec):
         "G5.38 needs graph-only low-memory PCP4 and matched inputs with a complete single-step budget",
     )
     jobs = []
-    owners, loads = (OWNERS[:1], LOADS[:1]) if smoke else (OWNERS, LOADS)
+    owners, loads = (OWNERS[:1], LOADS[:1]) if four_streams_only(spec) else (OWNERS, LOADS)
 
     def add(case, iteration, length, load, slot):
         native = slot.startswith("native")
