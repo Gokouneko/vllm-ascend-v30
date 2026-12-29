@@ -25,6 +25,18 @@ def validate_receipt(row, spec, trial, name):
     mode, load = spec["g536_mode"], trial["background"]
     graph = mode == "graph"
     sizes = capture_sizes(spec.get("g535_smoke", False))
+    tokens = trial["suffix"]
+    if spec.get("g539_chunked"):
+        chunks = spec["chunks"]
+        require(
+            type(chunks) is int
+            and chunks in (1, 2, 4)
+            and trial["chunks"] == chunks
+            and tokens == 8192
+            and row.get("mixed_steps") == [load + tokens // chunks] * chunks,
+            f"Missing or incorrect G5.39 mixed steps for {name}",
+        )
+        tokens //= chunks
     require(
         mode in ("eager", "graph")
         and row["mode"] == mode
@@ -36,7 +48,7 @@ def validate_receipt(row, spec, trial, name):
         and load in sizes
         and type(row["prime_tokens"]) is int
         and row["prime_tokens"] == 1
-        and row["mixed_tokens"] == load + trial["suffix"]
+        and row["mixed_tokens"] == load + tokens
         and row["reuse_tokens"] == 128,
         f"Wrong G5.36 execution mode, identity or eager boundaries for {name}",
     )
@@ -56,17 +68,31 @@ def validate_receipt(row, spec, trial, name):
                 and counts["replays"] == (counts["steps"] if graph else 0),
                 f"Missing or unexpected G5.36 graph replay for {name}",
             )
+    if spec.get("g539_chunked"):
+        require(row["after"][str(load + 1)]["steps"] == 31, f"Wrong G5.39 append decode count for {name}")
     return row
 
 
 def check_graph_services(folder, spec, jobs, *, worker, max_len):
-    """Validate an isolated graph deployment, including eager-only helpers."""
-    require(
-        spec["deployment_order"] == ["graph"]
-        and spec["g536_mode"] == "graph"
-        and not (folder / "failure.json").exists(),
-        "Incomplete graph deployment",
-    )
+    """Validate graph and eager service configurations, including eager-only helpers."""
+    mode, order = spec["g536_mode"], spec["deployment_order"]
+    threshold = 0
+    if spec.get("g539_chunked"):
+        from g526_plan import threshold as step_limit
+
+        chunks = spec["chunks"]
+        require(
+            mode in ("graph", "eager")
+            and chunks in (1, 2, 4)
+            and folder.name == f"{mode}-{chunks}"
+            and folder.name in order
+            and spec["long_prefill_token_threshold"] == step_limit(chunks),
+            "Wrong G5.39 deployment or step length",
+        )
+        threshold = step_limit(chunks)
+    else:
+        require(order == ["graph"] and mode == "graph", "Incomplete graph deployment")
+    require(not (folder / "failure.json").exists(), "Deployment failed")
     g535_verify.check_checkpoint(spec)
     memory = spec["g536_memory"]
     require(memory == memory_plan(jobs, memory["hccl_mb"]), "Wrong memory profile")
@@ -75,6 +101,7 @@ def check_graph_services(folder, spec, jobs, *, worker, max_len):
     require(
         device == spec["p_device"]
         and "--enforce-eager" in p
+        and "--long-prefill-token-threshold" not in p
         and p[p.index("--max-model-len") + 1] == str(max_len)
         and p[p.index("--max-num-batched-tokens") + 1] == "8192",
         "Wrong prefiller",
@@ -86,7 +113,8 @@ def check_graph_services(folder, spec, jobs, *, worker, max_len):
             require(cmd.count(name) == 1, f"Missing or repeated {name}")
             return cmd[cmd.index(name) + 1]
 
-        graph = decoder_mode("graph", memory, device) == "graph"
+        graph = decoder_mode(mode, memory, device) == "graph"
+        option = "--long-prefill-token-threshold"
         require(
             visible == device
             and arg("--worker-cls") == worker
@@ -94,7 +122,8 @@ def check_graph_services(folder, spec, jobs, *, worker, max_len):
             and arg("--block-size") == "128"
             and arg("--max-num-batched-tokens") == str(spec["budget"])
             and arg("--max-model-len") == str(max_len)
-            and "--long-prefill-token-threshold" not in cmd
+            and (arg(option) == str(threshold) if threshold else option not in cmd)
+            and "--enable-chunked-prefill" in cmd
             and "--enable-prefix-caching" in cmd
             and arg("--dtype") == "bfloat16"
             and "--no-async-scheduling" in cmd

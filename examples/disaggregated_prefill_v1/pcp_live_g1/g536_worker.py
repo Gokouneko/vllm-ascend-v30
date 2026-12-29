@@ -139,7 +139,8 @@ class G536Worker(G5Worker):
             record = self._g536_record
             load = record["background"]
             primed = hasattr(self, "_g2_prefix")
-            mixed = self._g2_step is not None
+            prior = self._g2_step
+            mixed = prior is not None
             target = (
                 primed
                 and not output.scheduled_new_reqs
@@ -158,8 +159,12 @@ class G536Worker(G5Worker):
                 counts["replays"] += int(event.replayed)
             elif not primed and hasattr(self, "_g2_prefix"):
                 record["prime_tokens"] = tokens
-            elif not mixed and self._g2_step is not None:
-                record["mixed_tokens"] = tokens
+            elif self._g2_step is not None and self._g2_step is not prior:
+                # An additional chunk replaces the mixed step without admitting a new request.
+                if not mixed:
+                    record["mixed_tokens"] = tokens
+                if self._spec.get("g539_chunked"):
+                    record.setdefault("mixed_steps", []).append(tokens)
             elif self._g2_done:
                 record["reuse_tokens"] = tokens
                 # The benchmark has already drained every background stream.

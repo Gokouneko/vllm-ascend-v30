@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Run successive G5.36 deployments or the G5.37/38 graph-only experiments."""
+"""Run successive G5.36 deployments or the G5.37 through G5.39 experiments."""
 
 import copy
 import uuid
@@ -17,7 +17,16 @@ def compare(args, deploy):
     order = ["graph", "eager"] if getattr(args, "graph_first", False) else ["eager", "graph"]
     frequency = getattr(args, "g537_frequency", False)
     sweep = getattr(args, "g538_sweep", False)
-    if frequency or sweep:
+    chunked = getattr(args, "g539_chunked", False)
+    if chunked:
+        from g5_plan import trials
+        from g539_plan import deployments
+
+        label = "G539_SMOKE" if smoke else "G539"
+        planned = dict(deployments(args))
+        order = list(planned)
+        total = sum(len(trials(vars(a))) for a in planned.values())
+    elif frequency or sweep:
         from g5_plan import trials
 
         label = ("G538" if sweep else "G537") + ("_SMOKE" if smoke else "")
@@ -36,17 +45,22 @@ def compare(args, deploy):
     completed = []
     try:
         for stage in order:
-            a = copy.copy(args)
-            a.out = args.out / stage
-            a.deployment_order = order
-            a.g536_mode = stage
-            a.nonce = uuid.uuid4().hex
+            if chunked:
+                a = planned[stage]
+            else:
+                a = copy.copy(args)
+                a.out = args.out / stage
+                a.deployment_order = order
+                a.g536_mode = stage
+                a.nonce = uuid.uuid4().hex
             require(deploy(a) == 0, f"Failed {stage} deployment")
             completed.append(stage)
         if args.dry_run:
             return 0
         stage = "verify"
-        if sweep:
+        if chunked:
+            from g539_verify import verify
+        elif sweep:
             from g538_verify import verify
         elif frequency:
             from g537_verify import verify
@@ -68,7 +82,10 @@ def compare(args, deploy):
             save(args.out / "failure.json", dict(**failure, error=str(exc)))
         raise
     if sweep:
-        from g538_stats import table
+        if chunked:
+            from g539_stats import table
+        else:
+            from g538_stats import table
 
         print(table(report))
     for path in result_files(args.out, stage=label.lower()):

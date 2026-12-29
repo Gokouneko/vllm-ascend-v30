@@ -59,7 +59,7 @@ def execute(worker, active, output, *, phase):
     desc = manager.dispatch(n, sum(sizes.values()), 1 if q == 1 else None, num_active_loras=0, max_query_len=q)
     if phase == "prime":
         worker._g2_prefix = object()
-    elif phase == "mixed":
+    elif phase in ("mixed", "continuation"):
         worker._g2_step = object()
     elif phase == "reuse":
         worker._g2_done = True
@@ -126,6 +126,30 @@ class TestG536Worker(WorkerFixture):
                 self.assertEqual(record["before"], {str(load): count})
                 self.assertEqual(record["after"], {str(load): count, str(load + 1): count})
                 self.assertEqual([record[k + "_tokens"] for k in ("prime", "mixed", "reuse")], [1, 4096 + load, 128])
+
+    def test_g539_replays_only_decode_around_consecutive_eager_chunks(self):
+        from g536_verify import check_receipt
+
+        for chunks, eager in ((1, False), (2, True), (4, False)):
+            with self.subTest(chunks=chunks, eager=eager):
+                w = self.make_worker(eager=eager)
+                w._spec.update(g539_chunked=True, chunks=chunks)
+                trial = dict(index=w._index, owner=w._device, background=4, suffix=8192, chunks=chunks)
+                self.step(w, [1], "prime")
+                self.step(w, [1] * 4)
+                for j in range(chunks):
+                    desc = self.step(w, [1] * 4 + [8192 // chunks], "continuation" if j else "mixed")
+                    self.assertEqual(desc.cg_mode, Mode.NONE)
+                for _ in range(31):
+                    self.step(w, [1] * 5)
+                self.step(w, [128], "reuse")
+                record = check_receipt(self.folder, w._spec, trial)
+                self.assertEqual(w.model_runner.cudagraph_manager.replays, [] if eager else [4] + [5] * 31)
+                self.assertEqual(record["mixed_steps"], [4 + 8192 // chunks] * chunks)
+                record["mixed_steps"].pop()
+                self.graph.save(self.folder / "g536.json", record)
+                with self.assertRaisesRegex(ValueError, "mixed steps"):
+                    check_receipt(self.folder, w._spec, trial)
 
     def test_helper_and_inactive(self):
         w = self.make_worker()

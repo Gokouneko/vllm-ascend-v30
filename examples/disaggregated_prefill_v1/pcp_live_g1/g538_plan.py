@@ -37,7 +37,7 @@ def sequence(spec):
             for key in ("g538_sweep", "g536_graph", "g536_low_memory", "g535_moe", "g534_control", "g531_trigger")
         )
         and not any(spec.get(k) for k in ("g532_confirm", "g537_frequency", "graph_first"))
-        and spec["g536_mode"] == "graph"
+        and (spec["g536_mode"] == "graph" or (spec.get("g539_chunked") and spec["g536_mode"] == "eager"))
         and type(smoke) is bool
         and type(spec["budget"]) is int
         and spec["budget"] == max(8192, max(lengths) + 128)

@@ -71,6 +71,15 @@ def parse(argv=None):
     )
     p.add_argument("--g535-moe", action="store_true", default=argparse.SUPPRESS, help="Use Qwen3-30B-A3B BF16 replicas")
     p.add_argument(
+        "--g539-chunked", action="store_true", default=argparse.SUPPRESS, help="G5.39 PCP4 with decoder chunks"
+    )
+    p.add_argument(
+        "--schedules", type=numbers, default=argparse.SUPPRESS, help="G5.39 step counts in launch order, default 1,2,4"
+    )
+    p.add_argument(
+        "--with-eager", action="store_true", default=argparse.SUPPRESS, help="G5.39 also repeat every schedule in Eager"
+    )
+    p.add_argument(
         "--g538-sweep",
         action="store_true",
         default=argparse.SUPPRESS,
@@ -154,13 +163,28 @@ def parse(argv=None):
     a = p.parse_args(argv)
     frequency = getattr(a, "g537_frequency", False)
     sweep = getattr(a, "g538_sweep", False)
+    if getattr(a, "g539_chunked", False):
+        from g539_plan import order_for
+
+        if not sweep or a.chunks is not None or a.lengths not in (None, [8192]):
+            p.error("Use run_g539.sh with one 8192-token append and --schedules instead of --chunks")
+        a.lengths = [8192]
+        a.with_eager = getattr(a, "with_eager", False)
+        a.schedules = getattr(a, "schedules", [1, 2, 4])
+        try:
+            a.deployment_order = order_for(a.schedules, a.with_eager)
+        except ValueError as exc:
+            p.error(str(exc))
+        a.chunks = a.schedules[0]
+    elif hasattr(a, "schedules") or hasattr(a, "with_eager"):
+        p.error("--schedules and --with-eager require G5.39")
     if sweep and frequency:
         p.error("Select either G5.37 frequency or G5.38 lengths")
     if frequency or sweep:
         if not (getattr(a, "g536_graph", False) and getattr(a, "g536_low_memory", False)) or getattr(
             a, "graph_first", False
         ):
-            p.error("G5.37/38 require --g536-graph --low-memory and run only graph mode, omit --graph-first")
+            p.error("G5.37/38/39 require --g536-graph --low-memory, omit --graph-first")
         a.g536_mode = "graph"
     if a.bg_output is None:
         a.bg_output = 256 if frequency else 128
@@ -232,7 +256,7 @@ def parse(argv=None):
         from g526_plan import threshold
 
         a.chunks = a.chunks or 1
-        if a.chunks not in (1, CHUNK_STEPS[stage]):
+        if stage != "g539_chunked" and a.chunks not in (1, CHUNK_STEPS[stage]):
             p.error(f"--{stage} requires --chunks 1 or {CHUNK_STEPS[stage]}")
         a.long_prefill_token_threshold = threshold(a.chunks)
     elif a.chunks is not None:
@@ -603,7 +627,13 @@ def run_matrix(a, sequence, pool):
                 check_receipt(folder, vars(a), trial)
             save(folder / "checked.json", record)
             if getattr(a, "g536_low_memory", False) and trial["warmup"] and not sequence[trial["index"] + 1]["warmup"]:
-                stage = "G538" if getattr(a, "g538_sweep", False) else "G536"
+                stage = (
+                    "G539"
+                    if getattr(a, "g539_chunked", False)
+                    else "G538"
+                    if getattr(a, "g538_sweep", False)
+                    else "G536"
+                )
                 print(f"{stage}_MEMORY_WARMUP_OK mode={a.g536_mode} trials={trial['index'] + 1}", flush=True)
     if chunk_stage(vars(a)) or getattr(a, "g536_graph", False):
         # Verify from the parent directory after releasing the deployment's services.
@@ -667,7 +697,9 @@ def run_deployment(a):
     )
     if spec.get("g530_profile"):
         label = "G530"
-    if spec.get("g538_sweep"):
+    if spec.get("g539_chunked"):
+        label = "G539_SMOKE" if spec.get("g535_smoke") else "G539"
+    elif spec.get("g538_sweep"):
         label = "G538_SMOKE" if spec.get("g535_smoke") else "G538"
     elif spec.get("g537_frequency"):
         label = "G537_SMOKE" if spec.get("g535_smoke") else "G537"
@@ -681,7 +713,9 @@ def run_deployment(a):
         label = "G532" if spec.get("g532_confirm") else "G531"
     retrieval = any(spec.get(f"g5{i}") for i in range(9, 28))
     config = "widths=1,2,4 background=16" if a.g521 or a.g523 else f"rules={a.rules}"
-    if phase_sweep(spec):
+    if spec.get("g539_chunked"):
+        config = f"mode={a.g536_mode} chunks={a.chunks} threshold={a.long_prefill_token_threshold}"
+    elif phase_sweep(spec):
         config = "widths=1,4 background=16"
     print(f"{label} seed={a.seed} trials={len(sequence)} {config}", flush=True)
     for width in (4,) if phase_sweep(spec) else sorted(set(pool.rules.values())):
@@ -722,7 +756,7 @@ def run_deployment(a):
             layers = selected_layers(spec, t)
             detail += f" profile_layers={','.join(map(str, layers)) if layers else 'off'}"
         print(f"{trial_dir(a.out, t).name} order={route.order} shard={route.shard}{detail}")
-    if chunk_stage(vars(a)):
+    if chunk_stage(vars(a)) and not spec.get("g539_chunked"):
         print(f"G5.{label[2:]} {a.chunks} x {8192 // a.chunks}: 10 warm-up, 72 timing, 24 audit and 1 drain trial")
     if a.g525:
         print("G5.25 lengths=4096,8192: 20 warm-up, 144 timing, 48 audit and 1 drain trial")
@@ -739,8 +773,9 @@ def run_deployment(a):
         if "g535_checkpoint" not in spec:
             print("Preview only. The local checkpoint has not been checked.")
         if spec.get("g538_sweep"):
+            method = f"{a.chunks}-step" if spec.get("g539_chunked") else "Single-step"
             print(
-                f"Single-step PCP4 lengths={a.lengths} background={sorted({t['background'] for t in sequence})} "
+                f"{method} PCP4 lengths={a.lengths} background={sorted({t['background'] for t in sequence})} "
                 f"max_model_len={a.g538_max_len} D_budget={a.budget} "
                 f"warmup={sum(t['warmup'] for t in sequence)} "
                 f"timing={sum(not t['warmup'] and not t['prefix_audit'] for t in sequence)} "

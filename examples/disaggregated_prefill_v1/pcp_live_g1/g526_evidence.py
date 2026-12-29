@@ -11,7 +11,7 @@ import g512_verify
 import g514_verify
 import g516_verify
 import review_g3
-from g1_verify import LAYERS, require
+from g1_verify import require
 from g2_metrics import _stream
 from g2_verify import _read
 from g5_plan import resolve, topology, trial_dir
@@ -19,6 +19,7 @@ from g51_verify import _residency
 from g55_verify import _operator_receipts
 from g510_verify import _links
 from g526_plan import SUFFIX, deployments, step_folders, threshold
+from g535_model import profile
 
 
 def _continuation(worker, prior, trial):
@@ -48,6 +49,8 @@ def _continuation(worker, prior, trial):
             "release_start_ns",
             "check_end_ns",
         }
+        | ({"reference_storage"} if "reference_storage" in earlier else set())
+        and trace.get("reference_storage") == earlier.get("reference_storage")
         and all(trace[k] == earlier[k] for k in ("prefix_phase", "check", "retained_tensors", "checked_tensors"))
         and all(type(trace[k]) is int for k in ("check_start_ns", "release_start_ns", "check_end_ns"))
         and earlier["check_end_ns"] <= trace["check_start_ns"] <= trace["release_start_ns"] <= trace["check_end_ns"]
@@ -108,10 +111,10 @@ def inspect_trial(root, spec, trial, residents, active):
     count = trial["chunks"]
     require(
         type(count) is int
-        and count in deployments(spec).values()
+        and (count in (1, 2, 4) if spec.get("g539_chunked") else count in deployments(spec).values())
         and count == spec["chunks"]
         and trial["suffix"] == SUFFIX
-        and trial["background"] == 16
+        and trial["background"] in ((4, 16) if spec.get("g539_chunked") else (16,))
         and spec["long_prefill_token_threshold"] == threshold(count),
         "Unexpected decoder schedule",
     )
@@ -182,7 +185,7 @@ def inspect_trial(root, spec, trial, residents, active):
         chunks=count, tokens=SUFFIX, step_tokens=size, checked_tensors=sum(s["checked_tensors"] for s in steps)
     )
     require(
-        record["checked_tensors"] == (count * 2 * LAYERS if trial["prefix_audit"] else 0),
+        record["checked_tensors"] == (count * 2 * profile(spec).layers if trial["prefix_audit"] else 0),
         "Incomplete per-step KV coverage",
     )
     return (

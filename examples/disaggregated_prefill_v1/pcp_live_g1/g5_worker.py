@@ -181,6 +181,11 @@ class GroupAppend(MixedAppend):
 class ReadbackControl(GroupAppend):
     """Keep identical tensor lifetimes when comparing full and disabled diagnostic KV reads."""
 
+    @property
+    def intermediate(self):
+        # Chunking is independent of the dense/MoE forward and its KV storage policy.
+        return "chunks" in self.record and self.record["chunk_index"] + 1 < self.record["chunks"]
+
     def _retained_tensors(self):
         require(
             self.written is not None
@@ -213,12 +218,6 @@ class ReadbackControl(GroupAppend):
             retained_tensors=retained,
             checked_tensors=retained if method == "batched" else 0,
         )
-
-
-class ChunkAppend(ReadbackControl):
-    @property
-    def intermediate(self):
-        return self.record["chunk_index"] + 1 < self.record["chunks"]
 
 
 class _MoeGroupForward(execution.GroupForward):
@@ -469,8 +468,9 @@ class G5Worker(G2Worker):
         if not stage:
             return False
         chunks = self._spec["chunks"]
+        allowed = (1, *CHUNK_STEPS.values()) if stage == "g539_chunked" else (1, CHUNK_STEPS[stage])
         require(
-            type(chunks) is int and chunks in (1, CHUNK_STEPS[stage]) and self._trials[self._index]["chunks"] == chunks,
+            type(chunks) is int and chunks in allowed and self._trials[self._index]["chunks"] == chunks,
             "Unexpected decoder step count",
         )
         return chunks > 1
@@ -643,15 +643,14 @@ class G5Worker(G2Worker):
                 self._wire.configure_chunk(cfg, chunks=chunks, audit=trial["prefix_audit"])
                 self._g2_channel = self._wire.hot
             actual = armed["suffix"]
-            step_type = ChunkAppend
         else:
             req, peers = admit(output, armed, cfg)
             actual = output.num_scheduled_tokens[req.req_id]
-            step_type = ReadbackControl if _readback_control(self._spec) else GroupAppend
-            if self._spec.get("g535_moe"):
-                step_type = _MoeAppend
-                if self._spec.get("g536_graph") and self._spec.get("g536_low_memory") and route.width > 1:
-                    step_type = _LowMemoryMoeAppend
+        step_type = ReadbackControl if _readback_control(self._spec) else GroupAppend
+        if self._spec.get("g535_moe"):
+            step_type = _MoeAppend
+            if self._spec.get("g536_graph") and self._spec.get("g536_low_memory") and route.width > 1:
+                step_type = _LowMemoryMoeAppend
         require(
             resolve(self._pool, trial, actual) == self._route and route.owner == self._device,
             "Actual append changed groups",

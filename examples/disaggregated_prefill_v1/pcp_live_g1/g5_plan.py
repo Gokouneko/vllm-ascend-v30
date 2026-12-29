@@ -24,6 +24,13 @@ def resolve(pool, trial, actual_tokens):
     """Recompute from the complete scheduler allocation. Never reinterpret a partial chunk."""
     require(actual_tokens == trial["suffix"], "Unexpected or chunked append")
     require(trial["mode"] in ("B1", "C"), "Unknown G5 mode")
+    if trial.get("g539_chunked") and actual_tokens != 8192:
+        # The route belongs to the entire append. Each physical chunk inherits its width.
+        require(
+            trial["chunks"] in (2, 4) and actual_tokens * trial["chunks"] == 8192 and pool.rules == {8192: 4},
+            "G5.39 allocation differs from the planned step",
+        )
+        pool = groups.FixedGroups(pool.devices, {actual_tokens: pool.rules[8192]})
     if "g521_width" in trial:
         # Only fixed-width replays override the static length mapping for each replay.
         if "prefix_phase" in trial:
@@ -55,6 +62,10 @@ def details(route):
 def trials(spec):
     pool = topology(spec)
     require(spec["p_device"] >= 0 and spec["p_device"] not in pool.devices, "P needs a separate device")
+    if spec.get("g539_chunked"):
+        from g539_plan import sequence
+
+        return sequence(spec)
     if spec.get("g538_sweep"):
         from g538_plan import sequence
 

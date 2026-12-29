@@ -23,14 +23,14 @@ WIDTH_STAGES = ("g521", *SWEEP_LENGTHS)
 
 
 def chunk_stage(spec):
-    stages = [stage for stage in CHUNK_STEPS if spec.get(stage)]
+    stages = [stage for stage in (*CHUNK_STEPS, "g539_chunked") if spec.get(stage)]
     if len(stages) > 1:
         raise ValueError("Choose only one decoder schedule comparison")
     return stages[0] if stages else None
 
 
 def phase_sweep(spec):
-    return any(spec.get(stage) for stage in PHASE_STAGES)
+    return any(spec.get(stage) for stage in (*PHASE_STAGES, "g539_chunked"))
 
 
 def fixed_width(spec):

@@ -231,6 +231,33 @@ class TestG526Worker(WorkerFixture):
     def test_two_step_early_timed(self):
         self.exercise("prime", False, chunks=2)
 
+    def exercise_g539(self, chunks, audit):
+        # Keep the tiny CPU model, exercising the real MoE context, history and readback policy per chunk.
+        workers = self.group("prime", audit, chunks)
+        spec = workers[0]._spec
+        del spec["g527" if chunks == 2 else "g526"]
+        spec.update(g520=True, g535_moe=True, g536_graph=True, g536_low_memory=True, g539_chunked=True)
+        ctx = NS(additional_kwargs={})
+        with (
+            patch.object(self, "group", return_value=workers),
+            patch.object(self.g5._MoeAppend, "architecture", type(self.model).__name__),
+            patch.object(self.g5, "_check_moe_replica"),
+            patch.object(self.g5, "get_forward_context", return_value=ctx),
+            patch.object(self.g5, "_MoeGroupForward", partial(self.g5._MoeGroupForward, attention=cpu_mixed)),
+        ):
+            self.exercise("prime", audit, chunks=chunks)
+        self.assertEqual(ctx.additional_kwargs, {})
+        for j in range(chunks):
+            trace = self.g5.read(self.folder / f"chunk-{j}", "worker")["g512"]
+            self.assertEqual(trace["reference_storage"], "cpu" if audit else "none")
+            self.assertEqual(trace["retained_tensors"], 2 * len(self.layers) if audit else 0)
+
+    def test_g539_four_step_cpu_references(self):
+        self.exercise_g539(4, True)
+
+    def test_g539_two_step_no_readback(self):
+        self.exercise_g539(2, False)
+
     def test_g530_receipts_on_owner_and_all_helpers(self):
         from contextlib import contextmanager
 
