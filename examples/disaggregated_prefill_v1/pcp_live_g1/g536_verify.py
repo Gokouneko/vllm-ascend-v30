@@ -17,7 +17,11 @@ from g536_config import capture_sizes, configure_services, kv_bytes, memory_plan
 
 
 def check_receipt(folder, spec, trial):
-    row = _read(folder / "g536.json")
+    return validate_receipt(_read(folder / "g536.json"), spec, trial, folder.name)
+
+
+def validate_receipt(row, spec, trial, name):
+    """Apply the same replay checks to an original receipt and its copy in the summary."""
     mode, load = spec["g536_mode"], trial["background"]
     graph = mode == "graph"
     sizes = capture_sizes(spec.get("g535_smoke", False))
@@ -34,14 +38,14 @@ def check_receipt(folder, spec, trial):
         and row["prime_tokens"] == 1
         and row["mixed_tokens"] == load + trial["suffix"]
         and row["reuse_tokens"] == 128,
-        f"Wrong G5.36 execution mode, identity or eager boundaries for {folder.name}",
+        f"Wrong G5.36 execution mode, identity or eager boundaries for {name}",
     )
     # Both the steady background and the background plus one new decode must run.
     require(
         set(row["before"]) == {str(load)}
         and str(load + 1) in row["after"]
         and set(row["after"]) <= {str(load), str(load + 1)},
-        f"Missing G5.36 pre/post decode shapes for {folder.name}",
+        f"Missing G5.36 pre/post decode shapes for {name}",
     )
     for segment in ("before", "after"):
         for counts in row[segment].values():
@@ -50,7 +54,7 @@ def check_receipt(folder, spec, trial):
                 and counts["steps"] > 0
                 and type(counts["replays"]) is int
                 and counts["replays"] == (counts["steps"] if graph else 0),
-                f"Missing or unexpected G5.36 graph replay for {folder.name}",
+                f"Missing or unexpected G5.36 graph replay for {name}",
             )
     return row
 

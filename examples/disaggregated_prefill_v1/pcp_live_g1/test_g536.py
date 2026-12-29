@@ -17,6 +17,7 @@ import g535_model
 import g536_run
 import g536_verify
 import launch_g5
+import review_g536
 from g5_plan import save, trial_dir, trials
 from test_g5_verify import _load
 from test_g59_inputs import _Characters
@@ -149,6 +150,25 @@ class TestG536(unittest.TestCase):
         label = "G536_SMOKE" if smoke else "G536"
         self.assertEqual(report["status"], label + "_REVIEW")
         self.assertEqual(report["trials"], 24 if smoke else 370)
+        reviewed, pairs = review_g536.review(report)
+        self.assertEqual(len(pairs), 4 if smoke else 96)
+        self.assertEqual(reviewed["execution"]["eager"]["replays"], 0)
+        self.assertEqual(reviewed["execution"]["graph"]["audits"], 1 if smoke else 24)
+        for load, block in reviewed["by_background"].items():
+            for mode, contrast in (("eager", "B-A"), ("graph", "D-C")):
+                with self.subTest(load=load, mode=mode):
+                    delta = block[mode]["mean_ms"]["delta_tpot_ms"]
+                    self.assertAlmostEqual(delta, block["tpot"]["delta_ms"][contrast]["mean"])
+        if smoke:
+            counts = report["execution"]["graph"][0]["before"]["4"]
+            with patch.dict(counts, replays=0), self.assertRaisesRegex(ValueError, "replay"):
+                review_g536.review(report)
+            with patch.dict(report["comparison"], arms={}), self.assertRaisesRegex(ValueError, "disagree"):
+                review_g536.review(report)
+            with patch.dict(report["deployments"]["eager"]["cases"][0]["arms"]["native1"], windows={"excluded": True}):
+                incomplete, unmatched = review_g536.review(report)
+                self.assertFalse(unmatched)
+                self.assertEqual(len(incomplete["by_background"]["4"]["missing_windows"]), 1)
         if low_memory:
             self.assertEqual(report["memory"], args.g536_memory)
             for dep in report["deployments"].values():
