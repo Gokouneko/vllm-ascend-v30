@@ -1,0 +1,4 @@
+total_bytes 195568
+/workspace/m0/pcp-results/g538-3len-run1/pcp-live-g538-3len-run1-summary.json.xz.part01  75000  579fbfa4460703a44893e8a8841c2049431bae22a1bb058238ae53e96811cbc0
+/workspace/m0/pcp-results/g538-3len-run1/pcp-live-g538-3len-run1-summary.json.xz.part02  75000  d0a533091a66b4f06b46f11b4100c194d51601ee17911b44aaf02c674f102170
+/workspace/m0/pcp-results/g538-3len-run1/pcp-live-g538-3len-run1-summary.json.xz.part03  45568  ff7082af787134a8e9bf71582f40034faf4d6c85c6aaeacf9449a13bc2b0c103
