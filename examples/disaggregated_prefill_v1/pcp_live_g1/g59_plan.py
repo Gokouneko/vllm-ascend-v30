@@ -10,7 +10,7 @@ from g58_plan import CASES, GATES, MASKS
 ARMS = ("native", "split", "native_triton", "triton", "n6144")
 
 
-def check_retrieval(spec, stage, *, rules=RULES, lengths=(2048, 4096)):
+def check_retrieval(spec, stage, *, rules=RULES, lengths=(2048, 4096), bg_output=128):
     devices = spec["devices"]
     background = spec["background"]
     expected_load = 16 if stage in WIDTH_STAGES else 8
@@ -26,11 +26,11 @@ def check_retrieval(spec, stage, *, rules=RULES, lengths=(2048, 4096)):
         and spec["lengths"] == list(SWEEP_LENGTHS.get(stage, lengths))
         and (stage not in LONG_SWEEP_RULES or (type(spec.get("budget")) is int and spec["budget"] == 8320))
         and (background is None if stage == "g520" else type(background) is int and background == expected_load)
-        and spec["bg_output"] == 128
+        and spec["bg_output"] == bg_output
         and spec["pad_projections"] is False
         and type(spec["seed"]) is int
         and spec["seed"] > 0,
-        "Retrieval expects four D, all owners, the planned lengths and decode load, 128 outputs and no padding",
+        f"Retrieval expects four D, all owners, planned lengths and decode load, {bg_output} outputs and no padding",
     )
 
 

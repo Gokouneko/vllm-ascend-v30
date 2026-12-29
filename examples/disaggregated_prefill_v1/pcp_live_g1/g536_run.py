@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Run G5.36 on the same devices twice, never overlap the deployments."""
+"""Run successive G5.36 deployments or the single G5.37 graph deployment."""
 
 import copy
 import uuid
@@ -15,7 +15,14 @@ def compare(args, deploy):
     smoke = getattr(args, "g535_smoke", False)
     label = "G536_SMOKE" if smoke else "G536"
     order = ["graph", "eager"] if getattr(args, "graph_first", False) else ["eager", "graph"]
-    print(f"{label} order={','.join(order)} total_trials={24 if smoke else 370} decode_sizes={capture_sizes(smoke)}")
+    frequency = getattr(args, "g537_frequency", False)
+    if frequency:
+        from g537_plan import sequence
+
+        label, order, total = ("G537_SMOKE" if smoke else "G537"), ["graph"], len(sequence(vars(args)))
+    else:
+        total = 24 if smoke else 370
+    print(f"{label} order={','.join(order)} total_trials={total} decode_sizes={capture_sizes(smoke)}")
     if getattr(args, "g536_low_memory", False):
         m = args.g536_memory
         print(
@@ -37,7 +44,10 @@ def compare(args, deploy):
         if args.dry_run:
             return 0
         stage = "verify"
-        from g536_verify import verify
+        if frequency:
+            from g537_verify import verify
+        else:
+            from g536_verify import verify
 
         report = verify(args.out)
         save(args.out / "summary.json", report, compact=True)

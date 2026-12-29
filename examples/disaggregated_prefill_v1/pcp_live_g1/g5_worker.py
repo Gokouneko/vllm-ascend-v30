@@ -248,7 +248,7 @@ class _MoeAppend(ReadbackControl):
 
 
 class _LowMemoryMoeAppend(_MoeAppend):
-    """G5.36 only. Keep the original cache write, change the lifetime of its diagnostic copy."""
+    """Keep the original cache write, change the lifetime of its diagnostic copy."""
 
     def make_forward(self, batch):
         from g536_readback import OwnerReferences
@@ -321,7 +321,7 @@ class _AppendPrefix:
 
 
 class G5Worker(G2Worker):
-    """Single-host experiment. Each worker can take part in at most one append per wave."""
+    """Single-host experiment. Each worker joins at most one trial per wave."""
 
     _prepare_route = None
 
@@ -738,6 +738,10 @@ class G5Worker(G2Worker):
             self._g2_prefix = step.pages
             step.record["teardown_ms"] = 0.0
             return result
+        if self._spec.get("g537_frequency") and self._branch_index + 1 < trial["injections"]:
+            # Do not close the resident link, or extend the shared 8192-token prefix.
+            step.record["teardown_ms"] = 0.0
+            return result
         if self._prepare_route is not None:
             from g534_worker import receipt
 
@@ -817,13 +821,21 @@ class G5Worker(G2Worker):
             save(folder / f"warm-{device}.json", warm)
             receipts = []
             steps = self._spec["chunks"] if self._chunked() else 1
+            branching = self._spec.get("g537_frequency", False)
+            if branching:
+                trial = self._trials[self._index]
+                steps = trial["injections"]
             if self._prepare_route is not None:
                 record = standby(self, wire, state, opened["request"], prefixes, wait_record, started)
                 receipts.append((folder, record))
                 steps = 0
             for index in range(steps):
                 target, part, fields = folder, route, {}
-                if steps > 1:
+                if branching:
+                    target = folder / f"event-{index:02d}"
+                    if index:
+                        wire.next_branch(trial["prefix_audit"])
+                elif steps > 1:
                     from g526_worker import chunk_view
 
                     target = folder / f"chunk-{index}"
@@ -836,7 +848,14 @@ class G5Worker(G2Worker):
                     require(entry["g512"]["prefix_phase"] == phase, "Unexpected entry prefix phase")
                 require(
                     all(entry.get(k) == v for k, v in fields.items())
-                    and (not receipts or entry["request"] == receipts[0][1]["request"]),
+                    and (
+                        not receipts
+                        or (
+                            all(entry["request"] != item["request"] for _, item in receipts)
+                            if branching
+                            else entry["request"] == receipts[0][1]["request"]
+                        )
+                    ),
                     "Unexpected PCP continuation on helper",
                 )
                 start = counters(wire.hot)
@@ -844,7 +863,7 @@ class G5Worker(G2Worker):
                     stack.enter_context(set_current_vllm_config(self.vllm_config))
                     stack.enter_context(set_forward_context(None, self.vllm_config, num_tokens=part.shard))
                     evidence = stack.enter_context(projections(model, self._active_spec, part, rank))
-                    history = {"retain": True} if index + 1 < steps else {}
+                    history = {"retain": True} if not branching and index + 1 < steps else {}
                     timer = self._profile_step(stack, model, wire.hot)
                     if timer is not None:
                         history["step_hook"] = timer.wrap_step

@@ -136,6 +136,14 @@ class _GroupWire:
         if self.hot.calls != len(self.hot.wire):
             raise RuntimeError(f"Incomplete G5 append ({self.hot.calls}/{len(self.hot.wire)} broadcasts)")
 
+    def next_branch(self, audit):
+        """Start a fresh suffix exchange on the same immutable prefix."""
+        if hasattr(self, "_chunk_end"):
+            raise ValueError("Cannot branch from a chunked append")
+        self.finish_step()
+        self._hot = self._new_transfer(self.cfg)
+        self.configure_hot("gather", audit=audit)
+
     def finish(self):
         self.finish_step()
         if hasattr(self, "_chunk_end") and self._chunk_end != self.cfg.end:

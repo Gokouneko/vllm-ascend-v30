@@ -16,7 +16,7 @@ def memory_plan(sequence, hccl_mb):
     if type(hccl_mb) is not int or not 1 <= hccl_mb <= HCCL_MB:
         raise ValueError("Expected a positive HCCL_BUFFSIZE up to 80 MB")
     # During the mixed step the main sequence needs 97 blocks, plus
-    # ceil((256 + 128) / 128) = 3 per background stream. The service with
+    # 384 / 128 = 3 per background stream in both G5.36 and G5.37. The service with
     # max_model_len=16384 must still fit 128 blocks, even on a helper.
     load = max(t["background"] for t in sequence)
     owners = sorted({t["owner"] for t in sequence})
@@ -47,7 +47,7 @@ def capture_sizes(smoke):
     return [4, 5] if smoke else [4, 5, 16, 17]
 
 
-def configure_services(commands, mode, smoke, memory=None):
+def configure_services(commands, mode, smoke, memory=None, *, frequency=False):
     if mode not in ("eager", "graph"):
         raise ValueError("G5.36 requires an eager or graph deployment")
     for name, (cmd, device, _) in commands.items():
@@ -60,7 +60,7 @@ def configure_services(commands, mode, smoke, memory=None):
         worker = cmd.index("--worker-cls") + 1
         if name != f"d{device}" or cmd[worker] != "g5_worker.G5Worker":
             raise ValueError(f"Unexpected G5.35 decoder on {name}")
-        cmd[worker] = "g536_worker.G536Worker"
+        cmd[worker] = "g537_worker.G537Worker" if frequency else "g536_worker.G536Worker"
         if memory:
             option = "--kv-cache-memory-bytes"
             value = str(kv_bytes(memory, device))

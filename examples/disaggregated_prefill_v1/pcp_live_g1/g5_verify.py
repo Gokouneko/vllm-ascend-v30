@@ -173,7 +173,7 @@ def read_client(folder, spec, trial):
     return spec, rows, turns
 
 
-def check_step(folder, spec, trial, rows, turns, *, step_folder=None, index=0, steps=1):
+def check_step(folder, spec, trial, rows, turns, *, step_folder=None, index=0, steps=1, branch=None):
     """Validate per-rank evidence for this part of the admitted request."""
     require(
         type(spec.get("g535_moe", False)) is bool and spec.get("g535_moe", False) is trial.get("g535_moe", False),
@@ -188,11 +188,21 @@ def check_step(folder, spec, trial, rows, turns, *, step_folder=None, index=0, s
         "Inconsistent G5.36 low-memory selection",
     )
     step_folder = step_folder or folder
+    if branch is not None:
+        require(
+            spec.get("g537_frequency") is True
+            and 0 <= branch < trial["injections"]
+            and step_folder == folder / f"event-{branch:02d}"
+            and index == 0
+            and steps == 1,
+            "Invalid G5.37 event folder",
+        )
+    reuse = branch is None or branch + 1 == trial["injections"]
     mode, suffix, n = trial["mode"], trial["suffix"], spec["background"]
     size = suffix // steps
     warm = _read(folder / "warm.json")
     worker = _read(step_folder / "worker.json")
-    armed = _read(folder / "armed.json")
+    armed = _read((step_folder if branch is not None else folder) / "armed.json")
     entry = _read(step_folder / "entry.json")
     route = resolve(topology(spec), dict(trial, suffix=size), worker["scheduled"] - n)
     _device(warm, worker, str(spec["model"]), route.owner)
@@ -209,7 +219,7 @@ def check_step(folder, spec, trial, rows, turns, *, step_folder=None, index=0, s
         and armed["mode"] == worker["mode"] == mode
         and _identity(warm["request"], turns["prime"])
         and _identity(worker["request"], append)
-        and _identity(worker["reuse_request"], turns["reuse"])
+        and (_identity(worker["reuse_request"], turns["reuse"]) if reuse else "reuse_request" not in worker)
         and armed["prompt_sha256"] == worker["prompt_sha256"] == append["prompt_sha256"],
         "Mismatched G5 requests or session",
     )
@@ -267,7 +277,7 @@ def check_step(folder, spec, trial, rows, turns, *, step_folder=None, index=0, s
             "Expected explicit G5.12 no-readback evidence",
         )
     require(
-        worker["reuse_hit"] == 8192 + suffix
+        (worker["reuse_hit"] == 8192 + suffix if reuse else "reuse_hit" not in worker)
         and worker["committed"] is True
         and worker["warm_pages_match"] is True
         and worker["kv_checked"] is (split and not skip_readback),
@@ -290,7 +300,7 @@ def check_step(folder, spec, trial, rows, turns, *, step_folder=None, index=0, s
         helper_rows=[route.shard] * (route.width - 1),
         hot_calls=worker["calls"],
         kv_checked=worker["kv_checked"],
-        reuse_hit=worker["reuse_hit"],
+        reuse_hit=worker.get("reuse_hit"),
         prefix_sha256=prefix,
         vocab_size=worker["vocab_size"],
     )

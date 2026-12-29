@@ -35,9 +35,7 @@ def _smoke(cases, label):
     )
 
 
-def verify(root, *, g536=False):
-    plan = _read(root / "plan.json")
-    require(plan.get("g536_graph", False) is g536, "Use g536_verify.py on the parent of both G5.36 deployments")
+def check_checkpoint(plan):
     checkpoint = plan.get("g535_checkpoint", {})
     require(
         plan.get("g535_moe") is True
@@ -52,6 +50,14 @@ def verify(root, *, g536=False):
         and re.fullmatch(r"[a-f0-9]{64}", checkpoint.get("config_sha256", "")),
         "Missing or mismatched G5.35 model preflight",
     )
+    return checkpoint
+
+
+def verify(root, *, g536=False):
+    plan = _read(root / "plan.json")
+    require(not plan.get("g537_frequency"), "Use g537_verify.py on the G5.37 parent directory")
+    require(plan.get("g536_graph", False) is g536, "Use g536_verify.py on the parent of both G5.36 deployments")
+    checkpoint = check_checkpoint(plan)
     smoke = plan.get("g535_smoke", False)
     result = verify_repeats(
         root,

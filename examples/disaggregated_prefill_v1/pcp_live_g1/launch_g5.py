@@ -71,6 +71,12 @@ def parse(argv=None):
     )
     p.add_argument("--g535-moe", action="store_true", default=argparse.SUPPRESS, help="Use Qwen3-30B-A3B BF16 replicas")
     p.add_argument(
+        "--g537-frequency",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="G5.37 repeated PCP4 and local branches on one hot prefix (ACLGraph only)",
+    )
+    p.add_argument(
         "--g536-graph",
         action="store_true",
         default=argparse.SUPPRESS,
@@ -129,7 +135,7 @@ def parse(argv=None):
     p.add_argument(
         "--background", type=int, help="Owner streams (default 8, G5.20 uses 4/16, G5.21/23/24/25/26/27 use 16)"
     )
-    p.add_argument("--bg-output", type=int, default=128)
+    p.add_argument("--bg-output", type=int)
     p.add_argument("--pad-projections", action="store_true", help="Accuracy control with native dense row counts")
     p.add_argument("--port", type=int, default=19000)
     p.add_argument("--kv-port", type=int, default=36000)
@@ -140,6 +146,15 @@ def parse(argv=None):
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(experiment="G5", served_name="qwen", async_scheduling=False, connector="v1", wake_match=WAKE_MATCH)
     a = p.parse_args(argv)
+    frequency = getattr(a, "g537_frequency", False)
+    if frequency:
+        if not (getattr(a, "g536_graph", False) and getattr(a, "g536_low_memory", False)) or getattr(
+            a, "graph_first", False
+        ):
+            p.error("G5.37 requires --g536-graph --low-memory and runs only graph mode, omit --graph-first")
+        a.g536_mode = "graph"
+    if a.bg_output is None:
+        a.bg_output = 256 if frequency else 128
     stage = chunk_stage(vars(a))
     if getattr(a, "g536_graph", False):
         if not getattr(a, "g535_moe", False):
@@ -369,7 +384,11 @@ def services(a):
 
         require(hasattr(a, "g536_mode"), "Select the G5.36 deployment before building services")
         g536_config.configure_services(
-            result, a.g536_mode, getattr(a, "g535_smoke", False), getattr(a, "g536_memory", None)
+            result,
+            a.g536_mode,
+            getattr(a, "g535_smoke", False),
+            getattr(a, "g536_memory", None),
+            frequency=getattr(a, "g537_frequency", False),
         )
     return result
 
@@ -434,7 +453,12 @@ async def execute_trial(a, trial, route, folder):
             client.seed = g52_plan.seed_for(vars(a), trial)
         client.port = proxy_port(a, route.owner)
         client.link_port = trial["port"]
-        return await g2_client.benchmark(
+        benchmark = g2_client.benchmark
+        if getattr(a, "g537_frequency", False):
+            from g537_client import benchmark
+
+            client.injections = trial["injections"]
+        return await benchmark(
             client, trial["mode"], folder, cache_salt=cache_salt(a.nonce, trial["index"]), suffix=route.tokens
         )
 
@@ -465,7 +489,9 @@ def run_matrix(a, sequence, pool):
     from g5_verify import verify_trial
     from report import read_shadow
 
-    if chunk_stage(vars(a)):
+    if getattr(a, "g537_frequency", False):
+        from g537_verify import verify_trial
+    elif chunk_stage(vars(a)):
         from g526_evidence import verify_trial
         from g526_plan import step_folders
     elif a.g525:
@@ -532,6 +558,9 @@ def run_matrix(a, sequence, pool):
             route = resolve(pool, trial, trial["suffix"])
             folder = trial_dir(a.out, trial)
             folder.mkdir()
+            if getattr(a, "g537_frequency", False):
+                for i in range(trial["injections"]):
+                    (folder / f"event-{i:02d}").mkdir()
             if chunk_stage(vars(a)) and a.chunks > 1:
                 for step_folder in step_folders(folder, trial):
                     step_folder.mkdir()
@@ -543,7 +572,7 @@ def run_matrix(a, sequence, pool):
         for (trial, route, folder), rows in zip(jobs, results):
             save(folder / "shadow.json", read_shadow(a.out / f"d{route.owner}.log", rows))
             record, _ = verify_trial(a.out, vars(a), trial)
-            if getattr(a, "g536_graph", False):
+            if getattr(a, "g536_graph", False) and not getattr(a, "g537_frequency", False):
                 from g536_verify import check_receipt
 
                 check_receipt(folder, vars(a), trial)
@@ -612,7 +641,9 @@ def run_deployment(a):
     )
     if spec.get("g530_profile"):
         label = "G530"
-    if spec.get("g536_graph"):
+    if spec.get("g537_frequency"):
+        label = "G537_SMOKE" if spec.get("g535_smoke") else "G537"
+    elif spec.get("g536_graph"):
         label = ("G536_SMOKE_" if spec.get("g535_smoke") else "G536_") + a.g536_mode.upper()
     elif spec.get("g535_moe"):
         label = "G535_SMOKE" if spec.get("g535_smoke") else "G535"
@@ -653,6 +684,8 @@ def run_deployment(a):
             detail += f" slot={t['slot']} prefix_audit={t['prefix_audit']}"
         if spec.get("g534_control"):
             detail += f" prepare_only={t['prepare_only']}"
+        if spec.get("g537_frequency"):
+            detail += f" injections={t['injections']}"
         if retrieval:
             detail += f" iteration={t['iteration']} warmup={t['warmup']}"
         if spec.get("g530_profile"):
@@ -672,12 +705,18 @@ def run_deployment(a):
     if a.g521:
         print("G5.21 original projections, 16 streams: 20 warm-up, 144 timing, 48 audit and 3 drain trials")
     if spec.get("g535_moe"):
-        stage_name = "G5.36" if spec.get("g536_graph") else "G5.35"
+        stage_name = "G5.37" if spec.get("g537_frequency") else "G5.36" if spec.get("g536_graph") else "G5.35"
         print(f"{stage_name} Qwen3-30B-A3B BF16, 48 layers, 32 query / 4 KV heads, TP=1, local experts, 768 MiB prefix")
         print("Each P/D device holds a full replica (~56.9 GiB for weights alone).")
         if "g535_checkpoint" not in spec:
             print("Preview only. The local checkpoint has not been checked.")
-        if spec.get("g535_smoke"):
+        if spec.get("g537_frequency"):
+            print(
+                f"Shared prefix, independent 4096-token branches: {sorted({t['injections'] for t in sequence})}, "
+                f"background={sorted({t['background'] for t in sequence})}, "
+                f"total appends={sum(t['injections'] for t in sequence)}"
+            )
+        elif spec.get("g535_smoke"):
             print("Smoke: 4 warm-up, 6 timing, 1 audit and 1 drain trial on one owner with 4 streams")
         else:
             print("Full: 16 warm-up, 144 timing, 24 audit and 1 drain trial with 4/16 streams")
@@ -732,9 +771,15 @@ def run_deployment(a):
             from g59_inputs import for_run
 
             stage = "retrieval_preflight"
-            for trial in sequence:
-                if trial["arm"] == "native" or trial.get("variant") == "drain":
-                    for_run(spec, trial["seed"], trial["suffix"])
+            if spec.get("g537_frequency"):
+                from g537_client import prompts
+
+                for seed, k in sorted({(t["seed"], t["injections"]) for t in sequence}):
+                    prompts(spec, seed, k)
+            else:
+                for trial in sequence:
+                    if trial["arm"] == "native" or trial.get("variant") == "drain":
+                        for_run(spec, trial["seed"], trial["suffix"])
         if a.g55 or a.g56 or a.g57 or a.g58 or retrieval:
             stage = "linear_preflight"
             with (a.out / "linear_preflight.log").open("wb") as log:
