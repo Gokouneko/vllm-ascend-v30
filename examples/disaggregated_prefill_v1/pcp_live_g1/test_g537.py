@@ -16,6 +16,7 @@ import g535_model
 import g536_run
 import g537_verify
 import launch_g5
+import review_g537
 from g1_verify import digest
 from g5_plan import resolve, save, topology, trial_dir, trials
 from g537_plan import milestones
@@ -138,6 +139,18 @@ class TestFrequency(unittest.TestCase):
                 (summary["status"], summary["trials"], summary["total_appends"]), ("G537_SMOKE_REVIEW", 14, 49)
             )
             self.assertEqual(summary, g537_verify.verify(self.root))
+            result, pairs = review_g537.review(summary)
+            self.assertEqual(result["counts"]["pairs"], 4)
+            self.assertEqual(result["counts"]["audited_appends"], 9)
+            for pair in pairs:
+                self.assertAlmostEqual(
+                    pair["span_saved_after_warm_ms"],
+                    (pair["native_tpot_ms"] - pair["pcp_tpot_ms"]) * 255 - pair["extra_warm_ms"],
+                )
+            summary["background_output"] = 128
+            with self.assertRaisesRegex(ValueError, "observation window"):
+                review_g537.review(summary)
+            summary["background_output"] = 256
             self.assertEqual(set(summary["comparison"]["by_background"]["4"]), {"1", "8"})
             self.assertEqual(
                 lzma.decompress(next(self.root.glob("*.xz")).read_bytes()), (self.root / "summary.json").read_bytes()
