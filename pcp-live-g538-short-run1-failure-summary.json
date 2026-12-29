@@ -1,0 +1,65 @@
+{
+  "status": "G538_FAIL",
+  "stage": "graph",
+  "completed": [],
+  "error_type": "RuntimeError",
+  "memory": {
+    "owners": [
+      6,
+      11
+    ],
+    "hccl_mb": 80,
+    "owner_blocks": 168,
+    "helper_blocks": 132,
+    "block_bytes": 12582912,
+    "audit_reference": "cpu"
+  },
+  "diagnostics": {
+    "current": {
+      "index": 1,
+      "owner": 11,
+      "background": 16,
+      "suffix": 6144,
+      "slot": "audit"
+    },
+    "workers": [
+      {
+        "device": 6,
+        "role": "helper",
+        "oom": true,
+        "log_available": true,
+        "kv_blocks": 168,
+        "requested_mib": 22.0,
+        "free_mib": 39.02
+      },
+      {
+        "device": 7,
+        "role": "helper",
+        "oom": false,
+        "log_available": true,
+        "kv_blocks": 132
+      },
+      {
+        "device": 10,
+        "role": "helper",
+        "oom": false,
+        "log_available": true,
+        "kv_blocks": 132
+      },
+      {
+        "device": 11,
+        "role": "owner",
+        "oom": false,
+        "log_available": true,
+        "kv_blocks": 168
+      },
+      {
+        "device": 14,
+        "role": "prefiller",
+        "oom": false,
+        "log_available": true,
+        "kv_blocks": 161
+      }
+    ]
+  }
+}
