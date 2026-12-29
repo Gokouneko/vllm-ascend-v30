@@ -43,7 +43,11 @@ G5.39 的 `--single-owner` 在代码中被显式禁止（只允许 G5.38），�
 
 ## 精度
 
-所有 case 的 `append` 与 `reuse` 都是 `correct=true`，`same_inputs` 全 true，`same_outputs` 全 true，`first_changes` / `background_changes` 为空。reuse 因 `reuse_leaked=true`（答案提前泄露）在汇总中排除 6 个 seed 的 reuse 对比，属预期；append 每个切法 6 个种子均判分正确。
+目标续写 `append` 在所有臂上均判分正确：每套部署 5 臂 × 6 种子 = 30/30，三套合计 90/90；`first_changes` 中没有任何 `turn=append` 的差异，即 PCP 与原生、原生重复臂、PCP 重复臂之间的目标输出一致。
+
+输出差异只出现在 reuse 与背景流：两步/四步切法下 native vs pcp 在 reuse 轮次 position 17/26 有差异（每档 2 个 case），另有 1 个 case 的背景流不同；`pcp1_vs_pcp2` 在两步/四步各有 1 个背景流不同；`audit_vs_pcp` 有 1–2 个背景流差异。reuse 因 `reuse_leaked=true`（答案提前泄露）只有 1/6 个 case 可比，其余在汇总中排除，属预期。
+
+`same_outputs` 并非全 true（单步 5/6、两步 3–5/6、四步 3–5/6），但变化均落在背景流或不可比的 reuse 上，目标续写不受影响。
 
 `review_reasons`：`bg4_background_changed`、`bg4_incomplete_windows`、`bg4_reuse_changed`、`bg4_reuse_excluded`、`bg4_trajectory_changed`、`diagnostic_only`、`four_streams_only`，均为四路档与复用泄露的已知标记。
 
