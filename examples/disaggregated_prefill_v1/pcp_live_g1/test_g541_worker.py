@@ -9,17 +9,19 @@ from unittest.mock import patch
 
 from g1_verify import digest
 from g5_plan import save
-from g541_plan import KV_BLOCKS, PROMPT, prompt
+from g541_plan import PROMPT, prompt
 from g541_receipt import validate_receipt
 from test_g2_worker import WorkerFixture
 from test_g536_worker import Manager, Mode, execute
+
+SNAPSHOT = dict(free_bytes=780 << 20, total_bytes=64 << 30, peak_allocated_bytes=62 << 30)
 
 
 def fixture(spec, trial, ids, offsets, times_ns):
     """Make a raw 73-step receipt from 65 measured clocks and their first output offsets."""
     graph = spec["mode"] == "graph"
     period = times_ns[1] - times_ns[0]
-    return dict(
+    record = dict(
         trial=trial,
         mode=spec["mode"],
         device=spec["d_device"],
@@ -32,6 +34,9 @@ def fixture(spec, trial, ids, offsets, times_ns):
         times_ns=[times_ns[0] - i * period for i in range(8, 0, -1)] + list(times_ns),
         replays=[graph] * 73,
     )
+    if max(spec["loads"]) > 24:
+        record.update(max_num_seqs=max(spec["loads"]), budget=spec["budget"], npu_memory=SNAPSHOT.copy())
+    return record
 
 
 def _run(worker, output, phase="decode"):
@@ -61,12 +66,14 @@ class TestG541Worker(WorkerFixture):
         self.root = self.folder.parent
         self.clock = self.stack.enter_context(patch.object(self.module.time, "monotonic_ns", return_value=10**9))
 
-    def make_worker(self, mode="graph"):
+    def make_worker(self, mode="graph", max_load=24):
+        limit = max(24, max_load)
         self.spec = dict(
             mode=mode,
-            loads=[1, 2, 24],
+            loads=[1, 2, max_load],
             d_device=11,
-            kv_blocks=KV_BLOCKS,
+            kv_blocks=3 * limit + 12,
+            budget=512 if limit > 24 else 8192,
             hccl_mb=80,
             timeout=6,
         )
@@ -78,8 +85,8 @@ class TestG541Worker(WorkerFixture):
             parallel_config=NS(tensor_parallel_size=1, data_parallel_size=1),
             model_config=NS(enforce_eager=mode == "eager"),
             compilation_config=NS(mode=0),
-            cache_config=NS(kv_cache_memory_bytes=KV_BLOCKS * (12 << 20), block_size=128),
-            scheduler_config=NS(async_scheduling=False),
+            cache_config=NS(kv_cache_memory_bytes=self.spec["kv_blocks"] * (12 << 20), block_size=128),
+            scheduler_config=NS(async_scheduling=False, max_num_seqs=limit, max_num_batched_tokens=self.spec["budget"]),
             speculative_config=None,
         )
         return worker
@@ -129,6 +136,23 @@ class TestG541Worker(WorkerFixture):
         worker.execute_model(_output(new=self.begin(load=24)))
         self.capture(worker, [9] * 24)
         self.assertEqual(self.manager.replays, [])
+
+    def test_high_load_graph_and_scheduler_limits(self):
+        worker = self.make_worker(max_load=64)
+        new = self.begin(load=64)
+        scheduler = worker.vllm_config.scheduler_config
+        for key, old_limit in (("max_num_seqs", 24), ("max_num_batched_tokens", 8192)):
+            with (
+                self.subTest(key=key),
+                patch.object(scheduler, key, old_limit),
+                self.assertRaisesRegex(ValueError, "scheduling"),
+            ):
+                worker.execute_model(_output(new=new))
+        worker.execute_model(_output(new=new))
+        with patch.object(self.module, "_memory_snapshot", return_value=SNAPSHOT) as snapshot:
+            self.capture(worker, [9] * 64)
+            snapshot.assert_called_once_with()
+        self.assertEqual(self.manager.replays, [64] * 73)
 
     def test_reject_incomplete_windows(self):
         worker = self.make_worker()

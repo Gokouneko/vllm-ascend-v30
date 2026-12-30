@@ -21,7 +21,7 @@ from g5_sweeps import CONTROL_SEED
 from g518_results import result_files
 from g536_config import BLOCK_BYTES, HCCL_MB, configure_decode_graph
 from g536_failure import _worker
-from g541_plan import KV_BLOCKS, LOADS, MODEL_LEN, MODES, measured_loads, trials
+from g541_plan import HIGH_BASELINE, HIGH_LOADS, LOADS, MODEL_LEN, MODES, decoder_limits, measured_loads, trials
 
 
 def parse(argv=None):
@@ -36,18 +36,25 @@ def parse(argv=None):
     parser.add_argument("--startup-timeout", type=int, default=900)
     parser.add_argument("--timeout", type=int, default=300)
     parser.add_argument("--mode", choices=(*MODES, "both"), default="both", help="Default: graph, then eager")
-    parser.add_argument(
+    levels = parser.add_mutually_exclusive_group()
+    levels.add_argument(
         "--loads",
         type=lambda s: [int(n) for n in s.split(",")],
         default=list(LOADS),
-        help="Increasing decode concurrency levels, starting at 1, at most 24",
+        help=f"Increasing decode concurrency levels, starting at 1, at most {HIGH_LOADS[-1]}",
+    )
+    levels.add_argument(
+        "--high-load",
+        type=int,
+        choices=HIGH_LOADS,
+        help="Repeat 1/4/16/24 streams and extend to the selected concurrency on D",
     )
     parser.add_argument("--smoke", action="store_true", help="Test three levels with the full capture plan")
     parser.add_argument("--dry-run", action="store_true", help="Preview deployments without starting any services")
-    parser.set_defaults(
-        seed=CONTROL_SEED, connector="v1", served_name="qwen", budget=8192, async_scheduling=False, kv_blocks=KV_BLOCKS
-    )
+    parser.set_defaults(seed=CONTROL_SEED, connector="v1", served_name="qwen", async_scheduling=False)
     a = parser.parse_args(argv)
+    if a.high_load is not None:
+        a.loads = [n for n in (*HIGH_BASELINE, *HIGH_LOADS) if n <= a.high_load]
     a.out = a.out.expanduser().resolve()
     a.model = a.model.expanduser().resolve()
     here = launch_g1.HERE.parent / "pcp_shadow"
@@ -65,6 +72,8 @@ def parse(argv=None):
         ports = run.ports(a)
         require(len(set(ports)) == 7 and 1024 <= min(ports) <= max(ports) <= 65535, "Invalid or overlapping ports")
         measured_loads(a.loads, a.smoke)
+        limits = decoder_limits(a.loads)
+        a.budget, a.kv_blocks = limits.budget, limits.kv_blocks
         if not a.dry_run or (a.model / "config.json").is_file():
             a.checkpoint = g535_model.inspect_model(a.model)
     except (OSError, KeyError, TypeError, ValueError) as exc:
@@ -78,7 +87,8 @@ def services(a, mode):
     commands = run.services(a, "S")
     g535_model.configure_services(commands, 0.975, max_len=MODEL_LEN)
     cmd = commands["decoder"][0]
-    cmd.extend(["--worker-cls", "g541_worker.G541Worker", "--kv-cache-memory-bytes", str(KV_BLOCKS * BLOCK_BYTES)])
+    cmd[cmd.index("--max-num-seqs") + 1] = str(decoder_limits(a.loads).max_seqs)
+    cmd.extend(["--worker-cls", "g541_worker.G541Worker", "--kv-cache-memory-bytes", str(a.kv_blocks * BLOCK_BYTES)])
     if mode == "graph":
         configure_decode_graph(cmd, a.loads)
     return commands
@@ -94,7 +104,9 @@ def deploy(a, mode, folder, state):
     sizes = a.loads if mode == "graph" else []
     print(
         f"{label} mode={mode} P{a.p_device} D{a.d_device} loads={measured_loads(a.loads, a.smoke)} "
-        f"trials={len(jobs)} captures={sizes} D_KV_blocks={KV_BLOCKS} HCCL_MB={a.hccl_mb}",
+        f"trials={len(jobs)} captures={sizes} D_KV_blocks={a.kv_blocks} HCCL_MB={a.hccl_mb} "
+        f"D_max_seqs={decoder_limits(a.loads).max_seqs} D_budget={a.budget} "
+        f"D_KV_MiB={a.kv_blocks * BLOCK_BYTES // (1 << 20)}",
         flush=True,
     )
     g541_verify.check_services(spec, commands)
@@ -172,7 +184,13 @@ def main(argv=None):
         for path in result_files(a.out, stage=label.lower()):
             print(path)
     except (Exception, KeyboardInterrupt, SystemExit) as exc:
-        failure = dict(status=f"{label}_FAIL", error_type=type(exc).__name__, **state)
+        failure = dict(
+            status=f"{label}_FAIL",
+            error_type=type(exc).__name__,
+            loads=a.loads,
+            decoder=decoder_limits(a.loads)._asdict(),
+            **state,
+        )
         if "mode" in state:
             folder = a.out / state["mode"]
             failure["workers"] = [

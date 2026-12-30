@@ -2,7 +2,7 @@
 """Audit the simultaneous one-token decode window without importing torch or vLLM."""
 
 from g1_verify import digest, require
-from g541_plan import MAX_SEQS, OUTPUT, PROMPT, prompt
+from g541_plan import HIGH_LOADS, MAX_SEQS, OUTPUT, PROMPT, decoder_limits, prompt
 
 DISCARD = 8
 SAMPLES = 65
@@ -17,10 +17,23 @@ def validate_receipt(receipt, spec, trial):
     """Map the 65 measured worker calls to each stream's zero-based output token indices."""
     graph = spec["mode"] == "graph"
     load = trial["load"]
+    limits = decoder_limits(spec["loads"])
+    if limits.max_seqs > MAX_SEQS:
+        mem = receipt.get("npu_memory", {})
+        require(
+            receipt.get("max_num_seqs") == limits.max_seqs
+            and receipt.get("budget") == limits.budget
+            and spec["kv_blocks"] == limits.kv_blocks
+            and isinstance(mem, dict)
+            and all(type(mem.get(k)) is int for k in ("free_bytes", "total_bytes", "peak_allocated_bytes"))
+            and 0 <= mem["free_bytes"] <= mem["total_bytes"]
+            and 0 < mem["peak_allocated_bytes"] <= mem["total_bytes"],
+            "Unexpected G5.41 high-load decoder resources",
+        )
     require(
         spec["mode"] in ("graph", "eager")
         and type(load) is int
-        and 1 <= load <= MAX_SEQS
+        and 1 <= load <= HIGH_LOADS[-1]
         and load in spec["loads"]
         and receipt["trial"] == trial
         and receipt["mode"] == spec["mode"]

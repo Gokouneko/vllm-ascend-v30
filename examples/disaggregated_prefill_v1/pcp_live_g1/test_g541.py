@@ -80,7 +80,7 @@ class TestG541(unittest.TestCase):
         self.assertEqual([t["load"] for t in jobs[9:18]], [t["load"] for t in reversed(jobs[18:27])])
         for seed in (39987, 39992):
             bg = input_rngs(seed, None, "G5")["bg"]
-            for i in range(16):
+            for i in range(64):
                 self.assertEqual(prompt(seed, i), [bg.randrange(1000, 30000) for _ in range(256)])
         self.assertEqual(launch_g541.main([*self.argv, "--dry-run"]), 0)
         self.assertFalse(self.root.exists())
@@ -92,12 +92,60 @@ class TestG541(unittest.TestCase):
             ["--port", "37000"],
             ["--loads", "4,8,16"],
             ["--loads", "1,4,4"],
-            ["--loads", "1,4,25"],
+            ["--loads", "1,4,65"],
             ["--loads", "1,8,4"],
             ["--loads", "1,4"],
+            ["--high-load", "24"],
+            ["--high-load", "56"],
+            ["--high-load", "32", "--loads", "1,4,32"],
         ):
             with self.subTest(extra=extra), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 launch_g541.parse([*self.argv, *extra])
+
+    def test_high_load_service_budgets(self):
+        levels = [1, 4, 16, 24, 32, 40, 48, 64]
+        options = [(("--high-load", str(n)), levels[: i + 1]) for i, n in enumerate(levels) if n > 24]
+        options.extend((("--loads", f"1,4,{n}"), [1, 4, n]) for n in (16, 24, 25, 64))
+        for flags, loads in options:
+            with self.subTest(flags=flags):
+                args = launch_g541.parse([*self.argv, "--dry-run", *flags])
+                self.assertEqual(args.loads, loads)
+                self.assertEqual(len(trials(vars(args))), 7 * len(loads))
+                limit = max(24, loads[-1])
+                budget = 512 if limit > 24 else 8192
+                blocks = 3 * limit + 12
+                self.assertEqual((args.budget, args.kv_blocks), (budget, blocks))
+                services = launch_g541.services(args, "graph")
+                for name, seqs, tokens in (("prefiller", 24, 8192), ("decoder", limit, budget)):
+                    cmd = services[name][0]
+                    self.assertEqual(int(cmd[cmd.index("--max-num-seqs") + 1]), seqs)
+                    self.assertEqual(int(cmd[cmd.index("--max-num-batched-tokens") + 1]), tokens)
+                decoder = services["decoder"][0]
+                self.assertEqual(int(decoder[decoder.index("--kv-cache-memory-bytes") + 1]), blocks * (12 << 20))
+                config = json.loads(decoder[decoder.index("--compilation-config") + 1])
+                self.assertEqual(config["decode_cudagraph_capture_request_sizes"], loads)
+
+    def test_high_load_smoke_and_review(self):
+        self.assertEqual(launch_g541.main([*self.argv, "--high-load", "64", "--smoke"]), 1)
+        report = json.loads((self.root / "summary.json").read_text())
+        self.assertEqual(report, g541_verify.review(g541_verify.verify(self.root)))
+        self.assertEqual(report["loads"], [1, 4, 64])
+        self.assertEqual(report["profile"]["loads"], [1, 4, 16, 24, 32, 40, 48, 64])
+        self.assertEqual(report["profile"]["kv_blocks"], 204)
+        self.assertEqual(report["workload"]["max_num_seqs"], 64)
+        self.assertEqual(report["workload"]["prefiller_max_num_seqs"], 24)
+        self.assertEqual(report["workload"]["decoder_token_budget"], 512)
+        for mode in ("graph", "eager"):
+            rows = report["deployments"][mode]["rows"]
+            self.assertEqual([r["load"] for r in rows], [64, 4, 1, 1, 4, 64])
+            worker = rows[-1]["worker"]
+            self.assertEqual(worker["captured"], report["profile"]["loads"] if mode == "graph" else [])
+            self.assertEqual((worker["max_num_seqs"], worker["budget"]), (64, 512))
+            for key, value in (("max_num_seqs", 24), ("budget", 8192), ("kv_blocks", 84), ("npu_memory", {})):
+                with self.subTest(mode=mode, key=key), patch.dict(worker, {key: value}), self.assertRaises(ValueError):
+                    g541_verify.review(report)
+        with patch.dict(report["workload"], max_num_seqs=24), self.assertRaises(ValueError):
+            g541_verify.review(report)
 
     def test_paired_smoke(self):
         self.assertEqual(launch_g541.main([*self.argv, "--smoke"]), 1)

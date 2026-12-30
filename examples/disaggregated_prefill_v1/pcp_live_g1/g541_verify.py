@@ -12,8 +12,8 @@ from g1_verify import digest, require
 from g2_verify import _read
 from g535_model import EXPECTED, MOE, WEIGHT_BYTES
 from g536_config import BLOCK_BYTES, HCCL_MB
-from g541_plan import KV_BLOCKS, MAX_SEQS, MODEL_LEN, MODES, OUTPUT, PROMPT, measured_loads, trials
-from g541_receipt import DISCARD, SAMPLES, validate_receipt
+from g541_plan import MAX_SEQS, MODEL_LEN, MODES, OUTPUT, PROMPT, decoder_limits, measured_loads, trials
+from g541_receipt import DISCARD, SAMPLES, STEPS, validate_receipt
 
 PROFILE = ("loads", "smoke", "d_device", "p_device", "kv_blocks", "hccl_mb", "checkpoint")
 WORKLOAD = dict(
@@ -28,6 +28,14 @@ WORKLOAD = dict(
 )
 
 
+def _workload(spec):
+    limits = decoder_limits(spec["loads"])
+    workload = dict(WORKLOAD, max_num_seqs=limits.max_seqs)
+    if limits.max_seqs > MAX_SEQS:
+        workload.update(prefiller_max_num_seqs=MAX_SEQS, decoder_token_budget=limits.budget)
+    return workload
+
+
 def _profile(spec):
     checkpoint = spec["checkpoint"]
     require(
@@ -40,8 +48,11 @@ def _profile(spec):
         and re.fullmatch("[0-9a-f]{64}", checkpoint["config_sha256"]),
         "G5.41 requires the verified Qwen3-30B-A3B BF16 checkpoint",
     )
+    measured_loads(spec["loads"], spec["smoke"])
+    limits = decoder_limits(spec["loads"])
     require(
-        spec["kv_blocks"] == KV_BLOCKS
+        spec["kv_blocks"] == limits.kv_blocks
+        and spec.get("budget", limits.budget) == limits.budget
         and 0 < spec["hccl_mb"] <= HCCL_MB
         and spec["d_device"] != spec["p_device"]
         and min(spec["d_device"], spec["p_device"]) >= 0,
@@ -58,6 +69,7 @@ def check_services(spec, commands):
         require(cmd.count(name) == 1, f"Missing or repeated service option {name}")
         return cmd[cmd.index(name) + 1]
 
+    limits = decoder_limits(spec["loads"])
     for name, offset, device in (("prefiller", 1, spec["p_device"]), ("decoder", 2, spec["d_device"])):
         cmd, actual, _ = commands[name]
         require(
@@ -66,9 +78,9 @@ def check_services(spec, commands):
             and value(cmd, "--port") == str(spec["port"] + offset)
             and value(cmd, "--dtype") == "bfloat16"
             and value(cmd, "--tensor-parallel-size") == value(cmd, "--data-parallel-size") == "1"
-            and value(cmd, "--max-num-seqs") == str(MAX_SEQS)
+            and value(cmd, "--max-num-seqs") == str(limits.max_seqs if name == "decoder" else MAX_SEQS)
             and value(cmd, "--max-model-len") == str(MODEL_LEN)
-            and value(cmd, "--max-num-batched-tokens") == "8192"
+            and value(cmd, "--max-num-batched-tokens") == (str(limits.budget) if name == "decoder" else "8192")
             and value(cmd, "--block-size") == "128"
             and "--no-async-scheduling" in cmd
             and "--async-scheduling" not in cmd
@@ -83,7 +95,7 @@ def check_services(spec, commands):
         if name == "decoder":
             require(
                 value(cmd, "--worker-cls") == "g541_worker.G541Worker"
-                and value(cmd, "--kv-cache-memory-bytes") == str(KV_BLOCKS * BLOCK_BYTES),
+                and value(cmd, "--kv-cache-memory-bytes") == str(limits.kv_blocks * BLOCK_BYTES),
                 "Wrong G5.41 decoder Worker or KV reservation",
             )
         if graph:
@@ -162,7 +174,7 @@ def verify(root):
     deployments = {mode: verify_mode(root, mode) for mode in modes}
     return dict(
         status="G541_SMOKE_REVIEW" if spec["smoke"] else "G541_REVIEW",
-        workload=WORKLOAD.copy(),
+        workload=_workload(spec),
         profile=_profile(spec),
         smoke=spec["smoke"],
         modes=modes,
@@ -177,7 +189,7 @@ def review(report):
     spec = _profile(report["profile"])
     modes = report["modes"]
     require(
-        report["workload"] == WORKLOAD
+        report["workload"] == _workload(spec)
         and modes in (list(MODES), ["graph"], ["eager"])
         and set(report["deployments"]) == set(modes)
         and report["smoke"] is spec["smoke"]
@@ -195,6 +207,16 @@ def review(report):
 
 def render(mode, block, out):
     print(mode.upper(), flush=True)
+    workers = [r["worker"] for r in block["rows"]]
+    if "npu_memory" in workers[0]:
+        free = min(w["npu_memory"]["free_bytes"] for w in workers)
+        peak = max(w["npu_memory"]["peak_allocated_bytes"] for w in workers)
+        offset = max(max(w["positions"][0]) - PROMPT for w in workers)
+        print(
+            f"D memory after sampling: min free={free / 2**20:.1f} MiB, "
+            f"worker peak allocated={peak / 2**20:.1f} MiB, "
+            f"max decode steps before full batch={offset}/{OUTPUT - 1 - STEPS}"
+        )
     print(g541_stats.table(block["stats"]), flush=True)
     if out is not None:
         for path in g541_stats.write_outputs(out, block["stats"], mode):

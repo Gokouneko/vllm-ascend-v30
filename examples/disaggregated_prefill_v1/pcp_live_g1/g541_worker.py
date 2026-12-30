@@ -6,18 +6,27 @@ import os
 import time
 from pathlib import Path
 
+import torch
 from g1_verify import digest, require
 from g1_worker import prefill_tokens, save
 from g536_config import BLOCK_BYTES
 from g536_worker import _Dispatch, _exact
-from g541_plan import OUTPUT, PROMPT
+from g541_plan import MAX_SEQS, OUTPUT, PROMPT, decoder_limits
 from g541_receipt import STEPS, prompt_hashes, validate_receipt
 
 from vllm_ascend.worker.worker import NPUWorker
 
 
+def _memory_snapshot():
+    # Query only after the last measured clock. Device free bytes include other processes,
+    # while the allocator peak belongs to this worker and spans the deployment.
+    free, total = torch.npu.mem_get_info()
+    return dict(free_bytes=free, total_bytes=total, peak_allocated_bytes=torch.npu.max_memory_allocated())
+
+
 def _runtime(worker, spec):
     cfg = worker.vllm_config
+    limits = decoder_limits(spec["loads"])
     manager = worker.model_runner.cudagraph_manager
     graph = spec["mode"] == "graph"
     captured = sorted(d.num_tokens for d in manager.graphs if _exact(d, d.num_tokens))
@@ -37,6 +46,9 @@ def _runtime(worker, spec):
         and cfg.cache_config.kv_cache_memory_bytes == spec["kv_blocks"] * BLOCK_BYTES
         and cfg.cache_config.block_size == 128
         and cfg.scheduler_config.async_scheduling is False
+        and cfg.scheduler_config.max_num_seqs == limits.max_seqs
+        and cfg.scheduler_config.max_num_batched_tokens == limits.budget
+        and spec["kv_blocks"] == limits.kv_blocks
         and cfg.speculative_config is None,
         "Unexpected G5.41 device, KV budget or decoder scheduling",
     )
@@ -46,6 +58,7 @@ def _runtime(worker, spec):
         captured=captured,
         kv_blocks=spec["kv_blocks"],
         hccl_mb=spec["hccl_mb"],
+        **(dict(max_num_seqs=limits.max_seqs, budget=limits.budget) if limits.max_seqs > MAX_SEQS else {}),
     )
 
 
@@ -116,6 +129,8 @@ class G541Worker(NPUWorker):
     def _flush(self):
         window = self._window
         require(json.loads(self._marker.read_text()) == window.trial, "G5.41 trial changed during sampling")
+        if "max_num_seqs" in window.record:
+            window.record["npu_memory"] = _memory_snapshot()
         validate_receipt(window.record, self._spec, window.trial)
         save(self._receipt, window.record)
         self._pending = False

@@ -1,0 +1,157 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1820" height="944" viewBox="0 0 1820 944">
+<title>G5.41 纯 Decode 性能曲线</title>
+<desc>单卡并发 1 至 24 路，ACLGraph 和 Eager 的 TPOT 与吞吐量对比。</desc>
+<g font-family="Hiragino Sans GB, PingFang SC, Arial, sans-serif">
+<rect x="0" y="0" width="1820" height="944" rx="0" fill="#FFFFFF"/>
+<text x="64" y="57" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="25" fill="#165F87" font-weight="600" text-anchor="start">G5.41      /      单卡纯 Decode      /      Qwen3-30B-A3B</text>
+<text x="62" y="129" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="53" fill="#172B40" font-weight="700" text-anchor="start">并发增至 24 路，仍未确认重载拐点</text>
+<text x="64" y="181" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="25" fill="#50657A" font-weight="400" text-anchor="start">每个请求输入 256 token，生成 128 token，未启用 PCP。各点取 6 个随机种子的中位数。</text>
+<path d="M1370,119L1420,119" stroke="#0068B6" stroke-width="5" fill="none"/>
+<circle cx="1395" cy="119" r="7.5" fill="#0068B6" stroke="white" stroke-width="2.2"/>
+<text x="1435" y="128" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="27" fill="#172B40" font-weight="600" text-anchor="start">ACLGraph</text>
+<path d="M1600,119L1650,119" stroke="#B85216" stroke-width="5" fill="none"/>
+<rect x="1617.5" y="111.5" width="15" height="15" fill="#B85216" stroke="white" stroke-width="2.2" rx="1"/>
+<text x="1665" y="128" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="27" fill="#172B40" font-weight="600" text-anchor="start">Eager</text>
+<path d="M64,216L1756,216" stroke="#DAE4EC" stroke-width="1.5" fill="none"/>
+<path d="M909,260L909,748" stroke="#DAE4EC" stroke-width="1.5" fill="none"/>
+<text x="64" y="283" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="32" fill="#172B40" font-weight="700" text-anchor="start">每个输出 token 的耗时</text>
+<text x="828" y="283" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="25" fill="#50657A" font-weight="400" text-anchor="end">Worker TPOT · ms</text>
+<rect x="176.6086956521739" y="342" width="59.21739130434784" height="320" rx="0" fill="#E3F3FC"/>
+<path d="M147,662L828,662" stroke="#A7BACC" stroke-width="2" fill="none"/>
+<text x="129" y="670" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="23" fill="#52697C" font-weight="400" text-anchor="end">0</text>
+<path d="M147,608.6666666666666L828,608.6666666666666" stroke="#DAE4EC" stroke-width="1.5" fill="none"/>
+<text x="129" y="616.6666666666666" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="23" fill="#52697C" font-weight="400" text-anchor="end">15</text>
+<path d="M147,555.3333333333334L828,555.3333333333334" stroke="#DAE4EC" stroke-width="1.5" fill="none"/>
+<text x="129" y="563.3333333333334" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="23" fill="#52697C" font-weight="400" text-anchor="end">30</text>
+<path d="M147,502L828,502" stroke="#DAE4EC" stroke-width="1.5" fill="none"/>
+<text x="129" y="510" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="23" fill="#52697C" font-weight="400" text-anchor="end">45</text>
+<path d="M147,448.66666666666663L828,448.66666666666663" stroke="#DAE4EC" stroke-width="1.5" fill="none"/>
+<text x="129" y="456.66666666666663" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="23" fill="#52697C" font-weight="400" text-anchor="end">60</text>
+<path d="M147,395.3333333333333L828,395.3333333333333" stroke="#DAE4EC" stroke-width="1.5" fill="none"/>
+<text x="129" y="403.3333333333333" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="23" fill="#52697C" font-weight="400" text-anchor="end">75</text>
+<path d="M147,342L828,342" stroke="#DAE4EC" stroke-width="1.5" fill="none"/>
+<text x="129" y="350" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="23" fill="#52697C" font-weight="400" text-anchor="end">90</text>
+<path d="M147,662L147,669" stroke="#A7BACC" stroke-width="1.5" fill="none"/>
+<text x="147" y="700" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="22" fill="#52697C" font-weight="400" text-anchor="middle">1</text>
+<path d="M176.6086956521739,662L176.6086956521739,669" stroke="#A7BACC" stroke-width="1.5" fill="none"/>
+<text x="176.6086956521739" y="700" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="22" fill="#52697C" font-weight="400" text-anchor="middle">2</text>
+<path d="M235.82608695652175,662L235.82608695652175,669" stroke="#A7BACC" stroke-width="1.5" fill="none"/>
+<text x="235.82608695652175" y="700" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="22" fill="#52697C" font-weight="400" text-anchor="middle">4</text>
+<path d="M354.2608695652174,662L354.2608695652174,669" stroke="#A7BACC" stroke-width="1.5" fill="none"/>
+<text x="354.2608695652174" y="700" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="22" fill="#52697C" font-weight="400" text-anchor="middle">8</text>
+<path d="M472.69565217391306,662L472.69565217391306,669" stroke="#A7BACC" stroke-width="1.5" fill="none"/>
+<text x="472.69565217391306" y="700" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="22" fill="#52697C" font-weight="400" text-anchor="middle">12</text>
+<path d="M591.1304347826087,662L591.1304347826087,669" stroke="#A7BACC" stroke-width="1.5" fill="none"/>
+<text x="591.1304347826087" y="700" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="22" fill="#52697C" font-weight="400" text-anchor="middle">16</text>
+<path d="M709.5652173913044,662L709.5652173913044,669" stroke="#A7BACC" stroke-width="1.5" fill="none"/>
+<text x="709.5652173913044" y="700" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="22" fill="#52697C" font-weight="400" text-anchor="middle">20</text>
+<path d="M798.3913043478261,662L798.3913043478261,669" stroke="#A7BACC" stroke-width="1.5" fill="none"/>
+<text x="795.3913043478261" y="700" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="22" fill="#52697C" font-weight="400" text-anchor="middle">23</text>
+<path d="M828,662L828,669" stroke="#A7BACC" stroke-width="1.5" fill="none"/>
+<text x="831" y="700" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="22" fill="#52697C" font-weight="400" text-anchor="middle">24</text>
+<text x="487.5" y="750" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="24" fill="#50657A" font-weight="400" text-anchor="middle">并发 Decode 请求数（路）</text>
+<polyline fill="none" stroke="#0068B6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" points="147,616.34035575 176.6086956521739,611.5369215 235.82608695652175,600.8752129722222 354.2608695652174,596.1434385555556 472.69565217391306,591.4080448611111 591.1304347826087,589.3515904444445 709.5652173913044,583.2953016944444 798.3913043478261,579.5259313055556 828,580.767065"/>
+<circle cx="147" cy="616.34035575" r="7.5" fill="#0068B6" stroke="white" stroke-width="2.2"/>
+<circle cx="176.6086956521739" cy="611.5369215" r="7.5" fill="#0068B6" stroke="white" stroke-width="2.2"/>
+<circle cx="235.82608695652175" cy="600.8752129722222" r="7.5" fill="#0068B6" stroke="white" stroke-width="2.2"/>
+<circle cx="354.2608695652174" cy="596.1434385555556" r="7.5" fill="#0068B6" stroke="white" stroke-width="2.2"/>
+<circle cx="472.69565217391306" cy="591.4080448611111" r="7.5" fill="#0068B6" stroke="white" stroke-width="2.2"/>
+<circle cx="591.1304347826087" cy="589.3515904444445" r="7.5" fill="#0068B6" stroke="white" stroke-width="2.2"/>
+<circle cx="709.5652173913044" cy="583.2953016944444" r="7.5" fill="#0068B6" stroke="white" stroke-width="2.2"/>
+<circle cx="798.3913043478261" cy="579.5259313055556" r="7.5" fill="#0068B6" stroke="white" stroke-width="2.2"/>
+<circle cx="828" cy="580.767065" r="7.5" fill="#0068B6" stroke="white" stroke-width="2.2"/>
+<text x="147" y="653.34035575" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="25" fill="#0068B6" font-weight="700" text-anchor="start">12.84</text>
+<rect x="553.1304347826087" y="547.3515904444445" width="76" height="25" rx="2" fill="#FFFFFF"/>
+<text x="591.1304347826087" y="569.3515904444445" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="25" fill="#0068B6" font-weight="700" text-anchor="middle">20.43</text>
+<rect x="746" y="533.767065" width="82" height="25" rx="2" fill="#FFFFFF"/>
+<text x="828" y="555.767065" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="25" fill="#0068B6" font-weight="700" text-anchor="end">22.85</text>
+<polyline fill="none" stroke="#B85216" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" points="147,407.6724780833334 176.6086956521739,393.06336013888887 235.82608695652175,392.35214922222224 354.2608695652174,393.8620798611111 472.69565217391306,392.25475658333335 591.1304347826087,391.9797634166667 709.5652173913044,390.0010253888889 798.3913043478261,389.1834666666667 828,387.6875069166667"/>
+<rect x="139.5" y="400.1724780833334" width="15" height="15" fill="#B85216" stroke="white" stroke-width="2.2" rx="1"/>
+<rect x="169.1086956521739" y="385.56336013888887" width="15" height="15" fill="#B85216" stroke="white" stroke-width="2.2" rx="1"/>
+<rect x="228.32608695652175" y="384.85214922222224" width="15" height="15" fill="#B85216" stroke="white" stroke-width="2.2" rx="1"/>
+<rect x="346.7608695652174" y="386.3620798611111" width="15" height="15" fill="#B85216" stroke="white" stroke-width="2.2" rx="1"/>
+<rect x="465.19565217391306" y="384.75475658333335" width="15" height="15" fill="#B85216" stroke="white" stroke-width="2.2" rx="1"/>
+<rect x="583.6304347826087" y="384.4797634166667" width="15" height="15" fill="#B85216" stroke="white" stroke-width="2.2" rx="1"/>
+<rect x="702.0652173913044" y="382.5010253888889" width="15" height="15" fill="#B85216" stroke="white" stroke-width="2.2" rx="1"/>
+<rect x="790.8913043478261" y="381.6834666666667" width="15" height="15" fill="#B85216" stroke="white" stroke-width="2.2" rx="1"/>
+<rect x="820.5" y="380.1875069166667" width="15" height="15" fill="#B85216" stroke="white" stroke-width="2.2" rx="1"/>
+<text x="147" y="444.6724780833334" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="25" fill="#B85216" font-weight="700" text-anchor="start">71.53</text>
+<rect x="553.1304347826087" y="349.9797634166667" width="76" height="25" rx="2" fill="#FFFFFF"/>
+<text x="591.1304347826087" y="371.9797634166667" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="25" fill="#B85216" font-weight="700" text-anchor="middle">75.94</text>
+<rect x="746" y="340.6875069166667" width="82" height="25" rx="2" fill="#FFFFFF"/>
+<text x="828" y="362.6875069166667" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="25" fill="#B85216" font-weight="700" text-anchor="end">77.15</text>
+<rect x="241.2173913043478" y="486.55555555555554" width="433" height="34" rx="0" fill="#FFFFFF"/>
+<path d="M206.2173913043478,505.55555555555554L206.2173913043478,566" stroke="#0068B6" stroke-width="2" fill="none"/>
+<path d="M206.2173913043478,505.55555555555554L234.2173913043478,505.55555555555554" stroke="#0068B6" stroke-width="2" fill="none"/>
+<text x="248.2173913043478" y="513.5555555555555" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="25" fill="#0068B6" font-weight="600" text-anchor="start">ACLGraph 在 2 至 4 路间退出轻载</text>
+<text x="248.2173913043478" y="551.5555555555555" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="23" fill="#50657A" font-weight="400" text-anchor="start">4 路时 TPOT 为 17.19 ms</text>
+<text x="966" y="283" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="32" fill="#172B40" font-weight="700" text-anchor="start">单卡总吞吐量</text>
+<text x="1730" y="283" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="25" fill="#50657A" font-weight="400" text-anchor="end">token/s</text>
+<path d="M1049,662L1730,662" stroke="#A7BACC" stroke-width="2" fill="none"/>
+<text x="1031" y="670" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="23" fill="#52697C" font-weight="400" text-anchor="end">0</text>
+<path d="M1049,608.6666666666666L1730,608.6666666666666" stroke="#DAE4EC" stroke-width="1.5" fill="none"/>
+<text x="1031" y="616.6666666666666" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="23" fill="#52697C" font-weight="400" text-anchor="end">200</text>
+<path d="M1049,555.3333333333334L1730,555.3333333333334" stroke="#DAE4EC" stroke-width="1.5" fill="none"/>
+<text x="1031" y="563.3333333333334" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="23" fill="#52697C" font-weight="400" text-anchor="end">400</text>
+<path d="M1049,502L1730,502" stroke="#DAE4EC" stroke-width="1.5" fill="none"/>
+<text x="1031" y="510" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="23" fill="#52697C" font-weight="400" text-anchor="end">600</text>
+<path d="M1049,448.66666666666663L1730,448.66666666666663" stroke="#DAE4EC" stroke-width="1.5" fill="none"/>
+<text x="1031" y="456.66666666666663" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="23" fill="#52697C" font-weight="400" text-anchor="end">800</text>
+<path d="M1049,395.3333333333333L1730,395.3333333333333" stroke="#DAE4EC" stroke-width="1.5" fill="none"/>
+<text x="1031" y="403.3333333333333" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="23" fill="#52697C" font-weight="400" text-anchor="end">1000</text>
+<path d="M1049,342L1730,342" stroke="#DAE4EC" stroke-width="1.5" fill="none"/>
+<text x="1031" y="350" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="23" fill="#52697C" font-weight="400" text-anchor="end">1200</text>
+<path d="M1049,662L1049,669" stroke="#A7BACC" stroke-width="1.5" fill="none"/>
+<text x="1049" y="700" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="22" fill="#52697C" font-weight="400" text-anchor="middle">1</text>
+<path d="M1078.608695652174,662L1078.608695652174,669" stroke="#A7BACC" stroke-width="1.5" fill="none"/>
+<text x="1078.608695652174" y="700" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="22" fill="#52697C" font-weight="400" text-anchor="middle">2</text>
+<path d="M1137.8260869565217,662L1137.8260869565217,669" stroke="#A7BACC" stroke-width="1.5" fill="none"/>
+<text x="1137.8260869565217" y="700" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="22" fill="#52697C" font-weight="400" text-anchor="middle">4</text>
+<path d="M1256.2608695652175,662L1256.2608695652175,669" stroke="#A7BACC" stroke-width="1.5" fill="none"/>
+<text x="1256.2608695652175" y="700" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="22" fill="#52697C" font-weight="400" text-anchor="middle">8</text>
+<path d="M1374.695652173913,662L1374.695652173913,669" stroke="#A7BACC" stroke-width="1.5" fill="none"/>
+<text x="1374.695652173913" y="700" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="22" fill="#52697C" font-weight="400" text-anchor="middle">12</text>
+<path d="M1493.1304347826087,662L1493.1304347826087,669" stroke="#A7BACC" stroke-width="1.5" fill="none"/>
+<text x="1493.1304347826087" y="700" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="22" fill="#52697C" font-weight="400" text-anchor="middle">16</text>
+<path d="M1611.5652173913045,662L1611.5652173913045,669" stroke="#A7BACC" stroke-width="1.5" fill="none"/>
+<text x="1611.5652173913045" y="700" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="22" fill="#52697C" font-weight="400" text-anchor="middle">20</text>
+<path d="M1700.391304347826,662L1700.391304347826,669" stroke="#A7BACC" stroke-width="1.5" fill="none"/>
+<text x="1697.391304347826" y="700" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="22" fill="#52697C" font-weight="400" text-anchor="middle">23</text>
+<path d="M1730,662L1730,669" stroke="#A7BACC" stroke-width="1.5" fill="none"/>
+<text x="1733" y="700" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="22" fill="#52697C" font-weight="400" text-anchor="middle">24</text>
+<text x="1389.5" y="750" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="24" fill="#50657A" font-weight="400" text-anchor="middle">并发 Decode 请求数（路）</text>
+<polyline fill="none" stroke="#0068B6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" points="1049,641.2343027896701 1078.608695652174,624.4218076544213 1137.8260869565217,599.9278627577253 1256.2608695652175,546.7652985831855 1374.695652173913,500.7579479841878 1493.1304347826087,453.1736987549464 1611.5652173913045,421.04081895046454 1700.391304347826,397.451434890725 1730,381.72940696005577"/>
+<circle cx="1049" cy="641.2343027896701" r="7.5" fill="#0068B6" stroke="white" stroke-width="2.2"/>
+<circle cx="1078.608695652174" cy="624.4218076544213" r="7.5" fill="#0068B6" stroke="white" stroke-width="2.2"/>
+<circle cx="1137.8260869565217" cy="599.9278627577253" r="7.5" fill="#0068B6" stroke="white" stroke-width="2.2"/>
+<circle cx="1256.2608695652175" cy="546.7652985831855" r="7.5" fill="#0068B6" stroke="white" stroke-width="2.2"/>
+<circle cx="1374.695652173913" cy="500.7579479841878" r="7.5" fill="#0068B6" stroke="white" stroke-width="2.2"/>
+<circle cx="1493.1304347826087" cy="453.1736987549464" r="7.5" fill="#0068B6" stroke="white" stroke-width="2.2"/>
+<circle cx="1611.5652173913045" cy="421.04081895046454" r="7.5" fill="#0068B6" stroke="white" stroke-width="2.2"/>
+<circle cx="1700.391304347826" cy="397.451434890725" r="7.5" fill="#0068B6" stroke="white" stroke-width="2.2"/>
+<circle cx="1730" cy="381.72940696005577" r="7.5" fill="#0068B6" stroke="white" stroke-width="2.2"/>
+<rect x="1455.1304347826087" y="411.1736987549464" width="76" height="25" rx="2" fill="#FFFFFF"/>
+<text x="1493.1304347826087" y="433.1736987549464" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="25" fill="#0068B6" font-weight="700" text-anchor="middle">783.1</text>
+<rect x="1648" y="336.72940696005577" width="82" height="25" rx="2" fill="#FFFFFF"/>
+<text x="1730" y="358.72940696005577" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="25" fill="#0068B6" font-weight="700" text-anchor="end">1051.0</text>
+<polyline fill="none" stroke="#B85216" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" points="1049,658.2719290420656 1078.608695652174,654.9488698404242 1137.8260869565217,647.934976809452 1256.2608695652175,633.7116184281363 1374.695652173913,619.8201556922464 1493.1304347826087,605.8167918950976 1611.5652173913045,592.2818304607858 1700.391304347826,582.0637677381981 1730,579.0449791455939"/>
+<rect x="1041.5" y="650.7719290420656" width="15" height="15" fill="#B85216" stroke="white" stroke-width="2.2" rx="1"/>
+<rect x="1071.108695652174" y="647.4488698404242" width="15" height="15" fill="#B85216" stroke="white" stroke-width="2.2" rx="1"/>
+<rect x="1130.3260869565217" y="640.434976809452" width="15" height="15" fill="#B85216" stroke="white" stroke-width="2.2" rx="1"/>
+<rect x="1248.7608695652175" y="626.2116184281363" width="15" height="15" fill="#B85216" stroke="white" stroke-width="2.2" rx="1"/>
+<rect x="1367.195652173913" y="612.3201556922464" width="15" height="15" fill="#B85216" stroke="white" stroke-width="2.2" rx="1"/>
+<rect x="1485.6304347826087" y="598.3167918950976" width="15" height="15" fill="#B85216" stroke="white" stroke-width="2.2" rx="1"/>
+<rect x="1604.0652173913045" y="584.7818304607858" width="15" height="15" fill="#B85216" stroke="white" stroke-width="2.2" rx="1"/>
+<rect x="1692.891304347826" y="574.5637677381981" width="15" height="15" fill="#B85216" stroke="white" stroke-width="2.2" rx="1"/>
+<rect x="1722.5" y="571.5449791455939" width="15" height="15" fill="#B85216" stroke="white" stroke-width="2.2" rx="1"/>
+<rect x="1455.1304347826087" y="563.8167918950976" width="76" height="25" rx="2" fill="#FFFFFF"/>
+<text x="1493.1304347826087" y="585.8167918950976" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="25" fill="#B85216" font-weight="700" text-anchor="middle">210.7</text>
+<rect x="1648" y="534.0449791455939" width="82" height="25" rx="2" fill="#FFFFFF"/>
+<text x="1730" y="556.0449791455939" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="25" fill="#B85216" font-weight="700" text-anchor="end">311.1</text>
+<rect x="62" y="791" width="1696" height="111" rx="15" fill="#F1F6FA"/>
+<text x="94" y="836" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="25" fill="#165F87" font-weight="700" text-anchor="start">轻载判断</text>
+<text x="246" y="836" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="25" fill="#172B40" font-weight="400" text-anchor="start">4 路时，6 个种子中有 5 个的 ACLGraph TPOT 比单路增加至少 20%。</text>
+<text x="94" y="878" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="25" fill="#165F87" font-weight="700" text-anchor="start">重载判断</text>
+<text x="246" y="878" font-family="Arial, Hiragino Sans GB, PingFang SC, sans-serif" font-size="25" fill="#172B40" font-weight="400" text-anchor="start">16 路增至 24 路，ACLGraph 吞吐量从 783.1 升至 1051.0 token/s。24 路是本次测试上限。</text>
+</g>
+</svg>
