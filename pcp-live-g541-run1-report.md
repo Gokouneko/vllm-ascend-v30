@@ -75,4 +75,4 @@
 
 - 摘要：`pcp-live-g541-run1-summary.json`（1,273,420 B，sha256 `608d0640…`）；xz 133,776 B（sha256 `4a925227…`），两段 75,000 + 58,776 B
 - 图与数据：`graph-curve.svg`、`eager-curve.svg`、`graph-curve.csv`、`eager-curve.csv`
-- 目录：`/workspace/m0/pcp-results/g541-run1/`；复核产物在 `/workspace/m0/pcp-results/g541-rechecked/`，`summary.json` 逐字节一致
+- 目录：`/workspace/m0/pcp-results/g541-run1/`；复核产物在 `/workspace/m0/pcp-results/g541-run1-rechecked/`，`summary.json` 逐字节一致
