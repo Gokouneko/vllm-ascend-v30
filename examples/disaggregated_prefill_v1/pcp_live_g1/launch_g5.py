@@ -80,6 +80,12 @@ def parse(argv=None):
     p.add_argument("--g535-moe", action="store_true", default=argparse.SUPPRESS, help="Use Qwen3-30B-A3B BF16 replicas")
     p.add_argument("--g540-load", action="store_true", default=argparse.SUPPRESS, help="G5.40 helper decode sweep")
     p.add_argument(
+        "--fixed-reuse",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="G5.40 only: probe the cached append prompt with a fixed follow-up after timing",
+    )
+    p.add_argument(
         "--owner-loads",
         type=numbers,
         default=argparse.SUPPRESS,
@@ -210,8 +216,8 @@ def parse(argv=None):
         a.helper_loads = getattr(a, "helper_loads", list(LOADS))
         if a.lengths is None:
             a.lengths = [4096] if smoke else [2048, 3072, 4096]
-    elif hasattr(a, "helper_loads") or hasattr(a, "owner_loads"):
-        p.error("--helper-loads and --owner-loads require run_g540.sh")
+    elif hasattr(a, "helper_loads") or hasattr(a, "owner_loads") or hasattr(a, "fixed_reuse"):
+        p.error("--helper-loads, --owner-loads and --fixed-reuse require run_g540.sh")
     if sum((four_streams, single_owner, getattr(a, "g535_smoke", False))) > 1:
         p.error("Choose only one of --four-streams, --single-owner and --smoke")
     if single_owner and (not sweep or getattr(a, "g539_chunked", False)):
@@ -789,6 +795,7 @@ def run_deployment(a):
     if spec.get("g540_load"):
         owner_loads = sorted({t["background"] for t in sequence})
         config += f" owner=D{a.devices[-1]} owner_loads={owner_loads} streams_per_helper={a.helper_loads}"
+        config += " reuse=fixed" if spec.get("fixed_reuse") else " reuse=conversation"
     if spec.get("g539_chunked"):
         config = f"mode={a.g536_mode} chunks={a.chunks} threshold={a.long_prefill_token_threshold}"
     elif phase_sweep(spec):

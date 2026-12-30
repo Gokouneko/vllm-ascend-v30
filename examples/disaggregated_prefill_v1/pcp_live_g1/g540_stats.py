@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Compare local appends and PCP4 at a fixed owner load while charging all three helpers."""
 
-from collections import defaultdict
+import re
+from collections import Counter, defaultdict
 from math import isclose, isfinite
 from statistics import mean, median
 
@@ -144,7 +145,50 @@ def _helpers(rows, matched):
     return helpers, net
 
 
-def _cell(rows, matched, missing, smoke):
+def _check_reuse(case, fixed):
+    arms = case["arms"]
+    for arm in arms.values():
+        require(
+            ("reuse_prompt_sha256" in arm) == ("append_emitted_reuse_answer" in arm) == fixed,
+            "Inconsistent G5.40 reuse protocol",
+        )
+        if fixed:
+            require(
+                isinstance(arm["reuse_prompt_sha256"], str)
+                and re.fullmatch("[0-9a-f]{64}", arm["reuse_prompt_sha256"])
+                and type(arm["append_emitted_reuse_answer"]) is bool
+                and arm["readback"]["reuse_hit"] == 8192 + case["suffix"],
+                "Invalid G5.40 fixed reuse history or KV hit",
+            )
+    if fixed:
+        for key, pair in case["comparisons"].items():
+            left, right = (arms[k] for k in key.split("_vs_"))
+            same = pair["same_inputs"]["append"]
+            require(
+                (not same or left["reuse_prompt_sha256"] == right["reuse_prompt_sha256"])
+                and pair["same_inputs"]["reuse"] is same
+                and pair["eligible"]["reuse"] is (same and not (left["reuse_leaked"] or right["reuse_leaked"])),
+                "G5.40 fixed reuse disagrees with matched append prompts",
+            )
+
+
+def reuse_breakdown(rows):
+    """Separate the intersection from the two single reasons for dropping a paired test."""
+    counts = Counter()
+    for case in rows:
+        for i in REPEATS:
+            a, b = (case["arms"][f"{arm}{i}"] for arm in ("native", "pcp"))
+            pair = case["comparisons"][f"native{i}_vs_pcp{i}"]
+            mismatch = not pair["same_inputs"]["reuse"]
+            leaked = a["reuse_leaked"] or b["reuse_leaked"]
+            if mismatch:
+                counts["both" if leaked else "different"] += 1
+            else:
+                counts["leaked" if leaked else "matched"] += 1
+    return counts
+
+
+def _cell(rows, matched, missing, smoke, fixed_reuse=False):
     cell = g538_stats._block(rows, matched, missing)
     scores, timing = cell["paired_scores"], cell["timing"]
     helpers, net = _helpers(rows, matched)
@@ -161,6 +205,8 @@ def _cell(rows, matched, missing, smoke):
         blockers.add("append_not_all_correct")
     if scores["reuse"]["excluded"]:
         flags.add("reuse_excluded")
+        if fixed_reuse:
+            blockers.add("fixed_reuse_incomplete")
     if not scores["reuse"]["n"] or scores["reuse"]["both_correct"] != scores["reuse"]["n"]:
         blockers.add("reuse_not_all_correct")
     if not smoke and matched:
@@ -179,8 +225,11 @@ def _cell(rows, matched, missing, smoke):
     return cell
 
 
-def summarize(cases, label="G540", *, lengths, helper_loads, owner_loads=None):
+def summarize(cases, label="G540", *, lengths, helper_loads, owner_loads=None, fixed_reuse=False):
     require(label in ("G540", "G540_SMOKE"), "Expected G5.40")
+    require(type(fixed_reuse) is bool, "Invalid G5.40 reuse mode")
+    for case in cases:
+        _check_reuse(case, fixed_reuse)
     smoke = label == "G540_SMOKE"
     loads, different = _grid(cases, lengths, helper_loads, smoke, owner_loads)
     reasons = {"smoke_only" if smoke else "diagnostic_only"}
@@ -198,7 +247,7 @@ def summarize(cases, label="G540", *, lengths, helper_loads, owner_loads=None):
             cells = {}
             for length in lengths:
                 selected = [c for c in rows if c["helper_load"] == count and c["suffix"] == length]
-                cell = _cell(selected, matched, missing, smoke)
+                cell = _cell(selected, matched, missing, smoke, fixed_reuse)
                 reasons.update(f"bg{load}_h{count}_u{length}_{r}" for r in cell["review_reasons"])
                 cells[str(length)] = cell
             by_helper[str(count)] = dict(
@@ -212,7 +261,13 @@ def summarize(cases, label="G540", *, lengths, helper_loads, owner_loads=None):
             missing_window_seeds=sorted(missing),
             by_helper_load=by_helper,
         )
-    return dict(status=f"{label}_REVIEW", review_reasons=sorted(reasons), by_background=result, cases=cases)
+    return dict(
+        status=f"{label}_REVIEW",
+        review_reasons=sorted(reasons),
+        by_background=result,
+        cases=cases,
+        fixed_reuse=fixed_reuse,
+    )
 
 
 def _pair(metric):
@@ -248,6 +303,21 @@ def table(report):
                     f" {_pair(owner[TTFT]):>16} {worst:>19} {costs['mean']:+8.3f}"
                     f" {costs['positive_seeds']}/{costs['n']}             {status}"
                 )
+    protocol = "fixed follow-up" if report.get("fixed_reuse") else "conversation"
+    lines.append(f"Reuse ({protocol}): owner / per-helper / tokens, both correct / comparable, exclusions by cause")
+    groups = defaultdict(list)
+    for case in report["cases"]:
+        groups[case["background"], case["helper_load"], case["suffix"]].append(case)
+    for (load, count, length), cases in sorted(groups.items()):
+        reasons = reuse_breakdown(cases)
+        block = report["by_background"][str(load)]["by_helper_load"][str(count)]["by_length"][str(length)]
+        score = block["paired_scores"]["reuse"]
+        outcome = f"{score['both_correct']}/{score['n']}" if score["n"] else "no comparable pairs"
+        lines.append(
+            f"{load}/{count}/{length}  {outcome}  "
+            f"different input only={reasons['different']}  leaked answer only={reasons['leaked']}  "
+            f"both={reasons['both']}"
+        )
     execution = report.get("execution")
     if execution and "npu_memory" in execution[0]:
         free = min(row["npu_memory"]["free_bytes"] for row in execution)
@@ -324,17 +394,21 @@ def review(report):
     """Rebuild the decision table from the compact summary, without model weights."""
     require(type(report["smoke"]) is bool, "Invalid G5.40 profile")
     label = "G540_SMOKE" if report["smoke"] else "G540"
+    fixed = report.get("fixed_reuse", False)
     rebuilt = summarize(
         report["cases"],
         label,
         lengths=report["lengths"],
         helper_loads=report["helper_loads"],
         owner_loads=report.get("owner_loads"),
+        fixed_reuse=fixed,
     )
     require(
         all(report[k] == rebuilt[k] for k in ("by_background", "review_reasons", "status")),
         "G5.40 summary differs from the paired cases",
     )
+    for case in (*report["warmup"], *report["drain"]):
+        _check_reuse(case, fixed)
     _receipts(report)
     return table(dict(rebuilt, execution=report["execution"]))
 

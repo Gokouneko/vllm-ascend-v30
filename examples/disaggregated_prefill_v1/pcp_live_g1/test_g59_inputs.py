@@ -43,6 +43,16 @@ class TestG59Inputs(unittest.TestCase):
         modules.start()
         self.addCleanup(modules.stop)
 
+    def test_g540_reuse_bridge_preserves_warehouse_and_question(self):
+        base = dict(model=self.model, g538_sweep=True, g540_load=True)
+        for seed in range(39987, 39993):
+            ordinary = g59_inputs.for_run(base, seed, 2048)
+            fixed = g59_inputs.for_run(dict(base, fixed_reuse=True), seed, 2048)
+            tail = fixed.pop("reuse_bridge") + fixed["reuse"]
+            self.assertEqual(ordinary, fixed)
+            self.assertEqual(len(tail), 128)
+            self.assertFalse(g59_inputs.contains_answer(self.model, tail, fixed["answers"]["reuse"]))
+
     def test_record_placement_and_turn_budgets(self):
         for suffix in (2048, 4096):
             coverage = {"append": set(), "reuse": set()}

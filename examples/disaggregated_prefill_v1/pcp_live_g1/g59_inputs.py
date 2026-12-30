@@ -42,7 +42,15 @@ def for_run(spec, seed, suffix):
     if lengths is not None:
         require(type(suffix) is int and suffix in lengths, "Unexpected length sweep input")
         # Start from the G5.21 4096-token RNG state, including the same four record buckets.
-        return warehouse(spec["model"], seed, suffix, suffix // 4, rng_suffix=4096)
+        task = warehouse(spec["model"], seed, suffix, suffix // 4, rng_suffix=4096)
+        if spec.get("fixed_reuse"):
+            require(spec.get("g540_load") is True, "Fixed reuse is specific to G5.40")
+            # Keep the original 96-token question. Replace just the generated reply
+            # to measure retrieval from the same complete cached blocks in both arms.
+            separator = _tokenizer(spec["model"]).encode("-", add_special_tokens=False).ids
+            require(len(separator) == 1, "Expected a single log separator")
+            task["reuse_bridge"] = separator * 32
+        return task
     return build(spec["model"], seed, suffix)
 
 

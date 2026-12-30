@@ -19,6 +19,7 @@ import g540_stats
 import g540_verify
 import launch_g5
 import test_g538
+from g1_verify import digest
 from g5_plan import resolve, save, topology, trial_dir, trials
 from test_g531 import _parse
 from test_g540_client import simulate_helpers
@@ -131,6 +132,8 @@ class TestG540(unittest.TestCase):
             _parse(self.root, *test_g538.FLAGS, "--helper-loads", "1")
         with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
             _parse(self.root, *test_g538.FLAGS, "--owner-loads", "2,16")
+        with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+            _parse(self.root, *test_g538.FLAGS, "--fixed-reuse")
 
     def test_launch_binds_both_arms_to_same_helpers(self):
         a = _parse(self.root, *FLAGS, *SITE, "--smoke")
@@ -195,11 +198,63 @@ class TestG540(unittest.TestCase):
         self.assertIn("TPOT", g540_stats.review(json.loads(json.dumps(report, sort_keys=True))))
         legacy = dict(report)
         del legacy["owner_loads"]
+        legacy.pop("fixed_reuse", None)
         self.assertEqual(g540_stats.review(legacy), table)
+        with self.assertRaises(ValueError):
+            g540_stats.review(dict(legacy, fixed_reuse=True))
         for block in report["by_background"].values():
             cell = block["by_helper_load"]["1"]["by_length"]["2048"]
             self.assertEqual(cell["net_saved_stream_ms_per_token"]["n"], 6)
             self.assertEqual(set(cell["helpers"]["by_device"]), {"4", "5", "6"})
+
+    def test_fixed_reuse_with_idle_and_busy_helpers(self):
+        # A reuse answer emitted in the 32-token reply is not part of the fixed follow-up.
+        with patch("g59_inputs.contains_answer", side_effect=lambda model, ids, answer: len(ids) == 32):
+            report = replay(
+                self.root,
+                "--smoke",
+                "--fixed-reuse",
+                "--owner-loads",
+                "24",
+                "--lengths",
+                "2048",
+                "--helper-loads",
+                "0,4",
+            )
+        self.assertIs(report["fixed_reuse"], True)
+        self.assertEqual(report["trials"], 17)
+        self.assertIn("fixed follow-up", g540_stats.review(report))
+        self.assertEqual({c["helper_load"] for c in report["cases"]}, {0, 4})
+        directory = self.root / "graph"
+        spec = json.loads((directory / "plan.json").read_text())
+        jobs = trials(spec)
+        hashes = set()
+        for case in report["cases"]:
+            for arm in case["arms"].values():
+                path = trial_dir(directory, jobs[arm["index"]]) / "requests.jsonl"
+                rows = [json.loads(line) for line in path.read_text().splitlines()]
+                turns = {r["turn"]: r for r in rows if r["turn"] != "bg"}
+                prompt = turns["reuse"]["prompt_ids"]
+                self.assertEqual(prompt[:10240], turns["append"]["prompt_ids"])
+                self.assertEqual(prompt[10240:-96], [ord("-")] * 32)
+                self.assertNotEqual(prompt[10240:-96], turns["append"]["output_ids"])
+                self.assertEqual(arm["readback"]["reuse_hit"], 10240)
+                self.assertEqual(arm["reuse_prompt_sha256"], digest(prompt))
+                self.assertTrue(arm["append_emitted_reuse_answer"])
+                self.assertFalse(arm["reuse_leaked"])
+                hashes.add(arm["reuse_prompt_sha256"])
+            cell = report["by_background"]["24"]["by_helper_load"][str(case["helper_load"])]["by_length"]["2048"]
+            score = cell["paired_scores"]["reuse"]
+            self.assertEqual((score["n"], score["excluded"], score["both_correct"]), (2, 0, 2))
+        self.assertEqual(len(hashes), 1)
+        arm = report["cases"][0]["arms"]["pcp1"]
+        with patch.dict(arm, reuse_prompt_sha256="0" * 64), self.assertRaises(ValueError):
+            g540_stats.review(report)
+        with patch.dict(arm["readback"], reuse_hit=8192), self.assertRaises(ValueError):
+            g540_stats.review(report)
+        del report["fixed_reuse"]
+        with self.assertRaises(ValueError):
+            g540_stats.review(report)
 
     def test_high_owner_replay(self):
         for load, options, count, blocks in ((24, ("--smoke",), 9, 160), (32, (), 34, 184)):

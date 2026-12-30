@@ -4,7 +4,7 @@
 import json
 import unittest
 
-from g540_stats import TPOT, review, summarize, table
+from g540_stats import TPOT, reuse_breakdown, review, summarize, table
 from test_g538_stats import _cases
 
 HELPERS = (0, 1, 4)
@@ -50,6 +50,14 @@ def _cell(report, load=4, count=1, length=2048):
 
 
 class TestG540Stats(unittest.TestCase):
+    def test_exclusions_are_mutually_exclusive(self):
+        cases = _cases540(helpers=(0,))[:2]
+        for case in cases:
+            case["comparisons"]["native1_vs_pcp1"]["same_inputs"]["reuse"] = False
+        cases[0]["arms"]["pcp2"]["reuse_leaked"] = True
+        cases[1]["arms"]["native1"]["reuse_leaked"] = True
+        self.assertEqual(reuse_breakdown(cases), dict(different=1, both=1, leaked=1, matched=1))
+
     def test_assistant_cost_can_reverse_the_decision(self):
         report = _report(_cases540())
         self.assertEqual(report["status"], "G540_REVIEW")

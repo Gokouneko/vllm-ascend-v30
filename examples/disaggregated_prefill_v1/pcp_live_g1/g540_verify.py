@@ -6,10 +6,11 @@ import json
 from functools import partial
 from pathlib import Path
 
+import g59_inputs
 import g534_verify
 import g538_verify
 import g540_stats
-from g1_verify import require
+from g1_verify import digest, require
 from g2_verify import _read
 from g5_plan import trial_dir
 from g513_verify import verify_repeats
@@ -45,6 +46,24 @@ def check_helpers(folder, spec, trial, append):
 def _observe(root, spec, pool, trial, residents, active, task):
     data, traces = g534_verify._observe(root, spec, pool, trial, residents, active, task)
     data[0].update(check_helpers(trial_dir(root, trial), spec, trial, data[2]["append"]))
+    if spec.get("fixed_reuse"):
+        result, _, turns = data
+        prompt = turns["reuse"]["prompt_ids"]
+        end = 8192 + trial["suffix"]
+        require(
+            result["readback"]["reuse_hit"] == end
+            and prompt[:end] == turns["append"]["prompt_ids"]
+            and prompt[end:] == task["reuse_bridge"] + task["reuse"]
+            and len(prompt) == end + 128,
+            "G5.40 fixed reuse requires the full append KV and the pinned follow-up",
+        )
+        # Preserve the original generation diagnostic, but score leakage only on
+        # the bytes actually sent after the cached prompt in this control.
+        result.update(
+            append_emitted_reuse_answer=result["reuse_leaked"],
+            reuse_leaked=g59_inputs.contains_answer(spec["model"], prompt[end:], task["answers"]["reuse"]),
+            reuse_prompt_sha256=digest(prompt),
+        )
     return data, traces
 
 
@@ -67,7 +86,13 @@ def verify(root):
         "G540_SMOKE" if smoke else "G540",
         _observe,
         plan_flag="g540_load",
-        summarize=partial(g540_stats.summarize, lengths=lengths, helper_loads=loads, owner_loads=owner_loads),
+        summarize=partial(
+            g540_stats.summarize,
+            lengths=lengths,
+            helper_loads=loads,
+            owner_loads=owner_loads,
+            fixed_reuse=spec.get("fixed_reuse", False),
+        ),
         case_details=_details,
         expected_cases=len(lengths) * len(loads) * len(owner_loads) * (1 if smoke else 6),
         expected_groups=1,

@@ -133,7 +133,9 @@ def validate_rows(rows, config, mode, *, suffix=4096):
                 source = rngs[turn]
                 prompt = prefix + [source.randrange(1000, 30000) for _ in range(size - len(prefix))]
             _check_ids(row, prompt, n if is_bg else OUTPUT)
-            if not is_bg:
+            if turn == "append" and task is not None and "reuse_bridge" in task:
+                history = prompt + task["reuse_bridge"]
+            elif not is_bg:
                 history = prompt + row["output_ids"]
 
     append = target["append"]

@@ -15,6 +15,7 @@ def sequence(spec):
     loads = spec.get("helper_loads")
     require(
         spec.get("g540_load") is True
+        and type(spec.get("fixed_reuse", False)) is bool
         and not spec.get("g539_chunked")
         and not spec.get("g538_four_streams")
         and spec.get("g538_single_owner", False) is (not smoke)

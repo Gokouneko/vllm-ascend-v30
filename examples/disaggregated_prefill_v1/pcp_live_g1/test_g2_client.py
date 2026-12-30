@@ -15,7 +15,10 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import g2_client
+import g59_inputs
 import launch_g1
+from g2_audit import validate_rows
+from test_g59_inputs import _Characters
 from test_launch_g1 import SHADOW, Session
 
 
@@ -144,6 +147,30 @@ class TestG2Client(unittest.TestCase):
             self.a.background = load
             _, bg = self.run_client(str(load), "C")
             self.assertEqual(len(bg), load)
+
+    def test_fixed_reuse_changes_only_the_post_timing_follow_up(self):
+        tokenizer = _Characters()
+        tokenizer.no_padding()
+        tokenizer.no_truncation()
+        self.a.experiment = "G5"
+        self.a.g520 = self.a.g538_sweep = self.a.g540_load = True
+        with patch.object(g59_inputs, "_tokenizer", return_value=tokenizer):
+            ordinary, bg = self.run_client("conversation", "B1")
+            validate_rows(ordinary + bg, vars(self.a), "B1")
+            self.a.fixed_reuse = True
+            pinned, other_bg = self.run_client("fixed", "C")
+            validate_rows(pinned + other_bg, vars(self.a), "C")
+            with self.assertRaises(ValueError):
+                validate_rows(ordinary + bg, vars(self.a), "B1")
+            with self.assertRaises(ValueError):
+                validate_rows(pinned + other_bg, dict(vars(self.a), fixed_reuse=False), "C")
+        for left, right in zip(ordinary + bg, pinned + other_bg):
+            self.assertEqual(left["output_ids"], right["output_ids"])
+            if left["turn"] != "reuse":
+                self.assertEqual(left["prompt_ids"], right["prompt_ids"])
+        self.assertEqual(
+            pinned[2]["prompt_ids"], pinned[1]["prompt_ids"] + [ord("-")] * 32 + ordinary[2]["prompt_ids"][-96:]
+        )
 
     def test_injection_and_identical_g1_history(self):
         with redirect_stdout(io.StringIO()):

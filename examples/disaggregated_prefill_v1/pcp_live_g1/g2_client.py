@@ -257,7 +257,8 @@ async def turns(a, mode, folder, client, *, cache_salt=None, suffix=4096):
                     job.cancel()
             await asyncio.gather(*jobs, return_exceptions=True)
 
-        reuse = target("reuse", 3, append_length + 128, append["prompt_ids"] + append["output_ids"])
+        reply = task.get("reuse_bridge", append["output_ids"]) if task is not None else append["output_ids"]
+        reuse = target("reuse", 3, append_length + 128, append["prompt_ids"] + reply)
         await send(reuse)
     return rows
 
