@@ -8,6 +8,9 @@ from g1_verify import require
 
 LENGTHS = (2048, 3072, 4096, 6144)
 LOADS = (0, 1, 4)
+# G5.41 light-load reference and the two owner loads exercised with a real
+# 2048-token append. Neither higher load is a measured saturation point.
+DEFAULT_OWNER_LOADS = (2, 24, 32)
 
 
 def coverage(lengths, owner_loads, helper_loads):

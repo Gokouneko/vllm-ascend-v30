@@ -89,7 +89,7 @@ def parse(argv=None):
         "--owner-loads",
         type=numbers,
         default=argparse.SUPPRESS,
-        help="G5.40 owner decode streams, increasing subset of 2,4,8,16,24,32. Also applies to smoke.",
+        help="G5.40 owner decode streams, increasing subset of 2,4,8,16,24,32. Default 2,24,32, including smoke.",
     )
     p.add_argument(
         "--helper-loads",
@@ -148,7 +148,7 @@ def parse(argv=None):
         dest="g535_smoke",
         action="store_true",
         default=argparse.SUPPRESS,
-        help="Use the single-owner smoke matrix with four background decodes",
+        help="Use the single-owner smoke matrix. G5.40 uses the same owner loads as the full run.",
     )
     p.add_argument("--gpu-memory-utilization", type=float, default=argparse.SUPPRESS, help="G5.35/36 replica fraction")
     p.add_argument(
@@ -206,13 +206,16 @@ def parse(argv=None):
     four_streams = vars(a).pop("four_streams", False)
     single_owner = getattr(a, "g538_single_owner", False)
     if getattr(a, "g540_load", False):
-        from g540_plan import LOADS
+        from g540_plan import DEFAULT_OWNER_LOADS, LOADS
 
         if not sweep or four_streams or getattr(a, "g539_chunked", False):
             p.error("Use run_g540.sh with a single-step graph sweep")
         smoke = getattr(a, "g535_smoke", False)
         if not smoke:
             a.g538_single_owner = True
+        # Resolve at launch only. Older archives without owner_loads must
+        # still replay their original four-stream smoke or 4/16 sweep.
+        a.owner_loads = getattr(a, "owner_loads", list(DEFAULT_OWNER_LOADS))
         a.helper_loads = getattr(a, "helper_loads", list(LOADS))
         if a.lengths is None:
             a.lengths = [4096] if smoke else [2048, 3072, 4096]

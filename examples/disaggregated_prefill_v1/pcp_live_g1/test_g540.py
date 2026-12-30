@@ -55,8 +55,10 @@ class TestG540(unittest.TestCase):
     def test_plan(self):
         args = _parse(self.root, *FLAGS, *SITE)
         jobs = trials(vars(args))
-        self.assertEqual(len(jobs), 595)
-        self.assertEqual((args.g536_memory["owners"], args.g536_memory["owner_blocks"]), ([11], 152))
+        self.assertEqual(len(jobs), 892)
+        self.assertEqual((args.g536_memory["owners"], args.g536_memory["owner_blocks"]), ([11], 200))
+        self.assertEqual(args.owner_loads, [2, 24, 32])
+        self.assertEqual(args.budget, 4224)
         self.assertEqual({t["owner"] for t in jobs}, {11})
         self.assertEqual([t["port"] for t in jobs], list(range(31587, 31587 + len(jobs))))
         self.assertEqual([t["index"] for t in jobs], list(range(len(jobs))))
@@ -68,14 +70,39 @@ class TestG540(unittest.TestCase):
                 for t in jobs
                 if t["slot"] == key and not t["warmup"]
             )
-            self.assertEqual(cells, Counter(product((2048, 3072, 4096), (4, 16), (0, 1, 4), range(39987, 39993))))
-        longer = _parse(self.root, *FLAGS, *SITE, "--lengths", "6144", "--helper-loads", "1,4")
+            self.assertEqual(cells, Counter(product((2048, 3072, 4096), (2, 24, 32), (0, 1, 4), range(39987, 39993))))
+        longer = _parse(self.root, *FLAGS, *SITE, "--owner-loads", "4,16", "--lengths", "6144", "--helper-loads", "1,4")
         self.assertEqual((longer.g536_memory["owner_blocks"], len(trials(vars(longer)))), (168, 133))
+
+    def test_peak_smoke_matches_full_deployment(self):
+        for flags, owners, blocks, smoke_count, total in (
+            ((), [2, 24, 32], 200, 25, 892),
+            (("--owner-loads", "2,24"), [2, 24], 176, 17, 595),
+            (("--owner-loads", "32"), [32], 200, 9, 298),
+        ):
+            with self.subTest(owners=owners):
+                base = (*FLAGS, *SITE, "--fixed-reuse", *flags)
+                smoke = _parse(self.root, *base, "--smoke", "--helper-loads", "4")
+                full = _parse(self.root, *base)
+                self.assertEqual(smoke.owner_loads, owners)
+                self.assertEqual(smoke.g536_memory["owner_blocks"], blocks)
+                self.assertEqual(smoke.g536_memory, full.g536_memory)
+                self.assertEqual(smoke.budget, full.budget)
+                self.assertEqual(launch_g5.services(smoke), launch_g5.services(full))
+                for args, count in ((smoke, smoke_count), (full, total)):
+                    jobs = trials(vars(args))
+                    self.assertEqual(len(jobs), count)
+                    first = jobs[0]
+                    self.assertEqual(
+                        (first["background"], first["suffix"], first["helper_load"]), (max(owners), 4096, 4)
+                    )
 
     def test_owner_loads_and_graph_sizes(self):
         for options, loads, sizes, count in (
-            ((), [4, 16], [4, 5, 16, 17], 199),
-            (("--smoke",), [4], [4, 5], 25),
+            ((), [2, 24, 32], [2, 3, 24, 25, 32, 33], 298),
+            (("--smoke",), [2, 24, 32], [2, 3, 24, 25, 32, 33], 73),
+            (("--owner-loads", "4,16"), [4, 16], [4, 5, 16, 17], 199),
+            (("--smoke", "--owner-loads", "4"), [4], [4, 5], 25),
             (("--owner-loads", "2,16"), [2, 16], [2, 3, 16, 17], 199),
             (("--smoke", "--owner-loads", "2,8,16"), [2, 8, 16], [2, 3, 8, 9, 16, 17], 73),
             (("--smoke", "--owner-loads", "2,16,24,32"), [2, 16, 24, 32], [2, 3, 16, 17, 24, 25, 32, 33], 97),
@@ -164,9 +191,11 @@ class TestG540(unittest.TestCase):
             self.assertEqual(asyncio.run(run(trial)), ["ok"])
 
     def test_smoke_rebuild_and_reject_wrong_helper(self):
-        report = replay(self.root, "--smoke")
+        report = replay(self.root, "--smoke", "--helper-loads", "4", "--fixed-reuse")
         self.assertEqual((report["status"], report["trials"]), ("G540_SMOKE_REVIEW", 25))
-        self.assertEqual(report["owner_loads"], [4])
+        self.assertEqual(report["owner_loads"], [2, 24, 32])
+        self.assertEqual(report["helper_loads"], [4])
+        self.assertEqual(report["execution"][0]["mixed_tokens"], 4096 + 32)
         self.assertIn("smoke", g540_stats.review(report))
         with self.assertRaisesRegex(ValueError, "membership"):
             report["warmup"][0]["arms"]["native1"]["helper_probes"].pop()
@@ -185,8 +214,8 @@ class TestG540(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "outside"):
                 g540_verify.verify(self.root)
 
-    def test_formal_replay(self):
-        report = replay(self.root, "--lengths", "2048", "--helper-loads", "1")
+    def test_legacy_formal_replay(self):
+        report = replay(self.root, "--owner-loads", "4,16", "--lengths", "2048", "--helper-loads", "1")
         self.assertEqual((report["status"], report["trials"]), ("G540_REVIEW", 67))
         self.assertEqual((report["timing_trials"], report["audit_trials"]), (48, 12))
         saved = self.root / "pcp-live-g540-run1-summary.json.xz"
