@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 490" width="1120" height="490">
+<rect width="1120" height="490" fill="white"/>
+<g font-family="Arial, sans-serif" fill="#172943" font-size="13">
+<text x="42" y="43" font-size="24" font-weight="bold">G5.41   /   Pure decode   /   GRAPH</text>
+<text x="42" y="75" font-size="16">Low-load exit (1, 4]    /    High-load onset not observed</text>
+<text x="82" y="116" font-size="17" font-weight="bold">Worker TPOT (ms/token)</text>
+<rect x="621" y="455" width="15" height="12" fill="#dcebf9"/>
+<text x="644" y="466">Low-load exit</text>
+<rect x="91.0625" y="140" width="27.1875" height="238" fill="#dcebf9"/>
+<path d="M82 378.0h435" stroke="#d4dfe9"/>
+<text x="73" y="382.0" text-anchor="end">0.0</text>
+<path d="M82 318.5h435" stroke="#d4dfe9"/>
+<text x="73" y="322.5" text-anchor="end">8.5</text>
+<path d="M82 259.0h435" stroke="#d4dfe9"/>
+<text x="73" y="263.0" text-anchor="end">17.1</text>
+<path d="M82 199.5h435" stroke="#d4dfe9"/>
+<text x="73" y="203.5" text-anchor="end">25.6</text>
+<path d="M82 140.0h435" stroke="#d4dfe9"/>
+<text x="73" y="144.0" text-anchor="end">34.2</text>
+<polyline fill="none" stroke="#1561a5" stroke-width="2.7" points="91.0625,289.132353894461 118.25,259.1544184976285 227.0,235.9921380192101 299.5,218.7378238303835 372.0,201.86650890302593 444.5,188.73521827072207 517.0,178.88161356889813"/>
+<path d="M91.0625 289.6081488548882V288.08275356022864" stroke="#1561a5" stroke-width="2" opacity="0.55"/>
+<circle cx="91.0625" cy="289.132353894461" r="4" fill="#1561a5" stroke="white"/>
+<text x="91.0625" y="401" text-anchor="middle">1</text>
+<path d="M118.25 271.82804344755573V249.95666805307295" stroke="#1561a5" stroke-width="2" opacity="0.55"/>
+<circle cx="118.25" cy="259.1544184976285" r="4" fill="#1561a5" stroke="white"/>
+<text x="118.25" y="401" text-anchor="middle">4</text>
+<path d="M227.0 245.8320509816483V222.08891283602037" stroke="#1561a5" stroke-width="2" opacity="0.55"/>
+<circle cx="227.0" cy="235.9921380192101" r="4" fill="#1561a5" stroke="white"/>
+<text x="227.0" y="401" text-anchor="middle">16</text>
+<path d="M299.5 223.59658713099003V208.4161851013559" stroke="#1561a5" stroke-width="2" opacity="0.55"/>
+<circle cx="299.5" cy="218.7378238303835" r="4" fill="#1561a5" stroke="white"/>
+<text x="299.5" y="401" text-anchor="middle">24</text>
+<path d="M372.0 214.10695720271787V189.4128432399781" stroke="#1561a5" stroke-width="2" opacity="0.55"/>
+<circle cx="372.0" cy="201.86650890302593" r="4" fill="#1561a5" stroke="white"/>
+<text x="372.0" y="401" text-anchor="middle">32</text>
+<path d="M444.5 200.78597830094884V177.07949796044508" stroke="#1561a5" stroke-width="2" opacity="0.55"/>
+<circle cx="444.5" cy="188.73521827072207" r="4" fill="#1561a5" stroke="white"/>
+<text x="444.5" y="401" text-anchor="middle">40</text>
+<path d="M517.0 194.70079026544045V165.50000000000003" stroke="#1561a5" stroke-width="2" opacity="0.55"/>
+<circle cx="517.0" cy="178.88161356889813" r="4" fill="#1561a5" stroke="white"/>
+<text x="517.0" y="401" text-anchor="middle">48</text>
+<text x="299" y="426" text-anchor="middle">Concurrent decode streams</text>
+<text x="632" y="116" font-size="17" font-weight="bold">Decode throughput (tokens/s)</text>
+<path d="M632 378.0h435" stroke="#d4dfe9"/>
+<text x="623" y="382.0" text-anchor="end">0.0</text>
+<path d="M632 318.5h435" stroke="#d4dfe9"/>
+<text x="623" y="322.5" text-anchor="end">510.5</text>
+<path d="M632 259.0h435" stroke="#d4dfe9"/>
+<text x="623" y="263.0" text-anchor="end">1021.0</text>
+<path d="M632 199.5h435" stroke="#d4dfe9"/>
+<text x="623" y="203.5" text-anchor="end">1531.5</text>
+<path d="M632 140.0h435" stroke="#d4dfe9"/>
+<text x="623" y="144.0" text-anchor="end">2042.0</text>
+<polyline fill="none" stroke="#087568" stroke-width="2.7" points="641.0625,368.8686576007268 668.25,350.6779314749513 777.0,286.5566453785718 849.5,255.6746556740839 922.0,230.51202214127096 994.5,206.49220168430963 1067.0,182.29870000182615"/>
+<path d="M641.0625 368.9752477020903V368.8195058038004" stroke="#087568" stroke-width="2" opacity="0.55"/>
+<circle cx="641.0625" cy="368.8686576007268" r="4" fill="#087568" stroke="white"/>
+<text x="641.0625" y="401" text-anchor="middle">1</text>
+<path d="M668.25 352.64980443447405V347.42767552642005" stroke="#087568" stroke-width="2" opacity="0.55"/>
+<circle cx="668.25" cy="350.6779314749513" r="4" fill="#087568" stroke="white"/>
+<text x="668.25" y="401" text-anchor="middle">4</text>
+<path d="M777.0 294.723728510667V279.76367175780393" stroke="#087568" stroke-width="2" opacity="0.55"/>
+<circle cx="777.0" cy="286.5566453785718" r="4" fill="#087568" stroke="white"/>
+<text x="777.0" y="401" text-anchor="middle">16</text>
+<path d="M849.5 263.15684090526577V251.86586428099704" stroke="#087568" stroke-width="2" opacity="0.55"/>
+<circle cx="849.5" cy="255.6746556740839" r="4" fill="#087568" stroke="white"/>
+<text x="849.5" y="401" text-anchor="middle">24</text>
+<path d="M922.0 240.30563898488114V219.55893622740228" stroke="#087568" stroke-width="2" opacity="0.55"/>
+<circle cx="922.0" cy="230.51202214127096" r="4" fill="#087568" stroke="white"/>
+<text x="922.0" y="401" text-anchor="middle">32</text>
+<path d="M994.5 216.44737233051816V194.83596621781663" stroke="#087568" stroke-width="2" opacity="0.55"/>
+<circle cx="994.5" cy="206.49220168430963" r="4" fill="#087568" stroke="white"/>
+<text x="994.5" y="401" text-anchor="middle">40</text>
+<path d="M1067.0 194.70079026544045V165.50000000000003" stroke="#087568" stroke-width="2" opacity="0.55"/>
+<circle cx="1067.0" cy="182.29870000182615" r="4" fill="#087568" stroke="white"/>
+<text x="1067.0" y="401" text-anchor="middle">48</text>
+<text x="849" y="426" text-anchor="middle">Concurrent decode streams</text>
+<text x="42" y="466">Points show seed medians. Bars show the seed range.</text>
+</g></svg>
