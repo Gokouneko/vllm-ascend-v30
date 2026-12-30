@@ -19,6 +19,7 @@ import g539_plan
 import g539_stats
 import g539_verify
 import launch_g5
+import review_g539
 import test_g524
 import test_g526
 import test_g538
@@ -173,6 +174,12 @@ class TestG539(unittest.TestCase):
         self.assertEqual((report["status"], report["trials"]), ("G539_REVIEW", 68))
         self.assertFalse(report["smoke"])
         self.assertTrue(report["g539_four_streams"])
+        rows = list(review_g539.paired_rows(report))
+        self.assertEqual(Counter(r["chunks"] for r in rows), {1: 12, 4: 12})
+        for row in rows:
+            self.assertAlmostEqual(row["mixed_minus_exchange_ms"] + row["exchange_ms"], row["mixed_ms"])
+            if row["chunks"] == 1:
+                self.assertEqual(row["delta_vs_single_pcp_ms"], 0)
         self.assertEqual(set(report["by_background"]), {"4"})
         block = report["by_background"]["4"]
         self.assertEqual(block["matched_seeds"], list(range(39987, 39993)))
@@ -203,6 +210,8 @@ class TestG539(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             report = replay(self.root, "--smoke", "--with-eager", "--schedules", "4,2,1")
         self.assertEqual((report["status"], report["trials"]), ("G539_SMOKE_REVIEW", 54))
+        rows = list(review_g539.paired_rows(report))
+        self.assertEqual(Counter(r["mode"] for r in rows), {"graph": 6, "eager": 6})
         self.assertEqual(report["deployment_order"], [f"{m}-{n}" for m in ("graph", "eager") for n in (4, 2, 1)])
         self.assertEqual(
             lzma.decompress(next(self.root.glob("pcp-live-g539_smoke-*.xz")).read_bytes()),
