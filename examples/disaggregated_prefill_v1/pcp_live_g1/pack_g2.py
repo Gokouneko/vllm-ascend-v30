@@ -20,6 +20,7 @@ def main():
     variants.add_argument("--g537", action="store_const", const="g537", dest="version", help="Repeated PCP4 appends")
     variants.add_argument("--g539", action="store_const", const="g539", dest="version", help="PCP4 decoder chunks")
     variants.add_argument("--g540", action="store_const", const="g540", dest="version", help="PCP4 helper loads")
+    variants.add_argument("--g541", action="store_const", const="g541", dest="version", help="Pure decode load curves")
     variants.add_argument("--g538", action="store_const", const="g538", dest="version", help="PCP4 append lengths")
     variants.add_argument("--g21", action="store_const", const="g21", dest="version", help="Bundle G2.1")
     variants.add_argument("--g22", action="store_const", const="g22", dest="version", help="Bundle G2.2")

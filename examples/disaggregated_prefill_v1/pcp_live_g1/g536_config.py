@@ -82,19 +82,24 @@ def configure_services(commands, mode, four_only, memory=None, *, frequency=Fals
             else:
                 cmd.extend([option, value])
         if decoder_mode(mode, memory, device) == "graph":
-            # Keep the dynamic PCP forward outside torch.compile. MRv2 replays
-            # pre-captured ACLGraphs only for eligible ordinary decode batches.
-            config = dict(
-                mode=0,
-                cudagraph_mode="FULL_DECODE_ONLY",
-                decode_cudagraph_capture_request_sizes=capture_sizes(four_only),
-                prefill_cudagraph_capture_token_sizes=[],
-            )
-            pos = cmd.index("--additional-config") + 1
-            extra = json.loads(cmd[pos])
-            extra.setdefault("ascend_compilation_config", {}).update(
-                enable_npugraph_ex=False, enable_static_kernel=False, enable_super_kernel=False
-            )
-            cmd[pos] = json.dumps(extra)
-            cmd.remove("--enforce-eager")
-            cmd.extend(["--compilation-config", json.dumps(config)])
+            configure_decode_graph(cmd, capture_sizes(four_only))
+
+
+def configure_decode_graph(cmd, sizes):
+    """Use the same uncompiled FULL_DECODE_ONLY policy on the standalone decoder."""
+    # Keep the dynamic PCP forward outside torch.compile. MRv2 replays
+    # pre-captured ACLGraphs only for eligible ordinary decode batches.
+    config = dict(
+        mode=0,
+        cudagraph_mode="FULL_DECODE_ONLY",
+        decode_cudagraph_capture_request_sizes=sizes,
+        prefill_cudagraph_capture_token_sizes=[],
+    )
+    pos = cmd.index("--additional-config") + 1
+    extra = json.loads(cmd[pos])
+    extra.setdefault("ascend_compilation_config", {}).update(
+        enable_npugraph_ex=False, enable_static_kernel=False, enable_super_kernel=False
+    )
+    cmd[pos] = json.dumps(extra)
+    cmd.remove("--enforce-eager")
+    cmd.extend(["--compilation-config", json.dumps(config)])
