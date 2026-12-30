@@ -7,6 +7,7 @@ from statistics import mean, median
 
 import g538_stats
 from g1_verify import require
+from g5_sweeps import decoder_budget
 from g534_stats import REPEATS, TPOT
 from g536_config import decode_loads, memory_plan
 from g536_verify import validate_receipt
@@ -247,6 +248,14 @@ def table(report):
                     f" {_pair(owner[TTFT]):>16} {worst:>19} {costs['mean']:+8.3f}"
                     f" {costs['positive_seeds']}/{costs['n']}             {status}"
                 )
+    execution = report.get("execution")
+    if execution and "npu_memory" in execution[0]:
+        free = min(row["npu_memory"]["free_bytes"] for row in execution)
+        peak = max(row["npu_memory"]["peak_allocated_bytes"] for row in execution)
+        lines.append(
+            f"Owner after background drain: min free={free / 2**20:.1f} MiB, "
+            f"worker peak allocated={peak / 2**20:.1f} MiB"
+        )
     return "\n".join(lines)
 
 
@@ -268,7 +277,11 @@ def _receipts(report):
         and report["drain_trials"] == len(report["drain"]) == report["groups_closed"] == 1,
         "Incomplete G5.40 archive",
     )
-    spec = dict(g536_mode="graph", g538_sweep=True, g535_smoke=smoke, owner_loads=owner_loads)
+    budget = decoder_budget(report["lengths"], owner_loads)
+    require(report["budget"] == budget, "Wrong G5.40 decoder token budget")
+    spec = dict(
+        g536_mode="graph", g538_sweep=True, g535_smoke=smoke, owner_loads=owner_loads, g540_load=True, budget=budget
+    )
     jobs = []
     for c in (*report["warmup"], *report["cases"], *report["drain"]):
         require(c["owner"] == owner, "G5.40 owner changed")
@@ -323,7 +336,7 @@ def review(report):
         "G5.40 summary differs from the paired cases",
     )
     _receipts(report)
-    return table(rebuilt)
+    return table(dict(rebuilt, execution=report["execution"]))
 
 
 if __name__ == "__main__":

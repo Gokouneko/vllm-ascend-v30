@@ -7,6 +7,7 @@ import uuid
 import launch_g1
 from g1_verify import require
 from g5_plan import save
+from g5_sweeps import owner_sequences
 from g518_results import result_files
 from g536_config import capture_sizes, four_streams_only
 
@@ -38,6 +39,11 @@ def compare(args, deploy):
     print(f"{label} order={','.join(order)} total_trials={total} decode_sizes={sizes}")
     if getattr(args, "g536_low_memory", False):
         m = args.g536_memory
+        if loaded and sizes[-1] > 24:
+            print(
+                f"Owner: max_num_seqs={owner_sequences(args.owner_loads)} D_budget={args.budget} "
+                f"owner_KV_MiB={m['owner_blocks'] * m['block_bytes'] // (1 << 20)}"
+            )
         print(
             f"Low memory: owners={m['owners']} owner_blocks={m['owner_blocks']} helper_blocks={m['helper_blocks']} "
             f"block_bytes={m['block_bytes']} D_HCCL_BUFFSIZE={m['hccl_mb']} audit_reference=cpu"

@@ -77,6 +77,7 @@ class TestG540(unittest.TestCase):
             (("--smoke",), [4], [4, 5], 25),
             (("--owner-loads", "2,16"), [2, 16], [2, 3, 16, 17], 199),
             (("--smoke", "--owner-loads", "2,8,16"), [2, 8, 16], [2, 3, 8, 9, 16, 17], 73),
+            (("--smoke", "--owner-loads", "2,16,24,32"), [2, 16, 24, 32], [2, 3, 16, 17, 24, 25, 32, 33], 97),
         ):
             with self.subTest(options=options):
                 args = _parse(self.root, *FLAGS, *SITE, "--lengths", "4096", *options)
@@ -90,6 +91,16 @@ class TestG540(unittest.TestCase):
                 cmd = services["d11"][0]
                 config = json.loads(cmd[cmd.index("--compilation-config") + 1])
                 self.assertEqual(config["decode_cudagraph_capture_request_sizes"], sizes)
+                budget = 4096 + 128 if max(loads) >= 24 else 8192
+                self.assertEqual(args.budget, budget)
+                for name in ("prefiller", "d6", "d7", "d10", "d11"):
+                    service = services[name][0]
+                    slots = max(24, max(loads) + 1) if name == "d11" else 24
+                    self.assertEqual(int(service[service.index("--max-num-seqs") + 1]), slots)
+                    self.assertEqual(
+                        int(service[service.index("--max-num-batched-tokens") + 1]),
+                        8192 if name == "prefiller" else budget,
+                    )
                 for device in ("d6", "d7", "d10"):
                     self.assertIn("--enforce-eager", services[device][0])
                     self.assertNotIn("--compilation-config", services[device][0])
@@ -100,7 +111,9 @@ class TestG540(unittest.TestCase):
             ("--owner-loads", "2,2"),
             ("--owner-loads", "16,2"),
             ("--owner-loads", "1"),
-            ("--owner-loads", "32"),
+            ("--owner-loads", "25"),
+            ("--owner-loads", "40"),
+            ("--owner-loads", "32,24"),
             ("--helper-loads", "1,1"),
             ("--helper-loads", "-1"),
             ("--helper-loads", "4,0"),
@@ -176,6 +189,7 @@ class TestG540(unittest.TestCase):
         saved = self.root / "pcp-live-g540-run1-summary.json.xz"
         self.assertEqual(json.loads(lzma.decompress(saved.read_bytes())), report)
         self.assertEqual(report["owner_loads"], [4, 16])
+        self.assertTrue(all("npu_memory" not in row for row in report["execution"]))
         table = g540_stats.review(report)
         self.assertIn("TPOT", table)
         self.assertIn("TPOT", g540_stats.review(json.loads(json.dumps(report, sort_keys=True))))
@@ -186,6 +200,40 @@ class TestG540(unittest.TestCase):
             cell = block["by_helper_load"]["1"]["by_length"]["2048"]
             self.assertEqual(cell["net_saved_stream_ms_per_token"]["n"], 6)
             self.assertEqual(set(cell["helpers"]["by_device"]), {"4", "5", "6"})
+
+    def test_high_owner_replay(self):
+        for load, options, count, blocks in ((24, ("--smoke",), 9, 160), (32, (), 34, 184)):
+            with self.subTest(load=load):
+                root = self.root.parent / str(load)
+                report = replay(root, *options, "--owner-loads", str(load), "--lengths", "2048", "--helper-loads", "0")
+                self.assertEqual(report["status"], "G540_SMOKE_REVIEW" if options else "G540_REVIEW")
+                self.assertEqual(
+                    (report["trials"], report["owner_loads"], report["helper_loads"]), (count, [load], [0])
+                )
+                self.assertEqual((report["budget"], report["memory"]["owner_blocks"]), (2176, blocks))
+                self.assertIn("TPOT", g540_stats.review(report))
+                for row in report["execution"]:
+                    self.assertEqual(row["captured"], [load, load + 1])
+                    self.assertEqual(
+                        (row["max_num_seqs"], row["budget"], row["mixed_tokens"]), (load + 1, 2176, load + 2048)
+                    )
+                    self.assertEqual(row["npu_memory"]["free_bytes"], 780 << 20)
+                with self.assertRaises(ValueError):
+                    g540_stats.review(dict(report, budget=8192))
+                for key, bad in (("max_num_seqs", load), ("budget", 8192), ("npu_memory", {})):
+                    with (
+                        self.subTest(key=key),
+                        patch.dict(report["execution"][0], {key: bad}),
+                        self.assertRaises(ValueError),
+                    ):
+                        g540_stats.review(report)
+                commands_path = root / "graph" / "commands.json"
+                commands = json.loads(commands_path.read_text())
+                owner = commands[f"d{report['devices'][-1]}"][0]
+                owner[owner.index("--max-num-seqs") + 1] = str(load)
+                save(commands_path, commands)
+                with test_g538._offline(), self.assertRaises(ValueError):
+                    g540_verify.verify(root)
 
     def test_owner_load_replay(self):
         for options, loads, sizes, count, label in (

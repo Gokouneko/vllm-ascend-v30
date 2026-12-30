@@ -3,13 +3,22 @@
 
 import json
 
-from g5_sweeps import G540_OWNER_LOADS
+from g5_sweeps import G540_OWNER_LOADS, owner_sequences
 from g535_model import MOE
 
 # A packed prefix broadcast is 64 MiB. Leave room above it, but avoid
 # reserving the default 200 MB for each direction of the resident PCP group.
 HCCL_MB = 80
 BLOCK_BYTES = 128 * MOE.kv_bytes_per_token
+
+
+def valid_memory_snapshot(mem):
+    return (
+        isinstance(mem, dict)
+        and all(type(mem.get(k)) is int for k in ("free_bytes", "total_bytes", "peak_allocated_bytes"))
+        and 0 <= mem["free_bytes"] <= mem["total_bytes"]
+        and 0 < mem["peak_allocated_bytes"] <= mem["total_bytes"]
+    )
 
 
 def memory_plan(sequence, hccl_mb):
@@ -97,6 +106,8 @@ def configure_services(commands, mode, four_only, memory=None, *, frequency=Fals
             else:
                 cmd.extend([option, value])
         if decoder_mode(mode, memory, device) == "graph":
+            if owner_sequences(owner_loads) > 24:
+                cmd[cmd.index("--max-num-seqs") + 1] = str(owner_sequences(owner_loads))
             configure_decode_graph(cmd, capture_sizes(four_only, owner_loads))
 
 

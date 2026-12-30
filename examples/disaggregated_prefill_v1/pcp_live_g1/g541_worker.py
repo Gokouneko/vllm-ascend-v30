@@ -6,22 +6,14 @@ import os
 import time
 from pathlib import Path
 
-import torch
 from g1_verify import digest, require
 from g1_worker import prefill_tokens, save
 from g536_config import BLOCK_BYTES
-from g536_worker import _Dispatch, _exact
+from g536_worker import _Dispatch, _exact, _memory_snapshot
 from g541_plan import MAX_SEQS, OUTPUT, PROMPT, decoder_limits
 from g541_receipt import STEPS, prompt_hashes, validate_receipt
 
 from vllm_ascend.worker.worker import NPUWorker
-
-
-def _memory_snapshot():
-    # Query only after the last measured clock. Device free bytes include other processes,
-    # while the allocator peak belongs to this worker and spans the deployment.
-    free, total = torch.npu.mem_get_info()
-    return dict(free_bytes=free, total_bytes=total, peak_allocated_bytes=torch.npu.max_memory_allocated())
 
 
 def _runtime(worker, spec):

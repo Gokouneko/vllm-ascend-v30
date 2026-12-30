@@ -13,7 +13,16 @@ import g536_stats
 from g1_verify import require
 from g2_verify import _read
 from g5_plan import trial_dir, trials
-from g536_config import capture_sizes, configure_services, decoder_mode, four_streams_only, kv_bytes, memory_plan
+from g5_sweeps import owner_sequences
+from g536_config import (
+    capture_sizes,
+    configure_services,
+    decoder_mode,
+    four_streams_only,
+    kv_bytes,
+    memory_plan,
+    valid_memory_snapshot,
+)
 
 
 def check_receipt(folder, spec, trial):
@@ -25,6 +34,16 @@ def validate_receipt(row, spec, trial, name):
     mode, load = spec["g536_mode"], trial["background"]
     graph = mode == "graph"
     sizes = capture_sizes(four_streams_only(spec), spec.get("owner_loads"))
+    sequences = owner_sequences(spec.get("owner_loads"))
+    if sequences > 24:
+        require(
+            graph
+            and spec.get("g540_load") is True
+            and row.get("max_num_seqs") == sequences
+            and row.get("budget") == spec["budget"]
+            and valid_memory_snapshot(row.get("npu_memory")),
+            f"Wrong G5.40 owner memory or scheduler limits for {name}",
+        )
     tokens = trial["suffix"]
     if spec.get("g539_chunked"):
         chunks = spec["chunks"]
@@ -103,6 +122,7 @@ def check_graph_services(folder, spec, jobs, *, worker, max_len):
         and "--enforce-eager" in p
         and "--long-prefill-token-threshold" not in p
         and p[p.index("--max-model-len") + 1] == str(max_len)
+        and p[p.index("--max-num-seqs") + 1] == "24"
         and p[p.index("--max-num-batched-tokens") + 1] == "8192",
         "Wrong prefiller",
     )
@@ -121,6 +141,7 @@ def check_graph_services(folder, spec, jobs, *, worker, max_len):
             and arg("--kv-cache-memory-bytes") == str(kv_bytes(memory, device))
             and arg("--block-size") == "128"
             and arg("--max-num-batched-tokens") == str(spec["budget"])
+            and arg("--max-num-seqs") == (str(owner_sequences(spec.get("owner_loads"))) if graph else "24")
             and arg("--max-model-len") == str(max_len)
             and (arg(option) == str(threshold) if threshold else option not in cmd)
             and "--enable-chunked-prefill" in cmd

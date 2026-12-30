@@ -6,7 +6,7 @@ from __future__ import annotations
 from itertools import zip_longest
 
 from g1_verify import TURNS, digest, require
-from g2_client import input_rngs, ready_tokens, validate_suffix
+from g2_client import input_rngs, ready_tokens, valid_background, validate_suffix
 from g2_metrics import _stream
 from launch_g1 import OUTPUT
 
@@ -54,7 +54,10 @@ def validate_rows(rows, config, mode, *, suffix=4096):
     append_length = 8192 + suffix
     seed, count, n = config["seed"], config["background"], config["bg_output"]
     ready = ready_tokens(config.get("experiment"))
-    require(mode in ("B1", "C", "AUTO") and 1 <= count <= 16 and ready < n <= 24576 - 256, "Invalid G2 configuration")
+    require(
+        mode in ("B1", "C", "AUTO") and valid_background(config) and ready < n <= 24576 - 256,
+        "Invalid G2 configuration",
+    )
     require(len(rows) == count + len(TURNS), "Unexpected G2 request count")
     for key in ("request_id", "response_id"):
         ids = [r[key] for r in rows]

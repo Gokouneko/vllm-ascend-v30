@@ -6,11 +6,20 @@ from __future__ import annotations
 import os
 from dataclasses import replace
 
+import torch
 from g1_split import temporary_method
 from g1_verify import require
 from g1_worker import save
+from g5_sweeps import owner_sequences
 from g5_worker import G5Worker
 from g536_config import capture_sizes, decoder_mode, four_streams_only, kv_bytes
+
+
+def _memory_snapshot():
+    # Query after timing. Device free bytes include other processes, while the
+    # allocator peak belongs to this worker and spans the deployment.
+    free, total = torch.npu.mem_get_info()
+    return dict(free_bytes=free, total_bytes=total, peak_allocated_bytes=torch.npu.max_memory_allocated())
 
 
 def _exact(desc, size):
@@ -49,7 +58,18 @@ def runtime(worker):
     require(
         captured == sizes and len(manager.graphs) == len(sizes), f"Unexpected G5.36 captures {captured}, need {sizes}"
     )
-    return dict(mode=mode, effective_mode=expected, captured=captured)
+    info = dict(mode=mode, effective_mode=expected, captured=captured)
+    sequences = owner_sequences(spec.get("owner_loads"))
+    if sequences > 24:
+        scheduler = cfg.scheduler_config
+        require(
+            spec.get("g540_load") is True
+            and scheduler.max_num_seqs == (sequences if mode == "graph" else 24)
+            and scheduler.max_num_batched_tokens == spec["budget"],
+            "Wrong G5.40 mixed-step capacity",
+        )
+        info.update(max_num_seqs=scheduler.max_num_seqs, budget=scheduler.max_num_batched_tokens)
+    return info
 
 
 class _Dispatch:
@@ -168,5 +188,7 @@ class G536Worker(G5Worker):
             elif self._g2_done:
                 record["reuse_tokens"] = tokens
                 # The benchmark has already drained every background stream.
+                if "max_num_seqs" in record:
+                    record["npu_memory"] = _memory_snapshot()
                 save(self._g2_folder / "g536.json", record)
         return result

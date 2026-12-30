@@ -21,7 +21,15 @@ import g52_plan
 import launch_g1
 from g1_verify import digest, require
 from g5_plan import WAKE_MATCH, cache_salt, groups, resolve, save, topology, trial_dir, trials, wake_id, wake_prompt
-from g5_sweeps import CHUNK_STEPS, LONG_SWEEP_RULES, SWEEP_LENGTHS, chunk_stage, fixed_width, phase_sweep
+from g5_sweeps import (
+    CHUNK_STEPS,
+    LONG_SWEEP_RULES,
+    SWEEP_LENGTHS,
+    chunk_stage,
+    decoder_budget,
+    fixed_width,
+    phase_sweep,
+)
 
 
 def numbers(text):
@@ -75,7 +83,7 @@ def parse(argv=None):
         "--owner-loads",
         type=numbers,
         default=argparse.SUPPRESS,
-        help="G5.40 owner decode streams, increasing subset of 2,4,8,16. Also applies to smoke.",
+        help="G5.40 owner decode streams, increasing subset of 2,4,8,16,24,32. Also applies to smoke.",
     )
     p.add_argument(
         "--helper-loads",
@@ -401,7 +409,7 @@ def parse(argv=None):
         for length in rules:
             g2_client.validate_suffix(length, "G5")
         a.lengths = a.lengths or ([2048] if a.g52 and len(a.devices) == 4 else list(rules))
-        a.budget = max(8192, max(a.lengths) + 128)
+        a.budget = decoder_budget(a.lengths, getattr(a, "owner_loads", None))
         a.nonce = uuid.uuid4().hex
         a.d_device = a.devices[0]
         require(min(a.startup_timeout, a.timeout, a.seed) > 0, "Timeouts and seed must be positive")

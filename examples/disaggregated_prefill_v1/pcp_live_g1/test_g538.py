@@ -75,6 +75,12 @@ def simulate(root, spec, job):
     graph = receipt(job, True, four_streams_only(spec))
     if spec.get("owner_loads"):
         graph["captured"] = [k for n in spec["owner_loads"] for k in (n, n + 1)]
+        if max(spec["owner_loads"]) >= 24:
+            graph.update(
+                max_num_seqs=max(spec["owner_loads"]) + 1,
+                budget=spec["budget"],
+                npu_memory=dict(free_bytes=780 << 20, total_bytes=64 << 30, peak_allocated_bytes=62 << 30),
+            )
     graph["mixed_tokens"] = job["background"] + suffix
     save(folder / "g536.json", graph)
 

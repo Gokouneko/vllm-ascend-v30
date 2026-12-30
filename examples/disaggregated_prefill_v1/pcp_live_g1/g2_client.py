@@ -16,6 +16,15 @@ SUFFIXES = (1024, 2048, 3072, 4096, 6144)
 STREAM_EXPERIMENTS = ("G4C", "G4D", "G4E", "G4F", "G4G", "G4H", "G4I", "G4J")
 
 
+def valid_background(config):
+    count = config["background"]
+    if config.get("experiment") == "G5" and config.get("g540_load") and config.get("owner_loads") is not None:
+        from g5_sweeps import G540_OWNER_LOADS
+
+        return type(count) is int and count in G540_OWNER_LOADS and count in config["owner_loads"]
+    return type(count) is int and 1 <= count <= 16
+
+
 def ready_tokens(experiment):
     """Set the minimum number of received tokens, independent of the actual runner position."""
     if experiment == "G4I":
@@ -71,8 +80,8 @@ async def turns(a, mode, folder, client, *, cache_salt=None, suffix=4096):
     validate_suffix(suffix, experiment)
     append_length = 8192 + suffix
     ready = ready_tokens(experiment)
-    if not 1 <= a.background <= 16 or not ready < a.bg_output <= 24576 - 256:
-        raise ValueError(f"G2 requires 1..16 background streams and {ready + 1}..24320 output tokens per stream")
+    if not valid_background(vars(a)) or not ready < a.bg_output <= 24576 - 256:
+        raise ValueError(f"Invalid planned background load or output length (expected {ready + 1}..24320 tokens)")
     if cache_salt is not None and (not isinstance(cache_salt, str) or not cache_salt.strip()):
         raise ValueError("Expected a nonempty cache salt")
     stream = getattr(a, "g4c_stream", None)

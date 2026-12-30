@@ -127,6 +127,32 @@ class TestG536Worker(WorkerFixture):
                 self.assertEqual(record["after"], {str(load): count, str(load + 1): count})
                 self.assertEqual([record[k + "_tokens"] for k in ("prime", "mixed", "reuse")], [1, 4096 + load, 128])
 
+    def test_g540_high_load_owner(self):
+        for load in (24, 32):
+            w = self.make_worker(load)
+            w._spec.update(g540_load=True, owner_loads=[load], budget=2176)
+            w.model_runner.cudagraph_manager = Manager([load, load + 1])
+            scheduler = w.vllm_config.scheduler_config
+            scheduler.max_num_batched_tokens = 2176
+            scheduler.max_num_seqs = load
+            with self.assertRaisesRegex(ValueError, "mixed-step capacity"):
+                self.graph.runtime(w)
+            scheduler.max_num_seqs = load + 1
+            sample = dict(total_bytes=64 << 30, free_bytes=675 << 20, peak_allocated_bytes=60 << 30)
+            with patch.object(self.graph, "_memory_snapshot", return_value=sample) as snapshot:
+                self.step(w, [1], "prime")
+                self.step(w, [1] * load)
+                mixed = self.step(w, [1] * load + [2048], "mixed")
+                self.assertEqual(mixed, Descriptor(Mode.NONE, load + 2048, load + 1))
+                self.step(w, [1] * (load + 1))
+                snapshot.assert_not_called()
+                self.step(w, [128], "reuse")
+                snapshot.assert_called_once_with()
+            record = json.loads((self.folder / "g536.json").read_text())
+            self.assertEqual(record["npu_memory"], sample)
+            self.assertEqual((record["max_num_seqs"], record["budget"]), (load + 1, 2176))
+            self.assertEqual(w.model_runner.cudagraph_manager.replays, [load, load + 1])
+
     def test_g539_replays_only_decode_around_consecutive_eager_chunks(self):
         from g536_verify import check_receipt
 

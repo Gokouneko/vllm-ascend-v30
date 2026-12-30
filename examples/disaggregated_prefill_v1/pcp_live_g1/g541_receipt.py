@@ -2,6 +2,7 @@
 """Audit the simultaneous one-token decode window without importing torch or vLLM."""
 
 from g1_verify import digest, require
+from g536_config import valid_memory_snapshot
 from g541_plan import HIGH_LOADS, MAX_SEQS, OUTPUT, PROMPT, decoder_limits, prompt
 
 DISCARD = 8
@@ -24,10 +25,7 @@ def validate_receipt(receipt, spec, trial):
             receipt.get("max_num_seqs") == limits.max_seqs
             and receipt.get("budget") == limits.budget
             and spec["kv_blocks"] == limits.kv_blocks
-            and isinstance(mem, dict)
-            and all(type(mem.get(k)) is int for k in ("free_bytes", "total_bytes", "peak_allocated_bytes"))
-            and 0 <= mem["free_bytes"] <= mem["total_bytes"]
-            and 0 < mem["peak_allocated_bytes"] <= mem["total_bytes"],
+            and valid_memory_snapshot(mem),
             "Unexpected G5.41 high-load decoder resources",
         )
     require(

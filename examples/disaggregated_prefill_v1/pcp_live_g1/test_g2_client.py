@@ -20,10 +20,11 @@ from test_launch_g1 import SHADOW, Session
 
 
 class Streams:
-    """The second background stream pauses at 31. Both normally finish after append's first token."""
+    """The second stream pauses at 31. All normally finish after the append's first token."""
 
-    def __init__(self, folder, fault=None):
+    def __init__(self, folder, fault=None, count=2):
         self.folder = folder
+        self.count = count
         self.fault = fault
         self.ready = set()
         self.ended = set()
@@ -65,11 +66,11 @@ class Streams:
                 await self.release.wait()
             yield chunk(range(32, 64))
             self.ended.add(rid)
-            if len(self.ended) == 2:
+            if len(self.ended) == self.count:
                 self.drained.set()
         elif length == 12288:
-            if len(self.ready) != 2:
-                raise AssertionError("Injected before both streams produced 32 tokens")
+            if len(self.ready) != self.count:
+                raise AssertionError("Injected before all streams produced 32 tokens")
             self.armed = json.loads((self.folder / "armed.json").read_text())
             if self.fault == "late":
                 self.release.set()
@@ -79,7 +80,7 @@ class Streams:
                 self.release.set()
             yield chunk(range(1, 32))
         else:
-            if length == 12416 and len(self.ended) != 2:
+            if length == 12416 and len(self.ended) != self.count:
                 raise AssertionError("The reuse check must be isolated")
             yield chunk(range(32))
         yield "data: [DONE]"
@@ -102,7 +103,7 @@ class TestG2Client(unittest.TestCase):
         folder.mkdir()
 
         async def run():
-            streams = Streams(folder, fault)
+            streams = Streams(folder, fault, self.a.background)
             return streams, await g2_client.turns(self.a, mode, folder, streams, cache_salt=cache_salt)
 
         with redirect_stdout(io.StringIO()):
@@ -128,6 +129,21 @@ class TestG2Client(unittest.TestCase):
             self.assertLess(row["done_ns"], target[2]["send_ns"])
             self.assertEqual(row["output_ids"], list(range(64)))
         return target, bg
+
+    def test_high_load_only_for_planned_g540_streams(self):
+        self.a.background = 32
+        with self.assertRaises(ValueError):
+            self.run_client("legacy", "C")
+        self.a.experiment = "G5"
+        self.a.g540_load = True
+        self.a.owner_loads = [24]
+        with self.assertRaises(ValueError):
+            self.run_client("not-planned", "C")
+        self.a.owner_loads = [24, 32]
+        for load in self.a.owner_loads:
+            self.a.background = load
+            _, bg = self.run_client(str(load), "C")
+            self.assertEqual(len(bg), load)
 
     def test_injection_and_identical_g1_history(self):
         with redirect_stdout(io.StringIO()):

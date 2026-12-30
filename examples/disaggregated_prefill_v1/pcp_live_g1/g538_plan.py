@@ -2,7 +2,7 @@
 """One graph deployment, matched native/PCP4 appends at up to five lengths."""
 
 from g1_verify import require
-from g5_sweeps import CONTROL_SEED, MOE_LENGTHS
+from g5_sweeps import CONTROL_SEED, MOE_LENGTHS, decoder_budget
 from g59_plan import check_retrieval, retrieval_trial
 from g513_plan import ABBA, BAAB
 from g520_plan import WARMUP, projection_settings
@@ -49,7 +49,7 @@ def sequence(spec):
         and not any(spec.get(k) for k in ("g532_confirm", "g537_frequency", "graph_first"))
         and (spec["g536_mode"] == "graph" or (spec.get("g539_chunked") and spec["g536_mode"] == "eager"))
         and type(spec["budget"]) is int
-        and spec["budget"] == max(8192, max(lengths) + 128)
+        and spec["budget"] == decoder_budget(lengths, spec.get("owner_loads") if spec.get("g540_load") else None)
         and spec["seed"] == CONTROL_SEED,
         "G5.38 needs graph-only low-memory PCP4 and matched inputs with a complete single-step budget",
     )
