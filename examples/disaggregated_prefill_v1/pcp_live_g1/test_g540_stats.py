@@ -5,7 +5,7 @@ import json
 import unittest
 
 from g540_stats import TPOT, reuse_breakdown, review, summarize, table
-from test_g538_stats import _cases
+from test_g538_stats import _cases, _timing
 
 HELPERS = (0, 1, 4)
 
@@ -102,6 +102,21 @@ class TestG540Stats(unittest.TestCase):
         self.assertIsNone(_cell(report)["timing_candidate"])
         self.assertEqual(_cell(report)["net_saved_stream_ms_per_token"]["n"], 1)
         self.assertNotIn("candidate", table(report))
+        self.assertIn("1 combination (fixed tokens=2048, owner=4, per-helper=1)", table(report))
+
+    def test_three_factor_coverage_and_candidates(self):
+        lengths = (2048, 3072, 4096)
+        rows = _cases540(lengths=lengths)
+        for c in rows:
+            for arm in ("pcp1", "pcp2"):
+                _timing(c["arms"][arm], c["arms"]["native1"]["timing"][TPOT] - 2)
+            if (c["background"], c["helper_load"], c["suffix"]) == (16, 1, 3072):
+                c["arms"]["pcp1"]["correct"]["reuse"] = False
+        text = table(_report(rows, lengths=lengths))
+        self.assertIn("18 combinations (all three factors vary)", text)
+        self.assertIn("prep+TTFT", text)
+        self.assertIn("owner=4  helper=0 [2048, 3072, 4096]  helper=1 [2048, 3072, 4096]  helper=4 []", text)
+        self.assertIn("owner=16  helper=0 [2048, 3072, 4096]  helper=1 [2048, 4096]  helper=4 [2048, 3072, 4096]", text)
 
     def test_cross_cell_exclusion(self):
         rows = _cases540(lengths=(2048, 3072))

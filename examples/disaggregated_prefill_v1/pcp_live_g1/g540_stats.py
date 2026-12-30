@@ -14,7 +14,7 @@ from g536_config import decode_loads, memory_plan
 from g536_verify import validate_receipt
 from g537_stats import SLOTS, _metric
 from g540_client import HELPER_OUTPUT, HELPER_READY
-from g540_plan import LENGTHS, LOADS
+from g540_plan import LENGTHS, LOADS, coverage
 
 PEAK = "bg_peak_mean_ms"
 TTFT = "append_ttft_ms"
@@ -278,11 +278,16 @@ def _pair(metric):
 
 
 def table(report):
+    cases = report["cases"]
+    lengths = sorted({c["suffix"] for c in cases})
+    owners = sorted({c["background"] for c in cases})
+    helpers_per_card = sorted({c["helper_load"] for c in cases})
     lines = [
+        coverage(lengths, owners, helpers_per_card),
         "G5.40  local/PCP4  TPOT in ms/token, peak and TTFT in ms, net saved in stream-ms/token",
-        "Timing only. See review_reasons for quality, input and peak-window exclusions.",
+        "KV prepared before background load. Prep+TTFT adds both intervals. Check review_reasons before use.",
         "owner  per-helper  tokens     owner TPOT       owner peak      helper TPOT     helper peak"
-        "      append TTFT      worst D TPOT      net   positive seeds  timing",
+        "      append TTFT        prep+TTFT       worst D TPOT      net   positive seeds  timing",
     ]
     for load, block in report["by_background"].items():
         for count, group in block["by_helper_load"].items():
@@ -300,16 +305,26 @@ def table(report):
                 lines.append(
                     f"{prefix} {_pair(owner[TPOT]):>15} {_pair(owner[PEAK]):>15}"
                     f" {_pair(helpers and helpers['tpot_ms']):>15} {_pair(helpers and helpers['max_gap_ms']):>15}"
-                    f" {_pair(owner[TTFT]):>16} {worst:>19} {costs['mean']:+8.3f}"
+                    f" {_pair(owner[TTFT]):>16} {_pair(owner['warm_plus_ttft_ms']):>16}"
+                    f" {worst:>19} {costs['mean']:+8.3f}"
                     f" {costs['positive_seeds']}/{costs['n']}             {status}"
                 )
+    if report["status"] == "G540_REVIEW":
+        lines.append("PCP4 candidate lengths in tokens by owner and per-helper decode load (tested points only)")
+        for load in owners:
+            by_helper = report["by_background"][str(load)]["by_helper_load"]
+            cells = []
+            for n in helpers_per_card:
+                selected = by_helper[str(n)]["candidate_lengths"]
+                cells.append(f"helper={n} [{', '.join(map(str, selected))}]")
+            lines.append(f"owner={load}  " + "  ".join(cells))
     protocol = "fixed follow-up" if report.get("fixed_reuse") else "conversation"
     lines.append(f"Reuse ({protocol}): owner / per-helper / tokens, both correct / comparable, exclusions by cause")
     groups = defaultdict(list)
-    for case in report["cases"]:
+    for case in cases:
         groups[case["background"], case["helper_load"], case["suffix"]].append(case)
-    for (load, count, length), cases in sorted(groups.items()):
-        reasons = reuse_breakdown(cases)
+    for (load, count, length), rows in sorted(groups.items()):
+        reasons = reuse_breakdown(rows)
         block = report["by_background"][str(load)]["by_helper_load"][str(count)]["by_length"][str(length)]
         score = block["paired_scores"]["reuse"]
         outcome = f"{score['both_correct']}/{score['n']}" if score["n"] else "no comparable pairs"

@@ -793,7 +793,10 @@ def run_deployment(a):
     retrieval = any(spec.get(f"g5{i}") for i in range(9, 28))
     config = "widths=1,2,4 background=16" if a.g521 or a.g523 else f"rules={a.rules}"
     if spec.get("g540_load"):
+        from g540_plan import coverage
+
         owner_loads = sorted({t["background"] for t in sequence})
+        print(coverage(a.lengths, owner_loads, a.helper_loads))
         config += f" owner=D{a.devices[-1]} owner_loads={owner_loads} streams_per_helper={a.helper_loads}"
         config += " reuse=fixed" if spec.get("fixed_reuse") else " reuse=conversation"
     if spec.get("g539_chunked"):

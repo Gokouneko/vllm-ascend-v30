@@ -10,6 +10,16 @@ LENGTHS = (2048, 3072, 4096, 6144)
 LOADS = (0, 1, 4)
 
 
+def coverage(lengths, owner_loads, helper_loads):
+    """Show which factors can actually be compared within this run."""
+    axes = {"tokens": lengths, "owner": owner_loads, "per-helper": helper_loads}
+    fixed = [f"{name}={values[0]}" for name, values in axes.items() if len(values) == 1]
+    cells = len(lengths) * len(owner_loads) * len(helper_loads)
+    detail = "fixed " + ", ".join(fixed) if fixed else "all three factors vary"
+    unit = "combination" if cells == 1 else "combinations"
+    return f"G5.40 coverage: {cells} {unit} ({detail})"
+
+
 def sequence(spec):
     smoke = spec.get("g535_smoke", False)
     loads = spec.get("helper_loads")
