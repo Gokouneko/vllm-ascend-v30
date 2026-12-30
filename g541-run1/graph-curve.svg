@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 490" width="1120" height="490">
+<rect width="1120" height="490" fill="white"/>
+<g font-family="Arial, sans-serif" fill="#172943" font-size="13">
+<text x="42" y="43" font-size="24" font-weight="bold">G5.41   /   Pure decode   /   GRAPH</text>
+<text x="42" y="75" font-size="16">Low-load exit (2, 4]    /    High-load onset not observed</text>
+<text x="82" y="116" font-size="17" font-weight="bold">Worker TPOT (ms/token)</text>
+<rect x="621" y="455" width="15" height="12" fill="#dcebf9"/>
+<text x="644" y="466">Low-load exit</text>
+<rect x="118.25" y="140" width="36.25" height="238" fill="#dcebf9"/>
+<path d="M82 378.0h435" stroke="#d4dfe9"/>
+<text x="73" y="382.0" text-anchor="end">0.0</text>
+<path d="M82 318.5h435" stroke="#d4dfe9"/>
+<text x="73" y="322.5" text-anchor="end">6.9</text>
+<path d="M82 259.0h435" stroke="#d4dfe9"/>
+<text x="73" y="263.0" text-anchor="end">13.7</text>
+<path d="M82 199.50000000000003h435" stroke="#d4dfe9"/>
+<text x="73" y="203.50000000000003" text-anchor="end">20.6</text>
+<path d="M82 140.0h435" stroke="#d4dfe9"/>
+<text x="73" y="144.0" text-anchor="end">27.5</text>
+<polyline fill="none" stroke="#1561a5" stroke-width="2.7" points="100.125,266.6910393571391 118.25,254.98123997814332 154.5,228.9901549752401 227.0,217.4550477494398 299.5,205.91111745779355 372.0,200.89789829044122 444.5,186.13389350703662 498.875,176.94493228850507 517.0,179.97056474396263"/>
+<path d="M100.125 267.7323755854179V265.3242839958093" stroke="#1561a5" stroke-width="2" opacity="0.55"/>
+<circle cx="100.125" cy="266.6910393571391" r="4" fill="#1561a5" stroke="white"/>
+<text x="100.125" y="401" text-anchor="middle">1</text>
+<path d="M118.25 256.2362474529399V240.91303775300474" stroke="#1561a5" stroke-width="2" opacity="0.55"/>
+<circle cx="118.25" cy="254.98123997814332" r="4" fill="#1561a5" stroke="white"/>
+<text x="118.25" y="401" text-anchor="middle">2</text>
+<path d="M154.5 245.3670544416238V216.99853403134856" stroke="#1561a5" stroke-width="2" opacity="0.55"/>
+<circle cx="154.5" cy="228.9901549752401" r="4" fill="#1561a5" stroke="white"/>
+<text x="154.5" y="401" text-anchor="middle">4</text>
+<path d="M227.0 227.54502605368054V200.49669426710045" stroke="#1561a5" stroke-width="2" opacity="0.55"/>
+<circle cx="227.0" cy="217.4550477494398" r="4" fill="#1561a5" stroke="white"/>
+<text x="227.0" y="401" text-anchor="middle">8</text>
+<path d="M299.5 214.78110189683898V190.3737925613529" stroke="#1561a5" stroke-width="2" opacity="0.55"/>
+<circle cx="299.5" cy="205.91111745779355" r="4" fill="#1561a5" stroke="white"/>
+<text x="299.5" y="401" text-anchor="middle">12</text>
+<path d="M372.0 211.85057367267433V180.68791126876457" stroke="#1561a5" stroke-width="2" opacity="0.55"/>
+<circle cx="372.0" cy="200.89789829044122" r="4" fill="#1561a5" stroke="white"/>
+<text x="372.0" y="401" text-anchor="middle">16</text>
+<path d="M444.5 188.4419294280287V173.29697824340738" stroke="#1561a5" stroke-width="2" opacity="0.55"/>
+<circle cx="444.5" cy="186.13389350703662" r="4" fill="#1561a5" stroke="white"/>
+<text x="444.5" y="401" text-anchor="middle">20</text>
+<path d="M498.875 182.78342428123298V165.5" stroke="#1561a5" stroke-width="2" opacity="0.55"/>
+<circle cx="498.875" cy="176.94493228850507" r="4" fill="#1561a5" stroke="white"/>
+<text x="498.875" y="401" text-anchor="middle">23</text>
+<path d="M517.0 185.49729570198483V168.44619527069221" stroke="#1561a5" stroke-width="2" opacity="0.55"/>
+<circle cx="517.0" cy="179.97056474396263" r="4" fill="#1561a5" stroke="white"/>
+<text x="517.0" y="401" text-anchor="middle">24</text>
+<text x="299" y="426" text-anchor="middle">Concurrent decode streams</text>
+<text x="632" y="116" font-size="17" font-weight="bold">Decode throughput (tokens/s)</text>
+<path d="M632 378.0h435" stroke="#d4dfe9"/>
+<text x="623" y="382.0" text-anchor="end">0.0</text>
+<path d="M632 318.5h435" stroke="#d4dfe9"/>
+<text x="623" y="322.5" text-anchor="end">302.6</text>
+<path d="M632 259.0h435" stroke="#d4dfe9"/>
+<text x="623" y="263.0" text-anchor="end">605.2</text>
+<path d="M632 199.5h435" stroke="#d4dfe9"/>
+<text x="623" y="203.5" text-anchor="end">907.7</text>
+<path d="M632 140.00000000000003h435" stroke="#d4dfe9"/>
+<text x="623" y="144.00000000000003" text-anchor="end">1210.3</text>
+<polyline fill="none" stroke="#087568" stroke-width="2.7" points="650.125,362.6871072944147 668.25,350.2893567391782 704.5,332.22720614820054 777.0,293.0244462835542 849.5,259.09803311018663 922.0,224.00879456727188 994.5,200.3135949414809 1048.875,182.9184791676678 1067.0,171.32485318063414"/>
+<path d="M650.125 362.8729514390192V362.5425977326734" stroke="#087568" stroke-width="2" opacity="0.55"/>
+<circle cx="650.125" cy="362.6871072944147" r="4" fill="#087568" stroke="white"/>
+<text x="650.125" y="401" text-anchor="middle">1</text>
+<path d="M668.25 353.1332876635242V350.00396682945643" stroke="#087568" stroke-width="2" opacity="0.55"/>
+<circle cx="668.25" cy="350.2893567391782" r="4" fill="#087568" stroke="white"/>
+<text x="668.25" y="401" text-anchor="middle">2</text>
+<path d="M704.5 335.65377619678196V326.59645104123877" stroke="#087568" stroke-width="2" opacity="0.55"/>
+<circle cx="704.5" cy="332.22720614820054" r="4" fill="#087568" stroke="white"/>
+<text x="704.5" y="401" text-anchor="middle">4</text>
+<path d="M777.0 301.1811026571653V287.370837909457" stroke="#087568" stroke-width="2" opacity="0.55"/>
+<circle cx="777.0" cy="293.0244462835542" r="4" fill="#087568" stroke="white"/>
+<text x="777.0" y="401" text-anchor="middle">8</text>
+<path d="M849.5 268.98851055574266V252.68722942402957" stroke="#087568" stroke-width="2" opacity="0.55"/>
+<circle cx="849.5" cy="259.09803311018663" r="4" fill="#087568" stroke="white"/>
+<text x="849.5" y="401" text-anchor="middle">12</text>
+<path d="M922.0 239.78638816516843V213.86331265151247" stroke="#087568" stroke-width="2" opacity="0.55"/>
+<circle cx="922.0" cy="224.00879456727188" r="4" fill="#087568" stroke="white"/>
+<text x="922.0" y="401" text-anchor="middle">16</text>
+<path d="M994.5 211.4708483526543V198.16581805294004" stroke="#087568" stroke-width="2" opacity="0.55"/>
+<circle cx="994.5" cy="200.3135949414809" r="4" fill="#087568" stroke="white"/>
+<text x="994.5" y="401" text-anchor="middle">20</text>
+<path d="M1048.875 193.51824171440208V177.18522035667047" stroke="#087568" stroke-width="2" opacity="0.55"/>
+<circle cx="1048.875" cy="182.9184791676678" r="4" fill="#087568" stroke="white"/>
+<text x="1048.875" y="401" text-anchor="middle">23</text>
+<path d="M1067.0 182.7908282258591V165.50000000000003" stroke="#087568" stroke-width="2" opacity="0.55"/>
+<circle cx="1067.0" cy="171.32485318063414" r="4" fill="#087568" stroke="white"/>
+<text x="1067.0" y="401" text-anchor="middle">24</text>
+<text x="849" y="426" text-anchor="middle">Concurrent decode streams</text>
+<text x="42" y="466">Points show seed medians. Bars show the seed range.</text>
+</g></svg>
