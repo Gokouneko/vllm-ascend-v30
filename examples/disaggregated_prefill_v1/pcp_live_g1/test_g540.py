@@ -14,7 +14,9 @@ from itertools import product
 from pathlib import Path
 from unittest.mock import patch
 
+import g59_inputs
 import g538_verify
+import g540_followup
 import g540_stats
 import g540_verify
 import launch_g5
@@ -99,7 +101,7 @@ class TestG540(unittest.TestCase):
                     )
 
     def test_optional_helper_loads_and_rotation(self):
-        for loads in ((0, 1, 4), (0, 4, 16), (1, 8, 24), (0, 1, 4, 8, 16, 24)):
+        for loads in ((0, 1, 4), (1, 2, 4), (0, 4, 16), (1, 8, 24), (0, 1, 4, 8, 16, 24)):
             args = _parse(
                 self.root,
                 *FLAGS,
@@ -120,6 +122,19 @@ class TestG540(unittest.TestCase):
             self.assertEqual(jobs[0]["helper_load"], max(loads))
             self.assertEqual(args.g536_memory["helper_blocks"], 132)
             self.assertEqual(len(jobs), 33 * len(loads) + 1)
+
+    def test_low_helper_sweep(self):
+        base = (*FLAGS, *SITE, "--owner-loads", "24", "--lengths", "4096", "--fixed-reuse")
+        smoke = _parse(self.root, *base, "--smoke", "--helper-loads", "4")
+        full = _parse(self.root, *base, "--helper-loads", "1,2,4")
+        self.assertEqual(launch_g5.services(smoke), launch_g5.services(full))
+        self.assertEqual(smoke.g536_memory, full.g536_memory)
+        self.assertEqual((full.g536_memory["owner_blocks"], full.g536_memory["helper_blocks"]), (176, 132))
+        self.assertEqual(len(trials(vars(smoke))), 9)
+        jobs = trials(vars(full))
+        self.assertEqual(len(jobs), 100)
+        timed = [j for j in jobs if not j["warmup"] and not j["prefix_audit"]]
+        self.assertEqual(Counter(j["helper_load"] for j in timed), {1: 24, 2: 24, 4: 24})
 
     def test_owner_loads_and_graph_sizes(self):
         for options, loads, sizes, count in (
@@ -285,6 +300,19 @@ class TestG540(unittest.TestCase):
         self.assertEqual({c["helper_load"] for c in report["cases"]}, {0, 4})
         directory = self.root / "graph"
         spec = json.loads((directory / "plan.json").read_text())
+        with test_g538._offline():
+            task = g59_inputs.for_run(spec, report["cases"][0]["seed"], 2048)
+            answers = task["answers"]
+            with patch("g540_followup._number", return_value=answers["reuse"]):
+                results = g540_followup.inspect(self.root)
+            self.assertEqual(len(results), 2)
+            for row in results:
+                for mode in ("B1", "PCP4"):
+                    self.assertEqual(row[mode], {"correct": 2})
+            self.assertEqual(g540_followup.classify(answers["append"], answers), "previous_answer")
+            self.assertEqual(g540_followup.classify("", answers), "no_number_before_eos")
+            with patch("g540_followup._number", return_value="12"), self.assertRaisesRegex(ValueError, "score"):
+                g540_followup.inspect(self.root)
         jobs = trials(spec)
         hashes = set()
         for case in report["cases"]:

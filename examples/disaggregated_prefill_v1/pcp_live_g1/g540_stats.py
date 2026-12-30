@@ -3,7 +3,7 @@
 
 import re
 from collections import Counter, defaultdict
-from math import isclose, isfinite
+from math import fsum, isclose, isfinite
 from statistics import mean, median
 
 import g538_stats
@@ -87,11 +87,11 @@ def _average(streams, key):
     return mean(values) if None not in values else None
 
 
-def _cost(arm, load):
+def _cost(arm, load, stream_sum=fsum):
     # Each stream contributes the same number of inter-token gaps (127).
     # Summed latency is a comparison of user waiting times, not wall-clock throughput.
     rows = arm["helper_streams"]
-    totals = dict(all_streams=load * arm["timing"][TPOT] + sum(r["tpot_ms"] for r in rows))
+    totals = dict(all_streams=load * arm["timing"][TPOT] + stream_sum(r["tpot_ms"] for r in rows))
     if rows:
         for device in {r["device"] for r in rows} | {"all"}:
             selected = [r for r in rows if device == "all" or r["device"] == device]
@@ -104,12 +104,12 @@ def _outputs(arm):
     return {(r["device"], r["index"]): r["output_sha256"] for r in arm["helper_streams"]}
 
 
-def _helpers(rows, matched):
+def _helpers(rows, matched, stream_sum):
     groups, saved = {}, []
     for c in rows:
         if c["seed"] not in matched:
             continue
-        costs = {k: _cost(c["arms"][k], c["background"]) for k in SLOTS}
+        costs = {k: _cost(c["arms"][k], c["background"], stream_sum) for k in SLOTS}
         pairs = [(costs[f"native{i}"], costs[f"pcp{i}"]) for i in REPEATS]
         groups[c["seed"]] = pairs
         saved.append(mean(a["timing"]["all_streams"] - b["timing"]["all_streams"] for a, b in pairs))
@@ -188,10 +188,10 @@ def reuse_breakdown(rows):
     return counts
 
 
-def _cell(rows, matched, missing, smoke, fixed_reuse=False):
+def _cell(rows, matched, missing, smoke, fixed_reuse, stream_sum):
     cell = g538_stats._block(rows, matched, missing)
     scores, timing = cell["paired_scores"], cell["timing"]
-    helpers, net = _helpers(rows, matched)
+    helpers, net = _helpers(rows, matched, stream_sum)
     flags, blockers = set(), set()
     if len(matched) != len(rows):
         blockers.add("different_inputs")
@@ -225,7 +225,7 @@ def _cell(rows, matched, missing, smoke, fixed_reuse=False):
     return cell
 
 
-def summarize(cases, label="G540", *, lengths, helper_loads, owner_loads=None, fixed_reuse=False):
+def summarize(cases, label="G540", *, lengths, helper_loads, owner_loads=None, fixed_reuse=False, stream_sum=fsum):
     require(label in ("G540", "G540_SMOKE"), "Expected G5.40")
     require(type(fixed_reuse) is bool, "Invalid G5.40 reuse mode")
     for case in cases:
@@ -247,7 +247,7 @@ def summarize(cases, label="G540", *, lengths, helper_loads, owner_loads=None, f
             cells = {}
             for length in lengths:
                 selected = [c for c in rows if c["helper_load"] == count and c["suffix"] == length]
-                cell = _cell(selected, matched, missing, smoke, fixed_reuse)
+                cell = _cell(selected, matched, missing, smoke, fixed_reuse, stream_sum)
                 reasons.update(f"bg{load}_h{count}_u{length}_{r}" for r in cell["review_reasons"])
                 cells[str(length)] = cell
             by_helper[str(count)] = dict(
@@ -337,6 +337,8 @@ def table(report):
         outcome = f"{score['both_correct']}/{score['n']}" if score["n"] else "no comparable pairs"
         lines.append(
             f"{load}/{count}/{length}  {outcome}  "
+            f"comparable={score['n']} excluded={score['excluded']} both_wrong={score['both_wrong']} "
+            f"lost={score['lost']} gained={score['gained']}  "
             f"different input only={reasons['different']}  leaked answer only={reasons['leaked']}  "
             f"both={reasons['both']}"
         )
@@ -412,19 +414,29 @@ def _receipts(report):
     require(memory == memory_plan(jobs, memory["hccl_mb"]), "Wrong G5.40 KV budget")
 
 
+def _legacy_sum(values):
+    # Older reports used Python's sum(), which added floats sequentially before 3.12.
+    total = 0.0
+    for value in values:
+        total += value
+    return total
+
+
 def review(report):
     """Rebuild the decision table from the compact summary, without model weights."""
     require(type(report["smoke"]) is bool, "Invalid G5.40 profile")
     label = "G540_SMOKE" if report["smoke"] else "G540"
     fixed = report.get("fixed_reuse", False)
-    rebuilt = summarize(
-        report["cases"],
-        label,
+    options = dict(
         lengths=report["lengths"],
         helper_loads=report["helper_loads"],
         owner_loads=report.get("owner_loads"),
         fixed_reuse=fixed,
     )
+    rebuilt = summarize(report["cases"], label, **options)
+    if report["by_background"] != rebuilt["by_background"]:
+        # Require an exact match of one complete reconstruction, including all decisions.
+        rebuilt = summarize(report["cases"], label, stream_sum=_legacy_sum, **options)
     require(
         all(report[k] == rebuilt[k] for k in ("by_background", "review_reasons", "status")),
         "G5.40 summary differs from the paired cases",

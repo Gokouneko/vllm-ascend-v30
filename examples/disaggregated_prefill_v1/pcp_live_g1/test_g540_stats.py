@@ -3,8 +3,9 @@
 
 import json
 import unittest
+from unittest.mock import patch
 
-from g540_stats import TPOT, reuse_breakdown, review, summarize, table
+from g540_stats import TPOT, _legacy_sum, reuse_breakdown, review, summarize, table
 from test_g538_stats import _cases, _timing
 
 HELPERS = (0, 1, 4)
@@ -50,6 +51,26 @@ def _cell(report, load=4, count=1, length=2048):
 
 
 class TestG540Stats(unittest.TestCase):
+    def test_legacy_stream_sum_requires_a_complete_exact_match(self):
+        rows = _cases540(smoke=True, helpers=[4])
+        for row in rows:
+            for slot in ("native1", "native2"):
+                for stream in row["arms"][slot]["helper_streams"]:
+                    stream.update(tpot_ms=75.123, last_ns=1 + 75123000 * 127)
+        options = dict(lengths=[2048], helper_loads=[4])
+        archived = summarize(rows, "G540_SMOKE", **options, stream_sum=_legacy_sum)
+        current = summarize(rows, "G540_SMOKE", **options)
+        key = "net_saved_stream_ms_per_token"
+        net = _cell(archived, count=4)[key]
+        new_net = _cell(current, count=4)[key]
+        self.assertNotEqual(net["mean"], new_net["mean"])
+        archived.update(**options, smoke=True, warmup=[], drain=[], execution=[])
+        with patch("g540_stats._receipts"):
+            self.assertIn("comparable=2 excluded=0 both_wrong=0", review(archived))
+            net["mean"] = new_net["mean"]
+            with self.assertRaisesRegex(ValueError, "differs"):
+                review(archived)
+
     def test_exclusions_are_mutually_exclusive(self):
         cases = _cases540(helpers=(0,))[:2]
         for case in cases:

@@ -9,7 +9,7 @@ from g1_verify import require
 LENGTHS = (2048, 3072, 4096, 6144)
 # The short wake has completed before the helper starts its own streams.
 # The external PCP shard uses no additional vLLM sequence slot on that D.
-LOADS = (0, 1, 4, 8, 16, 24)
+LOADS = (0, 1, 2, 4, 8, 16, 24)
 DEFAULT_HELPER_LOADS = (0, 4, 16)
 # G5.41 light-load reference and the two owner loads exercised with a real
 # 2048-token append. Neither higher load is a measured saturation point.
