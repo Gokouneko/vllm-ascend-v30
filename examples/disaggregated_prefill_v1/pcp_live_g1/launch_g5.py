@@ -70,6 +70,13 @@ def parse(argv=None):
         help="Compare local, early KV preparation with local append, and early PCP4 at 4096 tokens",
     )
     p.add_argument("--g535-moe", action="store_true", default=argparse.SUPPRESS, help="Use Qwen3-30B-A3B BF16 replicas")
+    p.add_argument("--g540-load", action="store_true", default=argparse.SUPPRESS, help="G5.40 helper decode sweep")
+    p.add_argument(
+        "--helper-loads",
+        type=numbers,
+        default=argparse.SUPPRESS,
+        help="G5.40 simultaneous background streams on each of three helpers, default 0,1,4",
+    )
     p.add_argument(
         "--g539-chunked", action="store_true", default=argparse.SUPPRESS, help="G5.39 PCP4 with decoder chunks"
     )
@@ -178,6 +185,19 @@ def parse(argv=None):
     sweep = getattr(a, "g538_sweep", False)
     four_streams = vars(a).pop("four_streams", False)
     single_owner = getattr(a, "g538_single_owner", False)
+    if getattr(a, "g540_load", False):
+        from g540_plan import LOADS
+
+        if not sweep or four_streams or getattr(a, "g539_chunked", False):
+            p.error("Use run_g540.sh with a single-step graph sweep")
+        smoke = getattr(a, "g535_smoke", False)
+        if not smoke:
+            a.g538_single_owner = True
+        a.helper_loads = getattr(a, "helper_loads", list(LOADS))
+        if a.lengths is None:
+            a.lengths = [4096] if smoke else [2048, 3072, 4096]
+    elif hasattr(a, "helper_loads"):
+        p.error("--helper-loads requires run_g540.sh")
     if sum((four_streams, single_owner, getattr(a, "g535_smoke", False))) > 1:
         p.error("Choose only one of --four-streams, --single-owner and --smoke")
     if single_owner and (not sweep or getattr(a, "g539_chunked", False)):
@@ -528,6 +548,10 @@ async def execute_trial(a, trial, route, folder):
             client.seed = g52_plan.seed_for(vars(a), trial)
         client.port = proxy_port(a, route.owner)
         client.link_port = trial["port"]
+        if getattr(a, "g540_load", False):
+            client.helper_load = trial["helper_load"]
+            client.g540_helpers = {d: proxy_port(a, d) for d in a.devices if d != route.owner}
+            client.helper_wakes = list(jobs.values())
         benchmark = g2_client.benchmark
         if getattr(a, "g537_frequency", False):
             from g537_client import benchmark
@@ -646,7 +670,11 @@ def run_matrix(a, sequence, pool):
         results = asyncio.run(execute_wave(a, jobs))
         for (trial, route, folder), rows in zip(jobs, results):
             save(folder / "shadow.json", read_shadow(a.out / f"d{route.owner}.log", rows))
-            record, _ = verify_trial(a.out, vars(a), trial)
+            record, turns = verify_trial(a.out, vars(a), trial)
+            if getattr(a, "g540_load", False):
+                from g540_verify import check_helpers
+
+                check_helpers(folder, vars(a), trial, turns["append"])
             if getattr(a, "g536_graph", False) and not getattr(a, "g537_frequency", False):
                 from g536_verify import check_receipt
 
@@ -654,7 +682,9 @@ def run_matrix(a, sequence, pool):
             save(folder / "checked.json", record)
             if getattr(a, "g536_low_memory", False) and trial["warmup"] and not sequence[trial["index"] + 1]["warmup"]:
                 stage = (
-                    "G539"
+                    "G540"
+                    if getattr(a, "g540_load", False)
+                    else "G539"
                     if getattr(a, "g539_chunked", False)
                     else "G538"
                     if getattr(a, "g538_sweep", False)
@@ -723,7 +753,9 @@ def run_deployment(a):
     )
     if spec.get("g530_profile"):
         label = "G530"
-    if spec.get("g539_chunked"):
+    if spec.get("g540_load"):
+        label = "G540_SMOKE" if spec.get("g535_smoke") else "G540"
+    elif spec.get("g539_chunked"):
         label = "G539_SMOKE" if spec.get("g535_smoke") else "G539"
     elif spec.get("g538_sweep"):
         label = "G538_SMOKE" if spec.get("g535_smoke") else "G538"
@@ -739,6 +771,8 @@ def run_deployment(a):
         label = "G532" if spec.get("g532_confirm") else "G531"
     retrieval = any(spec.get(f"g5{i}") for i in range(9, 28))
     config = "widths=1,2,4 background=16" if a.g521 or a.g523 else f"rules={a.rules}"
+    if spec.get("g540_load"):
+        config += f" owner=D{a.devices[-1]} streams_per_helper={a.helper_loads}"
     if spec.get("g539_chunked"):
         config = f"mode={a.g536_mode} chunks={a.chunks} threshold={a.long_prefill_token_threshold}"
     elif phase_sweep(spec):
@@ -756,6 +790,8 @@ def run_deployment(a):
             detail += f" background={t['background']} width={route.width}"
         elif a.g520:
             detail += f" background={t['background']}"
+        if spec.get("g540_load"):
+            detail += f" streams_per_helper={t['helper_load']}"
         if "variant" in t:
             detail += f" variant={t['variant']}"
         if "check" in t:

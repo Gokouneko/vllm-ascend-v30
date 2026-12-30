@@ -323,6 +323,8 @@ class G5Worker(G2Worker):
     """Single-host experiment. Each worker joins at most one trial per wave."""
 
     _prepare_route = None
+    _g540_probe = None
+    _g540_pending = None
 
     def _select(self):
         root = Path.cwd().parent
@@ -354,6 +356,14 @@ class G5Worker(G2Worker):
             return not self._g2_done
         require(getattr(self, "_g2_done", True) and 0 <= index < len(self._trials), "Overlapping G5 trials")
         trial = self._trials[index]
+        if self._spec.get("g540_load"):
+            from g540_probe import HelperProbe
+
+            require(self._g540_pending is None, "G5.40 helper changed trials before executing its shard")
+            self._g540_probe = None
+            # Native controls have a one-card route. Observe the other three D workers too.
+            if trial["helper_load"] and self._device != trial["owner"]:
+                self._g540_probe = HelperProbe(trial_dir(root, trial), trial, self._device)
         self._wake_request = None
         self._wake_digest = None
         self._index = index
@@ -421,6 +431,8 @@ class G5Worker(G2Worker):
             if hasattr(self, "_g510_groups"):
                 cleanup.callback(self._g510_groups.close)
                 cleanup.callback(self._g2_stack.close)
+            if self._g540_pending is not None:
+                cleanup.callback(self._g540_pending.close)
 
     def _hot_options(self):
         if not _layer_experiment(self._spec):
@@ -773,6 +785,22 @@ class G5Worker(G2Worker):
 
     @torch.inference_mode()
     def _help(self, local_request):
+        phases = self._helper_phases(local_request)
+        # Ordinary trials complete synchronously. Only a loaded G5.40 helper
+        # yields a live resident link, before installing any forward contexts.
+        if next(phases, False):
+            self._g540_pending = phases
+
+    @torch.inference_mode()
+    def _resume_helper(self):
+        phases, self._g540_pending = self._g540_pending, None
+        require(phases is not None, "G5.40 missing early KV transfer")
+        try:
+            require(not next(phases, False) and self._g2_done, "Incomplete G5.40 helper forward")
+        finally:
+            phases.close()
+
+    def _helper_phases(self, local_request):
         route, rank, device, cfg = self._prepare_route or self._route, self._rank, self._device, self._cfg
         folder, plan = self._g2_folder, self._g2_plan
         if self._prepare_route is not None:
@@ -818,6 +846,10 @@ class G5Worker(G2Worker):
             if self._prepare_route is not None:
                 started = time.monotonic_ns()
             save(folder / f"warm-{device}.json", warm)
+            if self._g540_probe is not None:
+                # Let MRv2 finish the wake request and serve real local decodes
+                # before lending the next cached step to the append.
+                yield True
             receipts = []
             steps = self._spec["chunks"] if self._chunked() else 1
             branching = self._spec.get("g537_frequency", False)
@@ -950,6 +982,18 @@ class G5Worker(G2Worker):
         return self._execute_selected(self._select(), scheduler_output, *args, **kwargs)
 
     def _execute_selected(self, active, scheduler_output, *args, **kwargs):
+        probe = self._g540_probe
+        if probe is not None:
+            try:
+                if probe.observe(scheduler_output, prefill_tokens):
+                    if active:
+                        self._resume_helper()
+                    probe.finish()
+                    self._g540_probe = None
+                    return NPUWorker.execute_model(self, scheduler_output, *args, **kwargs)
+            except Exception as exc:
+                save(probe.path.parent / f"failed-{self._device}.json", dict(error=str(exc)))
+                raise
         if active:
             if self._rank == 0:
                 step = self._g2_step
@@ -961,7 +1005,7 @@ class G5Worker(G2Worker):
                 ):
                     return self._observe_reuse(step, scheduler_output, *args, **kwargs)
                 return super().execute_model(scheduler_output, *args, **kwargs)
-            # Only an isolated, cached one-token wake request runs on this D during the test.
+            # Join only on an isolated, cached one-token wake step.
             # Run on the worker thread before the runner prepares its own decode step and RoPE.
             try:
                 if self._wake_decode(scheduler_output):

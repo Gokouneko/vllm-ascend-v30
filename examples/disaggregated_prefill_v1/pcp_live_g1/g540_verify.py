@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Rebuild the G5.40 matrix from request logs, decode admissions and PCP receipts."""
+
+import argparse
+import json
+from functools import partial
+from pathlib import Path
+
+import g534_verify
+import g538_verify
+import g540_stats
+from g1_verify import require
+from g2_verify import _read
+from g5_plan import trial_dir
+from g513_verify import verify_repeats
+from g540_client import evidence
+from g540_probe import verify_probe
+
+
+def check_helpers(folder, spec, trial, append):
+    streams = evidence(folder, spec, trial, append)
+    devices = [d for d in spec["devices"] if d != trial["owner"]] if trial["helper_load"] else []
+    require(
+        set(folder.glob("g540-*.json")) == {folder / f"g540-{d}.json" for d in devices},
+        "Missing or unexpected G5.40 helper decode receipts",
+    )
+    probes = [verify_probe(folder, trial, d, [r for r in streams if r["device"] == d]) for d in devices]
+    if probes and trial["mode"] == "C":
+        trace = _read(folder / "worker.json")["g516"]
+        require(
+            all(p["start_ns"] < trace["logits_ready_ns"] and p["resume_ns"] > trace["mixed_start_ns"] for p in probes),
+            "G5.40 helper handoff outside the owner mixed step",
+        )
+    for row in streams:
+        # ID binding was checked against the original worker and SSE logs.
+        del row["request_id"], row["response_id"]
+    return dict(
+        helper_streams=streams,
+        helper_probes=probes,
+        append_window_ns=[append["send_ns"], append["first_ns"]],
+    )
+
+
+def _observe(root, spec, pool, trial, residents, active, task):
+    data, traces = g534_verify._observe(root, spec, pool, trial, residents, active, task)
+    data[0].update(check_helpers(trial_dir(root, trial), spec, trial, data[2]["append"]))
+    return data, traces
+
+
+def _details(spec, group, task, data, comparisons):
+    load = group[0]["helper_load"]
+    require(all(t["helper_load"] == load for t in group), "Mixed per-helper loads in G5.40")
+    return dict(g538_verify._details(spec, group, task, data, comparisons), helper_load=load)
+
+
+def verify(root):
+    folder = root / "graph"
+    spec = _read(folder / "plan.json")
+    require(spec.get("g540_load") is True, "Expected a G5.40 archive")
+    limit, receipts = g538_verify.graph_receipts(folder, spec)
+    smoke = spec.get("g535_smoke", False)
+    lengths, loads = spec["lengths"], spec["helper_loads"]
+    report = verify_repeats(
+        folder,
+        "G540_SMOKE" if smoke else "G540",
+        _observe,
+        plan_flag="g540_load",
+        summarize=partial(g540_stats.summarize, lengths=lengths, helper_loads=loads),
+        case_details=_details,
+        expected_cases=len(lengths) * len(loads) * (1 if smoke else 2 * 6),
+        expected_groups=1,
+    )
+    report.update(
+        checkpoint=spec["g535_checkpoint"],
+        memory=spec["g536_memory"],
+        execution=receipts,
+        smoke=smoke,
+        lengths=lengths,
+        helper_loads=loads,
+        max_model_len=limit,
+        budget=spec["budget"],
+        gpu_memory_utilization=spec["gpu_memory_utilization"],
+    )
+    return report
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path, help="Run directory containing graph/")
+    print(json.dumps(verify(parser.parse_args().root), separators=(",", ":"), allow_nan=False))
+    raise SystemExit(1)  # REVIEW matches the launcher.

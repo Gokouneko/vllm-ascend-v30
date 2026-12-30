@@ -7,6 +7,7 @@ import asyncio
 import json
 import random
 import uuid
+from contextlib import AsyncExitStack
 
 from launch_g1 import OUTPUT
 
@@ -189,12 +190,21 @@ async def turns(a, mode, folder, client, *, cache_salt=None, suffix=4096):
         prompt = history + [rng.randrange(1000, 30000) for _ in range(size - len(history))]
         return make_row(turn, number, prompt)
 
-    with (folder / "requests.jsonl").open("x") as log:
+    async with AsyncExitStack() as stack:
+        log = stack.enter_context((folder / "requests.jsonl").open("x"))
         prime = target("prime", 1, 8161, [])
         await send(prime)
         bg = [make_row("bg", 2, [bg_rng.randrange(1000, 30000) for _ in range(256)], i) for i in range(a.background)]
-        jobs = [asyncio.create_task(send(row)) for row in bg]
+        jobs, helpers = [], []
         try:
+            if getattr(a, "helper_load", 0):
+                from g540_client import HELPER_READY, start_helpers
+
+                # A loaded PCP worker returns to local decode after its early KV transfer.
+                # Drain its short wake before timing either side of the comparison.
+                await asyncio.gather(*getattr(a, "helper_wakes", ()))
+                helpers = await start_helpers(a, folder, cache_salt, stack, jobs)
+            jobs.extend(asyncio.create_task(send(row)) for row in bg)
             # read_stream publishes token counts as each SSE chunk arrives. Every task has a deadline.
             while True:
                 await asyncio.sleep(0.005)
@@ -205,6 +215,8 @@ async def turns(a, mode, folder, client, *, cache_salt=None, suffix=4096):
                 counts = [r["n_tokens"] for r in bg]
                 if max(counts) >= a.bg_output:
                     raise RuntimeError("Background drained before injection. Increase --bg-output.")
+                if helpers and min(r["n_tokens"] for r in helpers) < HELPER_READY:
+                    continue
                 if min(counts) >= ready:
                     break
 
@@ -228,6 +240,8 @@ async def turns(a, mode, folder, client, *, cache_salt=None, suffix=4096):
             jobs.append(asyncio.create_task(send(append)))
             await asyncio.gather(*jobs)
             _check_overlap(bg, append, ready)
+            if helpers:
+                _check_overlap(helpers, append, HELPER_READY)
         finally:
             for job in jobs:
                 if not job.done():

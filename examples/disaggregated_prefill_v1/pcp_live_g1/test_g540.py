@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Exercise the trigger matrix, assistant endpoints and paired report without NPUs."""
+
+import asyncio
+import io
+import json
+import lzma
+import sys
+import tempfile
+import unittest
+from collections import Counter
+from contextlib import redirect_stderr, redirect_stdout
+from itertools import product
+from pathlib import Path
+from unittest.mock import patch
+
+import g538_verify
+import g540_stats
+import g540_verify
+import launch_g5
+import test_g538
+from g5_plan import resolve, save, topology, trial_dir, trials
+from test_g531 import _parse
+from test_g540_client import simulate_helpers
+
+FLAGS = (*test_g538.FLAGS, "--g540-load")
+SITE = ("--devices", "6,7,10,11", "--p-device", "14", "--port", "19100", "--link-port", "31587")
+
+
+def replay(root, *flags):
+    owner = test_g538.simulate
+
+    def simulate(folder, spec, trial):
+        owner(folder, spec, trial)
+        path = trial_dir(folder, trial)
+        rows = [json.loads(s) for s in (path / "requests.jsonl").read_text().splitlines()]
+        append = next(r for r in rows if r["turn"] == "append")
+        simulate_helpers(path, spec, trial, append)
+        g540_verify.check_helpers(path, spec, trial, append)
+
+    with patch.object(test_g538, "simulate", simulate), redirect_stdout(io.StringIO()):
+        return test_g538.replay(root, "--g540-load", *flags)
+
+
+class TestG540(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / "run"
+        path = patch.object(sys, "path", sys.path[:])
+        path.start()
+        self.addCleanup(path.stop)
+
+    def test_plan(self):
+        args = _parse(self.root, *FLAGS, *SITE)
+        jobs = trials(vars(args))
+        self.assertEqual(len(jobs), 595)
+        self.assertEqual((args.g536_memory["owners"], args.g536_memory["owner_blocks"]), ([11], 152))
+        self.assertEqual({t["owner"] for t in jobs}, {11})
+        self.assertEqual([t["port"] for t in jobs], list(range(31587, 31587 + len(jobs))))
+        self.assertEqual([t["index"] for t in jobs], list(range(len(jobs))))
+        self.assertEqual(jobs[-1]["slot"], "drain")
+        self.assertEqual(jobs[-1]["helper_load"], 0)
+        for key in ("native1", "pcp1", "pcp2", "native2", "audit"):
+            cells = Counter(
+                (t["suffix"], t["background"], t["helper_load"], t["seed"])
+                for t in jobs
+                if t["slot"] == key and not t["warmup"]
+            )
+            self.assertEqual(cells, Counter(product((2048, 3072, 4096), (4, 16), (0, 1, 4), range(39987, 39993))))
+        longer = _parse(self.root, *FLAGS, *SITE, "--lengths", "6144", "--helper-loads", "1,4")
+        self.assertEqual((longer.g536_memory["owner_blocks"], len(trials(vars(longer)))), (168, 133))
+
+    def test_bad_options(self):
+        for extra in (
+            ("--helper-loads", "1,1"),
+            ("--helper-loads", "-1"),
+            ("--helper-loads", "4,0"),
+            ("--helper-loads", "8"),
+            ("--g539-chunked",),
+            ("--lengths", "8192"),
+            ("--four-streams",),
+            ("--chunks", "2"),
+            ("--background", "8"),
+            ("--smoke", "--single-owner"),
+        ):
+            with self.subTest(extra=extra), self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                _parse(self.root, *FLAGS, *extra)
+        with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+            _parse(self.root, *test_g538.FLAGS, "--helper-loads", "1")
+
+    def test_launch_binds_both_arms_to_same_helpers(self):
+        a = _parse(self.root, *FLAGS, *SITE, "--smoke")
+        spec, pool = vars(a), topology(vars(a))
+
+        async def run(trial):
+            route = resolve(pool, trial, trial["suffix"])
+            path = trial_dir(a.out, trial)
+            path.mkdir(parents=True)
+            gate = asyncio.Event()
+
+            async def wake(args, job, device, folder):
+                save(folder / f"join-{device}.json", {})
+                await gate.wait()
+
+            async def owner(client, mode, folder, **kwargs):
+                self.assertEqual((client.port, client.helper_load), (19107, 4))
+                self.assertEqual(client.g540_helpers, {6: 19100, 7: 19103, 10: 19105})
+                self.assertEqual(len(client.helper_wakes), 3 if mode == "C" else 0)
+                gate.set()
+                await asyncio.gather(*client.helper_wakes)
+                return ["ok"]
+
+            with patch.object(launch_g5, "wake", wake), patch.object(launch_g5.g2_client, "benchmark", owner):
+                return await launch_g5.execute_trial(a, trial, route, path)
+
+        for trial in trials(spec)[:2]:
+            self.assertEqual(asyncio.run(run(trial)), ["ok"])
+
+    def test_smoke_rebuild_and_reject_wrong_helper(self):
+        report = replay(self.root, "--smoke")
+        self.assertEqual((report["status"], report["trials"]), ("G540_SMOKE_REVIEW", 25))
+        self.assertIn("smoke", g540_stats.review(report))
+        with self.assertRaisesRegex(ValueError, "membership"):
+            report["warmup"][0]["arms"]["native1"]["helper_probes"].pop()
+            g540_stats.review(report)
+        folder = self.root / "graph"
+        spec = json.loads((folder / "plan.json").read_text())
+        path = trial_dir(folder, trials(spec)[1]) / "g540-6.json"
+        receipt = json.loads(path.read_text())
+        with test_g538._offline():
+            with self.assertRaises(ValueError):
+                g538_verify.verify(self.root)
+            save(path, dict(receipt, device=7))
+            with self.assertRaisesRegex(ValueError, "helper decode"):
+                g540_verify.verify(self.root)
+            save(path, dict(receipt, resume_ns=receipt["start_ns"]))
+            with self.assertRaisesRegex(ValueError, "outside"):
+                g540_verify.verify(self.root)
+
+    def test_formal_replay(self):
+        report = replay(self.root, "--lengths", "2048", "--helper-loads", "1")
+        self.assertEqual((report["status"], report["trials"]), ("G540_REVIEW", 67))
+        self.assertEqual((report["timing_trials"], report["audit_trials"]), (48, 12))
+        saved = self.root / "pcp-live-g540-run1-summary.json.xz"
+        self.assertEqual(json.loads(lzma.decompress(saved.read_bytes())), report)
+        self.assertIn("TPOT", g540_stats.review(report))
+        self.assertIn("TPOT", g540_stats.review(json.loads(json.dumps(report, sort_keys=True))))
+        for block in report["by_background"].values():
+            cell = block["by_helper_load"]["1"]["by_length"]["2048"]
+            self.assertEqual(cell["net_saved_stream_ms_per_token"]["n"], 6)
+            self.assertEqual(set(cell["helpers"]["by_device"]), {"4", "5", "6"})

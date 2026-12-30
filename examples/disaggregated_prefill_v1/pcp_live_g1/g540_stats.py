@@ -1,0 +1,329 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Compare local appends and PCP4 at a fixed owner load while charging all three helpers."""
+
+from collections import defaultdict
+from math import isclose, isfinite
+from statistics import mean, median
+
+import g538_stats
+from g1_verify import require
+from g534_stats import REPEATS, TPOT
+from g536_config import memory_plan
+from g536_verify import validate_receipt
+from g537_stats import SLOTS, _metric
+from g540_client import HELPER_OUTPUT, HELPER_READY
+from g540_plan import LENGTHS, LOADS
+
+PEAK = "bg_peak_mean_ms"
+TTFT = "append_ttft_ms"
+
+
+def _streams(arm, owner, count):
+    rows = arm["helper_streams"]
+    require(isinstance(rows, list) and len(rows) == 3 * count, "Incomplete G5.40 helper load")
+    streams = {}
+    for r in rows:
+        device, index = r["device"], r["index"]
+        first, last, before = r["first_ns"], r["last_ns"], r["before"]
+        gap, tpot = r["max_gap_ms"], r["tpot_ms"]
+        require(
+            type(device) is int
+            and device >= 0
+            and device != owner
+            and type(index) is int
+            and 0 <= index < count
+            and (device, index) not in streams
+            and all(isinstance(r[k], str) and r[k] for k in ("prompt_sha256", "output_sha256"))
+            and type(before) is int
+            and HELPER_READY <= before < HELPER_OUTPUT
+            and type(first) is int
+            and type(last) is int
+            and 0 <= first < last
+            and type(tpot) in (float, int)
+            and isfinite(tpot)
+            and isclose(tpot, (last - first) / 1e6 / (HELPER_OUTPUT - 1))
+            and (gap is None or (type(gap) in (float, int) and 0 < gap <= (last - first) / 1e6)),
+            "Invalid G5.40 helper stream",
+        )
+        streams[device, index] = r
+    require(len({d for d, _ in streams}) == (3 if count else 0), "Unexpected G5.40 helper membership")
+    return streams
+
+
+def _grid(cases, lengths, helper_loads, smoke):
+    require(
+        all(type(n) is int and n in LENGTHS for n in lengths)
+        and helper_loads
+        and all(type(n) is int and n in LOADS for n in helper_loads)
+        and list(helper_loads) == sorted(set(helper_loads))
+        and all(type(c["helper_load"]) is int for c in cases)
+        and sorted({c["helper_load"] for c in cases}) == list(helper_loads)
+        and len({c["owner"] for c in cases}) == 1,
+        "Invalid G5.40 helper grid or owner",
+    )
+    reference = None
+    for n in helper_loads:
+        rows = [c for c in cases if c["helper_load"] == n]
+        loads, found, _ = g538_stats._validate(rows, smoke, single_owner=not smoke)
+        require(found == list(lengths), "Incomplete G5.40 length grid")
+        orders = {(c["background"], c["suffix"], c["seed"]): c["order"] for c in rows}
+        require(reference is None or reference == orders, "Inconsistent G5.40 ABBA/BAAB across helper loads")
+        reference = orders
+    devices, inputs = set(), defaultdict(set)
+    for c in cases:
+        for arm in c["arms"].values():
+            streams = _streams(arm, c["owner"], c["helper_load"])
+            for (device, i), stream in streams.items():
+                devices.add(device)
+                inputs[c["seed"], device, i].add(stream["prompt_sha256"])
+    require(len(devices) == (3 if max(helper_loads) else 0), "G5.40 helper devices changed")
+    return loads, {seed for (seed, _, _), hashes in inputs.items() if len(hashes) != 1}
+
+
+def _average(streams, key):
+    values = [r[key] for r in streams]
+    return mean(values) if None not in values else None
+
+
+def _cost(arm, load):
+    # Each stream contributes the same number of inter-token gaps (127).
+    # Summed latency is a comparison of user waiting times, not wall-clock throughput.
+    rows = arm["helper_streams"]
+    totals = dict(all_streams=load * arm["timing"][TPOT] + sum(r["tpot_ms"] for r in rows))
+    if rows:
+        for device in {r["device"] for r in rows} | {"all"}:
+            selected = [r for r in rows if device == "all" or r["device"] == device]
+            for k in ("tpot_ms", "max_gap_ms"):
+                totals[device, k] = _average(selected, k)
+    return dict(timing=totals)
+
+
+def _outputs(arm):
+    return {(r["device"], r["index"]): r["output_sha256"] for r in arm["helper_streams"]}
+
+
+def _helpers(rows, matched):
+    groups, saved = {}, []
+    for c in rows:
+        if c["seed"] not in matched:
+            continue
+        costs = {k: _cost(c["arms"][k], c["background"]) for k in SLOTS}
+        pairs = [(costs[f"native{i}"], costs[f"pcp{i}"]) for i in REPEATS]
+        groups[c["seed"]] = pairs
+        saved.append(mean(a["timing"]["all_streams"] - b["timing"]["all_streams"] for a, b in pairs))
+    net = dict(
+        n=len(saved),
+        mean=mean(saved) if saved else None,
+        median=median(saved) if saved else None,
+        positive_seeds=sum(v > 0 for v in saved),
+        by_seed={str(seed): v for seed, v in zip(groups, saved)},
+    )
+    if not rows[0]["helper_load"]:
+        return None, net
+
+    def metrics(device):
+        return {key: _metric(groups, (device, key)) for key in ("tpot_ms", "max_gap_ms")}
+
+    devices = sorted({r["device"] for r in rows[0]["arms"]["native1"]["helper_streams"]})
+    by_device = {str(d): metrics(d) for d in devices}
+    worst = max(by_device, key=lambda d: by_device[d]["tpot_ms"]["delta_ms"]["mean"]) if groups else None
+    changes = 0
+    for c in rows:
+        if c["seed"] in groups:
+            for i in REPEATS:
+                a, b = (_outputs(c["arms"][f"{arm}{i}"]) for arm in ("native", "pcp"))
+                changes += sum(a[k] != b[k] for k in a)
+    helpers = dict(
+        **metrics("all"),
+        by_device=by_device,
+        worst_device=worst,
+        output_pairs=len(groups) * len(REPEATS) * 3 * rows[0]["helper_load"],
+        changed=changes,
+    )
+    return helpers, net
+
+
+def _cell(rows, matched, missing, smoke):
+    cell = g538_stats._block(rows, matched, missing)
+    scores, timing = cell["paired_scores"], cell["timing"]
+    helpers, net = _helpers(rows, matched)
+    flags, blockers = set(), set()
+    if len(matched) != len(rows):
+        blockers.add("different_inputs")
+    if missing or (helpers and helpers["max_gap_ms"]["missing_seeds"]):
+        flags.add("incomplete_windows")
+    if helpers and helpers["changed"]:
+        flags.add("helper_outputs_changed")
+    if any(not p["same_outputs"] for c in rows for p in c["comparisons"].values()):
+        flags.add("trajectory_changed")
+    if scores["append"]["both_correct"] != len(rows) * len(REPEATS):
+        blockers.add("append_not_all_correct")
+    if scores["reuse"]["excluded"]:
+        flags.add("reuse_excluded")
+    if not scores["reuse"]["n"] or scores["reuse"]["both_correct"] != scores["reuse"]["n"]:
+        blockers.add("reuse_not_all_correct")
+    if not smoke and matched:
+        for key, metric in (("owner", timing[TPOT]), ("ttft", timing[TTFT])):
+            if metric["delta_ms"]["mean"] >= 0 or metric["delta_ms"]["faster_seeds"] < 5:
+                blockers.add(f"{key}_gain_not_consistent")
+        if net["mean"] <= 0 or net["positive_seeds"] < 5:
+            blockers.add("net_gain_not_consistent")
+    cell.update(
+        helpers=helpers,
+        net_saved_stream_ms_per_token=net,
+        timing_candidate=None if smoke else not blockers,
+        review_reasons=sorted(flags | blockers),
+        candidate_blockers=sorted(blockers),
+    )
+    return cell
+
+
+def summarize(cases, label="G540", *, lengths, helper_loads):
+    require(label in ("G540", "G540_SMOKE"), "Expected G5.40")
+    smoke = label == "G540_SMOKE"
+    loads, different = _grid(cases, lengths, helper_loads, smoke)
+    reasons = {"smoke_only" if smoke else "diagnostic_only"}
+    result = {}
+    for load in loads:
+        rows = [c for c in cases if c["background"] == load]
+        # Keep a common set of seeds across *all* helper loads and lengths at this owner load.
+        matched, excluded, missing = g538_stats._matched(rows)
+        matched -= different
+        missing &= matched
+        if different:
+            reasons.add("different_helper_inputs")
+        by_helper = {}
+        for count in helper_loads:
+            cells = {}
+            for length in lengths:
+                selected = [c for c in rows if c["helper_load"] == count and c["suffix"] == length]
+                cell = _cell(selected, matched, missing, smoke)
+                reasons.update(f"bg{load}_h{count}_u{length}_{r}" for r in cell["review_reasons"])
+                cells[str(length)] = cell
+            by_helper[str(count)] = dict(
+                by_length=cells,
+                candidate_lengths=None if smoke else [int(k) for k, cell in cells.items() if cell["timing_candidate"]],
+            )
+        result[str(load)] = dict(
+            matched_seeds=sorted(matched),
+            excluded_seeds=excluded,
+            different_helper_seeds=sorted(different),
+            missing_window_seeds=sorted(missing),
+            by_helper_load=by_helper,
+        )
+    return dict(status=f"{label}_REVIEW", review_reasons=sorted(reasons), by_background=result, cases=cases)
+
+
+def _pair(metric):
+    if not metric or not metric["n"]:
+        return "-"
+    ms = metric["mean_ms"]
+    return f"{ms['native']:.3f}/{ms['pcp']:.3f}"
+
+
+def table(report):
+    lines = [
+        "G5.40  local/PCP4  TPOT in ms/token, peak and TTFT in ms, net saved in stream-ms/token",
+        "Timing only. See review_reasons for quality, input and peak-window exclusions.",
+        "owner  per-helper  tokens     owner TPOT       owner peak      helper TPOT     helper peak"
+        "      append TTFT      worst D TPOT      net   positive seeds  timing",
+    ]
+    for load, block in report["by_background"].items():
+        for count, group in block["by_helper_load"].items():
+            for length, cell in group["by_length"].items():
+                costs, owner, helpers = cell["net_saved_stream_ms_per_token"], cell["timing"], cell["helpers"]
+                prefix = f"{load:>5} {count:>11} {length:>7}"
+                if not costs["n"]:
+                    lines.append(f"{prefix}   no matched inputs")
+                    continue
+                worst = "-"
+                if helpers:
+                    d = helpers["worst_device"]
+                    worst = f"D{d} {_pair(helpers['by_device'][d]['tpot_ms'])}"
+                status = {True: "candidate", False: "review", None: "smoke"}[cell["timing_candidate"]]
+                lines.append(
+                    f"{prefix} {_pair(owner[TPOT]):>15} {_pair(owner[PEAK]):>15}"
+                    f" {_pair(helpers and helpers['tpot_ms']):>15} {_pair(helpers and helpers['max_gap_ms']):>15}"
+                    f" {_pair(owner[TTFT]):>16} {worst:>19} {costs['mean']:+8.3f}"
+                    f" {costs['positive_seeds']}/{costs['n']}             {status}"
+                )
+    return "\n".join(lines)
+
+
+def _receipts(report):
+    """Bind every archived arm to the owner graph and to all active helper workers."""
+    devices, memory, smoke = report["devices"], report["memory"], report["smoke"]
+    owner = devices[-1]
+    cells = len(report["lengths"]) * len(report["helper_loads"]) * (1 if smoke else 2)
+    cases = cells * (1 if smoke else 6)
+    count = 3 * cells + 5 * cases + 1
+    require(
+        len(set(devices)) == len(devices) == 4
+        and report["trials"] == len(report["execution"]) == count
+        and report["warmup_trials"] == 3 * len(report["warmup"]) == 3 * cells
+        and report["timing_trials"] == 4 * cases
+        and report["audit_trials"] == len(report["cases"]) == cases
+        and report["pcp_trials"] == 2 * cells + 3 * cases + 1
+        and report["drain_trials"] == len(report["drain"]) == report["groups_closed"] == 1,
+        "Incomplete G5.40 archive",
+    )
+    spec = dict(g536_mode="graph", g538_sweep=True, g535_smoke=smoke)
+    jobs = []
+    for c in (*report["warmup"], *report["cases"], *report["drain"]):
+        require(c["owner"] == owner, "G5.40 owner changed")
+        load, n = c["background"], c["helper_load"]
+        expected = set(devices[:-1]) if n else set()
+        for arm in sorted(c["arms"].values(), key=lambda entry: entry["index"]):
+            index = arm["index"]
+            require(index == len(jobs), "Missing or reordered G5.40 execution")
+            job = dict(index=index, owner=owner, suffix=c["suffix"], background=load, g538_sweep=True)
+            graph = validate_receipt(report["execution"][index], spec, job, str(index))
+            require(graph["after"][str(load + 1)]["replays"] == 31, "Missing G5.40 replay")
+            jobs.append(job)
+            streams = _streams(arm, owner, n)
+            probes = arm["helper_probes"]
+            start, end = arm["append_window_ns"]
+            require(
+                len(probes) == len(expected)
+                and {p["device"] for p in probes} == {d for d, _ in streams} == expected
+                and start < end
+                and isclose((end - start) / 1e6, arm["timing"][TTFT]),
+                "Wrong G5.40 helper membership or append clock",
+            )
+            for p in probes:
+                begin, resume = p["start_ns"], p["resume_ns"]
+                require(
+                    p["decode_steps_before"] > 0
+                    and begin <= resume
+                    and isclose((resume - begin) / 1e6, p["pause_ms"])
+                    and all(
+                        r["first_ns"] < start < end < r["last_ns"] and r["first_ns"] <= begin <= resume <= r["last_ns"]
+                        for (d, _), r in streams.items()
+                        if d == p["device"]
+                    ),
+                    "Wrong G5.40 overlap or helper handoff",
+                )
+    require(memory == memory_plan(jobs, memory["hccl_mb"]), "Wrong G5.40 KV budget")
+
+
+def review(report):
+    """Rebuild the decision table from the compact summary, without model weights."""
+    require(type(report["smoke"]) is bool, "Invalid G5.40 profile")
+    label = "G540_SMOKE" if report["smoke"] else "G540"
+    rebuilt = summarize(report["cases"], label, lengths=report["lengths"], helper_loads=report["helper_loads"])
+    require(
+        all(report[k] == rebuilt[k] for k in ("by_background", "review_reasons", "status")),
+        "G5.40 summary differs from the paired cases",
+    )
+    _receipts(report)
+    return table(rebuilt)
+
+
+if __name__ == "__main__":
+    import argparse
+    import json
+    from pathlib import Path
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("summary", type=Path, help="Decompressed G5.40 summary.json")
+    print(review(json.loads(parser.parse_args().summary.read_bytes())))

@@ -31,10 +31,7 @@ def _details(spec, group, task, data, comparisons):
     return details
 
 
-def verify(root):
-    folder = root / "graph"
-    spec = _read(folder / "plan.json")
-    require(spec.get("g538_sweep") is True and not spec.get("g539_chunked"), "Expected a G5.38 plan")
+def graph_receipts(folder, spec):
     jobs = trials(spec)
     limit = model_len(spec["lengths"])
     require(
@@ -50,6 +47,17 @@ def verify(root):
             "Expected all 31 append decode steps to replay",
         )
         receipts.append(graph)
+    return limit, receipts
+
+
+def verify(root):
+    folder = root / "graph"
+    spec = _read(folder / "plan.json")
+    require(
+        spec.get("g538_sweep") is True and not spec.get("g539_chunked") and not spec.get("g540_load"),
+        "Expected a G5.38 plan",
+    )
+    limit, receipts = graph_receipts(folder, spec)
     smoke = spec.get("g535_smoke", False)
     four_streams = spec.get("g538_four_streams", False)
     single_owner = spec.get("g538_single_owner", False)

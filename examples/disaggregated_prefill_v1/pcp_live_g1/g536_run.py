@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Run successive G5.36 deployments or the G5.37 through G5.39 experiments."""
+"""Run successive G5.36 deployments or the G5.37 through G5.40 experiments."""
 
 import copy
 import uuid
@@ -18,6 +18,7 @@ def compare(args, deploy):
     frequency = getattr(args, "g537_frequency", False)
     sweep = getattr(args, "g538_sweep", False)
     chunked = getattr(args, "g539_chunked", False)
+    loaded = getattr(args, "g540_load", False)
     if chunked:
         from g5_plan import trials
         from g539_plan import deployments
@@ -29,7 +30,7 @@ def compare(args, deploy):
     elif frequency or sweep:
         from g5_plan import trials
 
-        label = ("G538" if sweep else "G537") + ("_SMOKE" if smoke else "")
+        label = ("G540" if loaded else "G538" if sweep else "G537") + ("_SMOKE" if smoke else "")
         order, total = ["graph"], len(trials(vars(args)))
     else:
         total = 24 if smoke else 370
@@ -61,6 +62,8 @@ def compare(args, deploy):
         stage = "verify"
         if chunked:
             from g539_verify import verify
+        elif loaded:
+            from g540_verify import verify
         elif sweep:
             from g538_verify import verify
         elif frequency:
@@ -85,6 +88,8 @@ def compare(args, deploy):
     if sweep:
         if chunked:
             from g539_stats import table
+        elif loaded:
+            from g540_stats import table
         else:
             from g538_stats import table
 

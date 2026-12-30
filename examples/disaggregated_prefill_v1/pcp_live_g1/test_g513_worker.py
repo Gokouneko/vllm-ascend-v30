@@ -64,7 +64,7 @@ class TestPrefixControl(WorkerFixture):
             dict(prefix_gather_ms=0.0, prefix_broadcast_ms=0.0, prefix_hash_ms=0.0, prefix_ack_ms=0.0),
         )
 
-    def exercise(self, width, check, method=None, slot=None):
+    def exercise(self, width, check, method=None, slot=None, *, loaded=False):
         g5 = self.g5
         owner, *helpers = self.workers(width, check)
         route = owner._route
@@ -118,10 +118,20 @@ class TestPrefixControl(WorkerFixture):
             with ExitStack() as guards:
                 if not audit and method not in ("spans", "packed"):
                     guards.enter_context(patch.object(torch.Tensor, "cpu", side_effect=AssertionError("Prefix copy")))
+                if loaded:
+                    for worker in helpers:
+                        worker._g540_probe = object()
                 tasks = [pool.submit(worker._help, "wake") for worker in helpers]
                 for device in route.order[1:]:
                     g5.wait_record(self.folder, f"join-{device}", 3)
                 owner._warm(self.folder, self.plan, self.model, "prime", None)
+            if loaded:
+                # All three workers must be runnable before the owner publishes entry.json.
+                for worker, task in zip(helpers, tasks):
+                    task.result(timeout=4)
+                    self.assertIsNotNone(worker._g540_pending)
+                    self.assertFalse((self.folder / f"helper-{worker._device}.json").exists())
+                tasks = [pool.submit(worker._resume_helper) for worker in helpers]
             entry = dict(
                 route=g5.details(route), mode="C", request="append", shard_hashes=[g5.digest(ids.tolist())] * width
             )
@@ -131,6 +141,11 @@ class TestPrefixControl(WorkerFixture):
                 owner._wire.finish()
             for task in tasks:
                 task.result(timeout=4)
+            if loaded:
+                for worker in helpers:
+                    self.assertIsNone(worker._g540_pending)
+                    with self.assertRaisesRegex(ValueError, "missing early"):
+                        worker._resume_helper()
         if slot:
             for device in route.order[1:]:
                 peer = g5.read(self.folder, f"helper-{device}")
@@ -160,6 +175,9 @@ class TestPrefixControl(WorkerFixture):
 
     def test_layer_protocol_on_both_sides_of_handoff(self):
         self.exercise(4, "no_readback", "packed", "layer")
+
+    def test_g540_helpers_release_wake_then_resume_with_retained_prefix(self):
+        self.exercise(4, "no_readback", "packed", "layer", loaded=True)
 
     def test_poll_control_preserves_serial_protocol(self):
         self.exercise(2, "no_readback", "packed", "poll")
