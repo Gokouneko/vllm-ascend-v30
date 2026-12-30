@@ -32,7 +32,11 @@ class TestHelperProbe(unittest.TestCase):
         self.root = Path(folder.name)
         self.trial = dict(index=7, seed=39987, mode="C", helper_load=4)
         self.device = 6
-        self.requests = [NS(req_id=f"engine-{i}", prompt=helper_prompt(39987, 6, i)) for i in range(4)]
+        self.set_load(4)
+
+    def set_load(self, count):
+        self.trial["helper_load"] = count
+        self.requests = [NS(req_id=f"engine-{i}", prompt=helper_prompt(39987, 6, i)) for i in range(count)]
         self.streams = [
             dict(
                 device=6,
@@ -77,6 +81,10 @@ class TestHelperProbe(unittest.TestCase):
         self.assertEqual(receipt["pause_ms"], 0.0001)
 
     def test_split(self):
+        self.run_probe()
+
+    def test_at_helper_capacity(self):
+        self.set_load(24)
         self.run_probe()
 
     def test_local(self):

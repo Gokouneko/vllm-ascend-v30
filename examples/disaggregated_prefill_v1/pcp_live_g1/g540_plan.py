@@ -7,7 +7,10 @@ import g538_plan
 from g1_verify import require
 
 LENGTHS = (2048, 3072, 4096, 6144)
-LOADS = (0, 1, 4)
+# The short wake has completed before the helper starts its own streams.
+# The external PCP shard uses no additional vLLM sequence slot on that D.
+LOADS = (0, 1, 4, 8, 16, 24)
+DEFAULT_HELPER_LOADS = (0, 4, 16)
 # G5.41 light-load reference and the two owner loads exercised with a real
 # 2048-token append. Neither higher load is a measured saturation point.
 DEFAULT_OWNER_LOADS = (2, 24, 32)
@@ -46,8 +49,8 @@ def sequence(spec):
         index = len(jobs)
         jobs.append(dict(job, index=index, port=spec["link_port"] + index, helper_load=n))
 
-    # Keep each ABBA/BAAB plus its independent audit intact. Rotate the helper
-    # loads across the six matched seeds so each load occurs equally often first.
+    # Rotate whole ABBA/BAAB groups plus their audit. With the three default
+    # loads, each is first twice across the six matched seeds.
     def key(t):
         return t["iteration"], t["suffix"], t["background"]
 

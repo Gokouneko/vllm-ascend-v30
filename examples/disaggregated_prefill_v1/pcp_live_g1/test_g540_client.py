@@ -170,10 +170,11 @@ class TestHelperClient(unittest.TestCase):
         lhs = client.evidence(self.root / "idle", SPEC, dict(helper_load=0), {})
         self.assertEqual(lhs, [])
         prompts = []
+        load = 24
         for mode in ("B1", "C"):
-            folder, trial, append = self.run_trial(mode, load=4)
+            folder, trial, append = self.run_trial(mode, load=load)
             streams = client.evidence(folder, SPEC, trial, append)
-            self.assertEqual([(s["device"], s["index"]) for s in streams], [(d, i) for d in PORTS for i in range(4)])
+            self.assertEqual([(s["device"], s["index"]) for s in streams], [(d, i) for d in PORTS for i in range(load)])
             for row in streams:
                 self.assertEqual(row["response_id"], "cmpl-" + row["request_id"])
                 self.assertEqual(row["before"], 4)
@@ -182,7 +183,7 @@ class TestHelperClient(unittest.TestCase):
                 self.assertEqual(row["max_gap_ms"] is None, row["device"] == 7)
             prompts.append([r["prompt_sha256"] for r in streams])
         self.assertEqual(prompts[0], prompts[1])
-        self.assertEqual(len(set(prompts[0])), 12)
+        self.assertEqual(len(set(prompts[0])), 3 * load)
 
     def test_reject_unmatched_or_nonoverlapping_logs(self):
         folder, trial, append = self.run_trial("C")

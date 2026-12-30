@@ -96,6 +96,23 @@ class TestG540Stats(unittest.TestCase):
         self.assertEqual(costs["positive_seeds"], 5)
         self.assertAlmostEqual(costs["mean"], 10 / 6)
 
+    def test_loaded_helpers_use_their_own_owner_gain(self):
+        helpers = (0, 4, 8, 16, 24)
+        rows = _cases540(helpers=helpers)
+        for c in rows:
+            if c["helper_load"] == 16:
+                for arm in ("pcp1", "pcp2"):
+                    _timing(c["arms"][arm], 9)
+        report = _report(rows, helpers=helpers)
+        text = table(report)
+        for count, gain in ((4, 32), (8, 32), (16, 16), (24, 32)):
+            cell = _cell(report, 16, count)
+            self.assertEqual(cell["net_saved_stream_ms_per_token"]["mean"], gain - 3 * count * 2)
+            self.assertEqual(cell["helpers"]["output_pairs"], 12 * 3 * count)
+            line = next(row for row in text.splitlines() if row.split()[:3] == ["16", str(count), "2048"])
+            self.assertIn(f"+2.000/{gain / (3 * count):+.3f}", line)
+            self.assertEqual(cell["timing_candidate"], count == 4)
+
     def test_smoke_does_not_suggest_activation(self):
         rows = _cases540(smoke=True, helpers=(1,))
         report = _report(rows, smoke=True, helpers=(1,))

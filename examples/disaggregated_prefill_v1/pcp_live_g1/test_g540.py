@@ -58,6 +58,7 @@ class TestG540(unittest.TestCase):
         self.assertEqual(len(jobs), 892)
         self.assertEqual((args.g536_memory["owners"], args.g536_memory["owner_blocks"]), ([11], 200))
         self.assertEqual(args.owner_loads, [2, 24, 32])
+        self.assertEqual(args.helper_loads, [0, 4, 16])
         self.assertEqual(args.budget, 4224)
         self.assertEqual({t["owner"] for t in jobs}, {11})
         self.assertEqual([t["port"] for t in jobs], list(range(31587, 31587 + len(jobs))))
@@ -70,7 +71,7 @@ class TestG540(unittest.TestCase):
                 for t in jobs
                 if t["slot"] == key and not t["warmup"]
             )
-            self.assertEqual(cells, Counter(product((2048, 3072, 4096), (2, 24, 32), (0, 1, 4), range(39987, 39993))))
+            self.assertEqual(cells, Counter(product((2048, 3072, 4096), (2, 24, 32), (0, 4, 16), range(39987, 39993))))
         longer = _parse(self.root, *FLAGS, *SITE, "--owner-loads", "4,16", "--lengths", "6144", "--helper-loads", "1,4")
         self.assertEqual((longer.g536_memory["owner_blocks"], len(trials(vars(longer)))), (168, 133))
 
@@ -82,7 +83,7 @@ class TestG540(unittest.TestCase):
         ):
             with self.subTest(owners=owners):
                 base = (*FLAGS, *SITE, "--fixed-reuse", *flags)
-                smoke = _parse(self.root, *base, "--smoke", "--helper-loads", "4")
+                smoke = _parse(self.root, *base, "--smoke", "--helper-loads", "16")
                 full = _parse(self.root, *base)
                 self.assertEqual(smoke.owner_loads, owners)
                 self.assertEqual(smoke.g536_memory["owner_blocks"], blocks)
@@ -94,8 +95,31 @@ class TestG540(unittest.TestCase):
                     self.assertEqual(len(jobs), count)
                     first = jobs[0]
                     self.assertEqual(
-                        (first["background"], first["suffix"], first["helper_load"]), (max(owners), 4096, 4)
+                        (first["background"], first["suffix"], first["helper_load"]), (max(owners), 4096, 16)
                     )
+
+    def test_optional_helper_loads_and_rotation(self):
+        for loads in ((0, 1, 4), (0, 4, 16), (1, 8, 24), (0, 1, 4, 8, 16, 24)):
+            args = _parse(
+                self.root,
+                *FLAGS,
+                *SITE,
+                "--lengths",
+                "4096",
+                "--owner-loads",
+                "32",
+                "--helper-loads",
+                ",".join(map(str, loads)),
+            )
+            jobs = trials(vars(args))
+            first = {}
+            for job in jobs:
+                if job["slot"] == "audit" and not job["warmup"]:
+                    first.setdefault(job["seed"], job["helper_load"])
+            self.assertEqual(Counter(first.values()), {n: 6 // len(loads) for n in loads})
+            self.assertEqual(jobs[0]["helper_load"], max(loads))
+            self.assertEqual(args.g536_memory["helper_blocks"], 132)
+            self.assertEqual(len(jobs), 33 * len(loads) + 1)
 
     def test_owner_loads_and_graph_sizes(self):
         for options, loads, sizes, count in (
@@ -113,7 +137,7 @@ class TestG540(unittest.TestCase):
                 self.assertEqual(len(jobs), count)
                 self.assertEqual(
                     {(t["background"], t["helper_load"]) for t in jobs if t["slot"] == "audit" and not t["warmup"]},
-                    set(product(loads, (0, 1, 4))),
+                    set(product(loads, (0, 4, 16))),
                 )
                 services = launch_g5.services(args)
                 cmd = services["d11"][0]
@@ -145,7 +169,8 @@ class TestG540(unittest.TestCase):
             ("--helper-loads", "1,1"),
             ("--helper-loads", "-1"),
             ("--helper-loads", "4,0"),
-            ("--helper-loads", "8"),
+            ("--helper-loads", "25"),
+            ("--helper-loads", "16,8"),
             ("--g539-chunked",),
             ("--lengths", "8192"),
             ("--four-streams",),
@@ -177,7 +202,7 @@ class TestG540(unittest.TestCase):
                 await gate.wait()
 
             async def owner(client, mode, folder, **kwargs):
-                self.assertEqual((client.port, client.helper_load), (19107, 4))
+                self.assertEqual((client.port, client.helper_load), (19107, 16))
                 self.assertEqual(client.g540_helpers, {6: 19100, 7: 19103, 10: 19105})
                 self.assertEqual(len(client.helper_wakes), 3 if mode == "C" else 0)
                 gate.set()
@@ -191,10 +216,14 @@ class TestG540(unittest.TestCase):
             self.assertEqual(asyncio.run(run(trial)), ["ok"])
 
     def test_smoke_rebuild_and_reject_wrong_helper(self):
-        report = replay(self.root, "--smoke", "--helper-loads", "4", "--fixed-reuse")
+        report = replay(self.root, "--smoke", "--helper-loads", "16", "--fixed-reuse")
         self.assertEqual((report["status"], report["trials"]), ("G540_SMOKE_REVIEW", 25))
         self.assertEqual(report["owner_loads"], [2, 24, 32])
-        self.assertEqual(report["helper_loads"], [4])
+        self.assertEqual(report["helper_loads"], [16])
+        for case in report["cases"]:
+            for arm in case["arms"].values():
+                self.assertEqual(len(arm["helper_streams"]), 48)
+                self.assertEqual(len(arm["helper_probes"]), 3)
         self.assertEqual(report["execution"][0]["mixed_tokens"], 4096 + 32)
         self.assertIn("smoke", g540_stats.review(report))
         with self.assertRaisesRegex(ValueError, "membership"):

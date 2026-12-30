@@ -285,9 +285,11 @@ def table(report):
     lines = [
         coverage(lengths, owners, helpers_per_card),
         "G5.40  local/PCP4  TPOT in ms/token, peak and TTFT in ms, net saved in stream-ms/token",
+        "Helper delta/break-even: actual mean PCP4 minus local TPOT per helper stream / value at zero net saving.",
         "KV prepared before background load. Prep+TTFT adds both intervals. Check review_reasons before use.",
         "owner  per-helper  tokens     owner TPOT       owner peak      helper TPOT     helper peak"
-        "      append TTFT        prep+TTFT       worst D TPOT      net   positive seeds  timing",
+        "      append TTFT        prep+TTFT       worst D TPOT  helper delta/break-even"
+        "      net   positive seeds  timing",
     ]
     for load, block in report["by_background"].items():
         for count, group in block["by_helper_load"].items():
@@ -298,15 +300,20 @@ def table(report):
                     lines.append(f"{prefix}   no matched inputs")
                     continue
                 worst = "-"
+                helper_cost = "-"
                 if helpers:
                     d = helpers["worst_device"]
                     worst = f"D{d} {_pair(helpers['by_device'][d]['tpot_ms'])}"
+                    # Use the actual paired owner gain at this load, never an idle-helper baseline.
+                    gain = -int(load) * owner[TPOT]["delta_ms"]["mean"]
+                    limit = gain / (3 * int(count))
+                    helper_cost = f"{helpers['tpot_ms']['delta_ms']['mean']:+.3f}/{limit:+.3f}"
                 status = {True: "candidate", False: "review", None: "smoke"}[cell["timing_candidate"]]
                 lines.append(
                     f"{prefix} {_pair(owner[TPOT]):>15} {_pair(owner[PEAK]):>15}"
                     f" {_pair(helpers and helpers['tpot_ms']):>15} {_pair(helpers and helpers['max_gap_ms']):>15}"
                     f" {_pair(owner[TTFT]):>16} {_pair(owner['warm_plus_ttft_ms']):>16}"
-                    f" {worst:>19} {costs['mean']:+8.3f}"
+                    f" {worst:>19} {helper_cost:>24} {costs['mean']:+8.3f}"
                     f" {costs['positive_seeds']}/{costs['n']}             {status}"
                 )
     if report["status"] == "G540_REVIEW":

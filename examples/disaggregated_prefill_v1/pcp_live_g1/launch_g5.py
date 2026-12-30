@@ -95,7 +95,7 @@ def parse(argv=None):
         "--helper-loads",
         type=numbers,
         default=argparse.SUPPRESS,
-        help="G5.40 simultaneous background streams on each of three helpers, default 0,1,4",
+        help="G5.40 streams per helper, increasing subset of 0,1,4,8,16,24. Default 0,4,16.",
     )
     p.add_argument(
         "--g539-chunked", action="store_true", default=argparse.SUPPRESS, help="G5.39 PCP4 with decoder chunks"
@@ -206,7 +206,7 @@ def parse(argv=None):
     four_streams = vars(a).pop("four_streams", False)
     single_owner = getattr(a, "g538_single_owner", False)
     if getattr(a, "g540_load", False):
-        from g540_plan import DEFAULT_OWNER_LOADS, LOADS
+        from g540_plan import DEFAULT_HELPER_LOADS, DEFAULT_OWNER_LOADS
 
         if not sweep or four_streams or getattr(a, "g539_chunked", False):
             p.error("Use run_g540.sh with a single-step graph sweep")
@@ -216,7 +216,7 @@ def parse(argv=None):
         # Resolve at launch only. Older archives without owner_loads must
         # still replay their original four-stream smoke or 4/16 sweep.
         a.owner_loads = getattr(a, "owner_loads", list(DEFAULT_OWNER_LOADS))
-        a.helper_loads = getattr(a, "helper_loads", list(LOADS))
+        a.helper_loads = getattr(a, "helper_loads", list(DEFAULT_HELPER_LOADS))
         if a.lengths is None:
             a.lengths = [4096] if smoke else [2048, 3072, 4096]
     elif hasattr(a, "helper_loads") or hasattr(a, "owner_loads") or hasattr(a, "fixed_reuse"):
@@ -800,6 +800,10 @@ def run_deployment(a):
 
         owner_loads = sorted({t["background"] for t in sequence})
         print(coverage(a.lengths, owner_loads, a.helper_loads))
+        print(
+            f"Peak background streams: {max(owner_loads)} owner + 3 x {max(a.helper_loads)} helpers "
+            f"= {max(owner_loads) + 3 * max(a.helper_loads)}"
+        )
         config += f" owner=D{a.devices[-1]} owner_loads={owner_loads} streams_per_helper={a.helper_loads}"
         config += " reuse=fixed" if spec.get("fixed_reuse") else " reuse=conversation"
     if spec.get("g539_chunked"):
