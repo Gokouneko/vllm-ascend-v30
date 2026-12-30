@@ -3,6 +3,7 @@
 
 import json
 
+from g5_sweeps import G540_OWNER_LOADS
 from g535_model import MOE
 
 # A packed prefix broadcast is 64 MiB. Leave room above it, but avoid
@@ -21,7 +22,8 @@ def memory_plan(sequence, hccl_mb):
     main_blocks = (8192 + longest) // 128 + 1
     load = max(t["background"] for t in sequence)
     owners = sorted({t["owner"] for t in sequence})
-    if load not in (4, 16) or not owners:
+    allowed = G540_OWNER_LOADS if all(t.get("g540_load") for t in sequence) else (4, 16)
+    if load not in allowed or not owners:
         raise ValueError("Unexpected G5.36 memory profile")
     return dict(
         owners=owners,
@@ -52,12 +54,25 @@ def four_streams_only(spec):
     return spec.get("g538_sweep") is True and spec.get("g538_four_streams", False)
 
 
-def capture_sizes(four_only):
+def decode_loads(four_only, owner_loads=None):
+    if owner_loads is None:
+        return (4,) if four_only else (4, 16)
+    if (
+        not isinstance(owner_loads, list)
+        or not owner_loads
+        or any(type(n) is not int or n not in G540_OWNER_LOADS for n in owner_loads)
+        or owner_loads != sorted(set(owner_loads))
+    ):
+        raise ValueError(f"G5.40 requires an increasing subset of owner loads {G540_OWNER_LOADS}")
+    return tuple(owner_loads)
+
+
+def capture_sizes(four_only, owner_loads=None):
     # The append adds one decode stream to the background batch after the mixed step.
-    return [4, 5] if four_only else [4, 5, 16, 17]
+    return [size for load in decode_loads(four_only, owner_loads) for size in (load, load + 1)]
 
 
-def configure_services(commands, mode, four_only, memory=None, *, frequency=False):
+def configure_services(commands, mode, four_only, memory=None, *, frequency=False, owner_loads=None):
     if mode not in ("eager", "graph"):
         raise ValueError("G5.36 requires an eager or graph deployment")
     for name, (cmd, device, _) in commands.items():
@@ -82,7 +97,7 @@ def configure_services(commands, mode, four_only, memory=None, *, frequency=Fals
             else:
                 cmd.extend([option, value])
         if decoder_mode(mode, memory, device) == "graph":
-            configure_decode_graph(cmd, capture_sizes(four_only))
+            configure_decode_graph(cmd, capture_sizes(four_only, owner_loads))
 
 
 def configure_decode_graph(cmd, sizes):

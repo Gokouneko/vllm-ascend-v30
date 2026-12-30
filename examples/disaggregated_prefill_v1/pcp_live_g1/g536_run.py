@@ -34,7 +34,7 @@ def compare(args, deploy):
         order, total = ["graph"], len(trials(vars(args)))
     else:
         total = 24 if smoke else 370
-    sizes = capture_sizes(four_streams_only(vars(args)))
+    sizes = capture_sizes(four_streams_only(vars(args)), getattr(args, "owner_loads", None))
     print(f"{label} order={','.join(order)} total_trials={total} decode_sizes={sizes}")
     if getattr(args, "g536_low_memory", False):
         m = args.g536_memory

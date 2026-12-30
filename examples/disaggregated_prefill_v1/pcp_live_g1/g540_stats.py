@@ -8,7 +8,7 @@ from statistics import mean, median
 import g538_stats
 from g1_verify import require
 from g534_stats import REPEATS, TPOT
-from g536_config import memory_plan
+from g536_config import decode_loads, memory_plan
 from g536_verify import validate_receipt
 from g537_stats import SLOTS, _metric
 from g540_client import HELPER_OUTPUT, HELPER_READY
@@ -50,7 +50,7 @@ def _streams(arm, owner, count):
     return streams
 
 
-def _grid(cases, lengths, helper_loads, smoke):
+def _grid(cases, lengths, helper_loads, smoke, owner_loads=None):
     require(
         all(type(n) is int and n in LENGTHS for n in lengths)
         and helper_loads
@@ -64,7 +64,7 @@ def _grid(cases, lengths, helper_loads, smoke):
     reference = None
     for n in helper_loads:
         rows = [c for c in cases if c["helper_load"] == n]
-        loads, found, _ = g538_stats._validate(rows, smoke, single_owner=not smoke)
+        loads, found, _ = g538_stats._validate(rows, smoke, single_owner=not smoke, owner_loads=owner_loads)
         require(found == list(lengths), "Incomplete G5.40 length grid")
         orders = {(c["background"], c["suffix"], c["seed"]): c["order"] for c in rows}
         require(reference is None or reference == orders, "Inconsistent G5.40 ABBA/BAAB across helper loads")
@@ -178,10 +178,10 @@ def _cell(rows, matched, missing, smoke):
     return cell
 
 
-def summarize(cases, label="G540", *, lengths, helper_loads):
+def summarize(cases, label="G540", *, lengths, helper_loads, owner_loads=None):
     require(label in ("G540", "G540_SMOKE"), "Expected G5.40")
     smoke = label == "G540_SMOKE"
-    loads, different = _grid(cases, lengths, helper_loads, smoke)
+    loads, different = _grid(cases, lengths, helper_loads, smoke, owner_loads)
     reasons = {"smoke_only" if smoke else "diagnostic_only"}
     result = {}
     for load in loads:
@@ -254,7 +254,8 @@ def _receipts(report):
     """Bind every archived arm to the owner graph and to all active helper workers."""
     devices, memory, smoke = report["devices"], report["memory"], report["smoke"]
     owner = devices[-1]
-    cells = len(report["lengths"]) * len(report["helper_loads"]) * (1 if smoke else 2)
+    owner_loads = list(decode_loads(smoke, report.get("owner_loads")))
+    cells = len(report["lengths"]) * len(report["helper_loads"]) * len(owner_loads)
     cases = cells * (1 if smoke else 6)
     count = 3 * cells + 5 * cases + 1
     require(
@@ -267,7 +268,7 @@ def _receipts(report):
         and report["drain_trials"] == len(report["drain"]) == report["groups_closed"] == 1,
         "Incomplete G5.40 archive",
     )
-    spec = dict(g536_mode="graph", g538_sweep=True, g535_smoke=smoke)
+    spec = dict(g536_mode="graph", g538_sweep=True, g535_smoke=smoke, owner_loads=owner_loads)
     jobs = []
     for c in (*report["warmup"], *report["cases"], *report["drain"]):
         require(c["owner"] == owner, "G5.40 owner changed")
@@ -276,7 +277,7 @@ def _receipts(report):
         for arm in sorted(c["arms"].values(), key=lambda entry: entry["index"]):
             index = arm["index"]
             require(index == len(jobs), "Missing or reordered G5.40 execution")
-            job = dict(index=index, owner=owner, suffix=c["suffix"], background=load, g538_sweep=True)
+            job = dict(index=index, owner=owner, suffix=c["suffix"], background=load, g538_sweep=True, g540_load=True)
             graph = validate_receipt(report["execution"][index], spec, job, str(index))
             require(graph["after"][str(load + 1)]["replays"] == 31, "Missing G5.40 replay")
             jobs.append(job)
@@ -310,7 +311,13 @@ def review(report):
     """Rebuild the decision table from the compact summary, without model weights."""
     require(type(report["smoke"]) is bool, "Invalid G5.40 profile")
     label = "G540_SMOKE" if report["smoke"] else "G540"
-    rebuilt = summarize(report["cases"], label, lengths=report["lengths"], helper_loads=report["helper_loads"])
+    rebuilt = summarize(
+        report["cases"],
+        label,
+        lengths=report["lengths"],
+        helper_loads=report["helper_loads"],
+        owner_loads=report.get("owner_loads"),
+    )
     require(
         all(report[k] == rebuilt[k] for k in ("by_background", "review_reasons", "status")),
         "G5.40 summary differs from the paired cases",

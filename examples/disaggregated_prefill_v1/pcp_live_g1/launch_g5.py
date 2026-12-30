@@ -72,6 +72,12 @@ def parse(argv=None):
     p.add_argument("--g535-moe", action="store_true", default=argparse.SUPPRESS, help="Use Qwen3-30B-A3B BF16 replicas")
     p.add_argument("--g540-load", action="store_true", default=argparse.SUPPRESS, help="G5.40 helper decode sweep")
     p.add_argument(
+        "--owner-loads",
+        type=numbers,
+        default=argparse.SUPPRESS,
+        help="G5.40 owner decode streams, increasing subset of 2,4,8,16. Also applies to smoke.",
+    )
+    p.add_argument(
         "--helper-loads",
         type=numbers,
         default=argparse.SUPPRESS,
@@ -196,8 +202,8 @@ def parse(argv=None):
         a.helper_loads = getattr(a, "helper_loads", list(LOADS))
         if a.lengths is None:
             a.lengths = [4096] if smoke else [2048, 3072, 4096]
-    elif hasattr(a, "helper_loads"):
-        p.error("--helper-loads requires run_g540.sh")
+    elif hasattr(a, "helper_loads") or hasattr(a, "owner_loads"):
+        p.error("--helper-loads and --owner-loads require run_g540.sh")
     if sum((four_streams, single_owner, getattr(a, "g535_smoke", False))) > 1:
         p.error("Choose only one of --four-streams, --single-owner and --smoke")
     if single_owner and (not sweep or getattr(a, "g539_chunked", False)):
@@ -484,6 +490,7 @@ def services(a):
             g536_config.four_streams_only(vars(a)),
             getattr(a, "g536_memory", None),
             frequency=getattr(a, "g537_frequency", False),
+            owner_loads=getattr(a, "owner_loads", None),
         )
     return result
 
@@ -772,7 +779,8 @@ def run_deployment(a):
     retrieval = any(spec.get(f"g5{i}") for i in range(9, 28))
     config = "widths=1,2,4 background=16" if a.g521 or a.g523 else f"rules={a.rules}"
     if spec.get("g540_load"):
-        config += f" owner=D{a.devices[-1]} streams_per_helper={a.helper_loads}"
+        owner_loads = sorted({t["background"] for t in sequence})
+        config += f" owner=D{a.devices[-1]} owner_loads={owner_loads} streams_per_helper={a.helper_loads}"
     if spec.get("g539_chunked"):
         config = f"mode={a.g536_mode} chunks={a.chunks} threshold={a.long_prefill_token_threshold}"
     elif phase_sweep(spec):

@@ -71,8 +71,36 @@ class TestG540(unittest.TestCase):
         longer = _parse(self.root, *FLAGS, *SITE, "--lengths", "6144", "--helper-loads", "1,4")
         self.assertEqual((longer.g536_memory["owner_blocks"], len(trials(vars(longer)))), (168, 133))
 
+    def test_owner_loads_and_graph_sizes(self):
+        for options, loads, sizes, count in (
+            ((), [4, 16], [4, 5, 16, 17], 199),
+            (("--smoke",), [4], [4, 5], 25),
+            (("--owner-loads", "2,16"), [2, 16], [2, 3, 16, 17], 199),
+            (("--smoke", "--owner-loads", "2,8,16"), [2, 8, 16], [2, 3, 8, 9, 16, 17], 73),
+        ):
+            with self.subTest(options=options):
+                args = _parse(self.root, *FLAGS, *SITE, "--lengths", "4096", *options)
+                jobs = trials(vars(args))
+                self.assertEqual(len(jobs), count)
+                self.assertEqual(
+                    {(t["background"], t["helper_load"]) for t in jobs if t["slot"] == "audit" and not t["warmup"]},
+                    set(product(loads, (0, 1, 4))),
+                )
+                services = launch_g5.services(args)
+                cmd = services["d11"][0]
+                config = json.loads(cmd[cmd.index("--compilation-config") + 1])
+                self.assertEqual(config["decode_cudagraph_capture_request_sizes"], sizes)
+                for device in ("d6", "d7", "d10"):
+                    self.assertIn("--enforce-eager", services[device][0])
+                    self.assertNotIn("--compilation-config", services[device][0])
+
     def test_bad_options(self):
         for extra in (
+            ("--owner-loads", ""),
+            ("--owner-loads", "2,2"),
+            ("--owner-loads", "16,2"),
+            ("--owner-loads", "1"),
+            ("--owner-loads", "32"),
             ("--helper-loads", "1,1"),
             ("--helper-loads", "-1"),
             ("--helper-loads", "4,0"),
@@ -88,6 +116,8 @@ class TestG540(unittest.TestCase):
                 _parse(self.root, *FLAGS, *extra)
         with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
             _parse(self.root, *test_g538.FLAGS, "--helper-loads", "1")
+        with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+            _parse(self.root, *test_g538.FLAGS, "--owner-loads", "2,16")
 
     def test_launch_binds_both_arms_to_same_helpers(self):
         a = _parse(self.root, *FLAGS, *SITE, "--smoke")
@@ -120,6 +150,7 @@ class TestG540(unittest.TestCase):
     def test_smoke_rebuild_and_reject_wrong_helper(self):
         report = replay(self.root, "--smoke")
         self.assertEqual((report["status"], report["trials"]), ("G540_SMOKE_REVIEW", 25))
+        self.assertEqual(report["owner_loads"], [4])
         self.assertIn("smoke", g540_stats.review(report))
         with self.assertRaisesRegex(ValueError, "membership"):
             report["warmup"][0]["arms"]["native1"]["helper_probes"].pop()
@@ -144,9 +175,38 @@ class TestG540(unittest.TestCase):
         self.assertEqual((report["timing_trials"], report["audit_trials"]), (48, 12))
         saved = self.root / "pcp-live-g540-run1-summary.json.xz"
         self.assertEqual(json.loads(lzma.decompress(saved.read_bytes())), report)
-        self.assertIn("TPOT", g540_stats.review(report))
+        self.assertEqual(report["owner_loads"], [4, 16])
+        table = g540_stats.review(report)
+        self.assertIn("TPOT", table)
         self.assertIn("TPOT", g540_stats.review(json.loads(json.dumps(report, sort_keys=True))))
+        legacy = dict(report)
+        del legacy["owner_loads"]
+        self.assertEqual(g540_stats.review(legacy), table)
         for block in report["by_background"].values():
             cell = block["by_helper_load"]["1"]["by_length"]["2048"]
             self.assertEqual(cell["net_saved_stream_ms_per_token"]["n"], 6)
             self.assertEqual(set(cell["helpers"]["by_device"]), {"4", "5", "6"})
+
+    def test_owner_load_replay(self):
+        for options, loads, sizes, count, label in (
+            (("--smoke", "--owner-loads", "2", "--helper-loads", "0,4"), [2], [2, 3], 17, "G540_SMOKE_REVIEW"),
+            (
+                ("--owner-loads", "2,16", "--lengths", "4096", "--helper-loads", "1"),
+                [2, 16],
+                [2, 3, 16, 17],
+                67,
+                "G540_REVIEW",
+            ),
+        ):
+            with self.subTest(options=options):
+                report = replay(self.root.parent / label, *options)
+                self.assertEqual((report["status"], report["trials"]), (label, count))
+                self.assertEqual(report["owner_loads"], loads)
+                self.assertEqual(set(report["by_background"]), set(map(str, loads)))
+                self.assertTrue(all(row["captured"] == sizes for row in report["execution"]))
+                self.assertIn("TPOT", g540_stats.review(report))
+                with self.assertRaises(ValueError):
+                    g540_stats.review(dict(report, owner_loads=[4] if report["smoke"] else [4, 16]))
+                with self.assertRaises(ValueError):
+                    report["execution"][0]["captured"] = [4, 5]
+                    g540_stats.review(report)

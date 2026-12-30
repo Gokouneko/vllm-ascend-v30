@@ -5,10 +5,10 @@ from g1_verify import require
 from g5_sweeps import CONTROL_SEED, MOE_LENGTHS
 from g59_plan import check_retrieval, retrieval_trial
 from g513_plan import ABBA, BAAB
-from g520_plan import LOADS, WARMUP, projection_settings
+from g520_plan import WARMUP, projection_settings
 from g523_plan import OWNERS
 from g535_model import MAX_LEN
-from g536_config import four_streams_only
+from g536_config import decode_loads, four_streams_only
 
 
 def rules(lengths):
@@ -56,7 +56,7 @@ def sequence(spec):
     jobs = []
     only_four = four_streams_only(spec)
     owners = OWNERS[:1] if only_four or single_owner else OWNERS
-    loads = LOADS[:1] if only_four else LOADS
+    loads = decode_loads(only_four, spec.get("owner_loads") if spec.get("g540_load") else None)
 
     def add(case, iteration, length, load, slot):
         native = slot.startswith("native")
@@ -78,6 +78,8 @@ def sequence(spec):
             prefix_method="native" if native else "packed",
             prefix_audit=audit,
         )
+        if spec.get("g540_load") and "owner_loads" in spec:
+            row["g540_load"] = True
         row.update(projection_settings(row))
         jobs.append(row)
 

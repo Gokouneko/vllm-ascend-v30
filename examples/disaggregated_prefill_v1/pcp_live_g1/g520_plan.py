@@ -3,7 +3,7 @@
 
 from g1_verify import require
 from g5_plan import topology
-from g5_sweeps import MOE_LENGTHS, TRIGGER_LOADS
+from g5_sweeps import G540_OWNER_LOADS, MOE_LENGTHS, TRIGGER_LOADS
 from g58_plan import CASES
 from g59_plan import check_retrieval, retrieval_trial
 from g513_plan import ABBA, BAAB
@@ -15,6 +15,7 @@ WARMUP = ("native1", "audit", "pcp1")
 def projection_settings(trial):
     slot = trial["slot"]
     prepare = slot in ("warm1", "warm2")
+    allowed = G540_OWNER_LOADS if trial.get("g540_load") and trial.get("g538_sweep") else LOADS
     if prepare or "prepare_only" in trial or trial.get("g534_control"):
         require(
             trial.get("g534_control") is True
@@ -25,7 +26,7 @@ def projection_settings(trial):
                 if trial.get("g538_sweep") is True
                 else trial["suffix"] == 4096
             )
-            and trial["background"] in LOADS
+            and trial["background"] in allowed
             and (not prepare or trial["variant"] == trial["check"] == trial["prefix_method"] == "native"),
             "G5.34 preparation-only control requires a matching local slot and load",
         )
@@ -33,7 +34,8 @@ def projection_settings(trial):
     require(
         (local or slot in ("pcp1", "pcp2", "audit", "drain"))
         and type(trial["background"]) is int
-        and trial["background"] in (TRIGGER_LOADS if trial.get("g531_trigger") else LOADS)
+        and trial["background"]
+        in (TRIGGER_LOADS if trial.get("g531_trigger") and not trial.get("g540_load") else allowed)
         and trial["arm"] == ("native" if local else "split")
         and trial["mode"] == ("B1" if local else "C")
         and trial["operators"] == []

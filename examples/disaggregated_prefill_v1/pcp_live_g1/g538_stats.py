@@ -11,7 +11,7 @@ from g5_sweeps import CONTROL_SEED, MOE_LENGTHS
 from g513_verify import MATCHED, PAIRS
 from g520_plan import LOADS
 from g534_stats import PRE, REPEATS, TPOT
-from g536_config import memory_plan
+from g536_config import decode_loads, memory_plan
 from g536_verify import validate_receipt
 from g537_stats import SLOTS, _metric, _record_score
 
@@ -19,10 +19,10 @@ BASE = (TPOT, "append_ttft_ms", "warm_ms", "warm_plus_ttft_ms", "mixed_ms", "exc
 WINDOWS = ("bg_peak_mean_ms", "bg_peak_contribution_ms", "bg_other_contribution_ms", PRE, "bg_post_mean_ms")
 
 
-def _validate(cases, smoke, *, four_streams=False, single_owner=False):
+def _validate(cases, smoke, *, four_streams=False, single_owner=False, owner_loads=None):
     lengths = sorted({c["suffix"] for c in cases})
     owners = sorted({c["owner"] for c in cases})
-    loads = LOADS[:1] if smoke or four_streams else LOADS
+    loads = decode_loads(smoke or four_streams, owner_loads)
     seeds = range(CONTROL_SEED + 1, CONTROL_SEED + (2 if smoke else 7))
     require(
         lengths

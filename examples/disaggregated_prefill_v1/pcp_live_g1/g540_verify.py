@@ -13,6 +13,7 @@ from g1_verify import require
 from g2_verify import _read
 from g5_plan import trial_dir
 from g513_verify import verify_repeats
+from g536_config import decode_loads
 from g540_client import evidence
 from g540_probe import verify_probe
 
@@ -60,14 +61,15 @@ def verify(root):
     limit, receipts = g538_verify.graph_receipts(folder, spec)
     smoke = spec.get("g535_smoke", False)
     lengths, loads = spec["lengths"], spec["helper_loads"]
+    owner_loads = list(decode_loads(smoke, spec.get("owner_loads")))
     report = verify_repeats(
         folder,
         "G540_SMOKE" if smoke else "G540",
         _observe,
         plan_flag="g540_load",
-        summarize=partial(g540_stats.summarize, lengths=lengths, helper_loads=loads),
+        summarize=partial(g540_stats.summarize, lengths=lengths, helper_loads=loads, owner_loads=owner_loads),
         case_details=_details,
-        expected_cases=len(lengths) * len(loads) * (1 if smoke else 2 * 6),
+        expected_cases=len(lengths) * len(loads) * len(owner_loads) * (1 if smoke else 6),
         expected_groups=1,
     )
     report.update(
@@ -77,6 +79,7 @@ def verify(root):
         smoke=smoke,
         lengths=lengths,
         helper_loads=loads,
+        owner_loads=owner_loads,
         max_model_len=limit,
         budget=spec["budget"],
         gpu_memory_utilization=spec["gpu_memory_utilization"],

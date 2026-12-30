@@ -73,6 +73,8 @@ def simulate(root, spec, job):
                 row["g512"].update(reference_storage="cpu" if audit else "none", retained_tensors=96 if audit else 0)
             save(path, row)
     graph = receipt(job, True, four_streams_only(spec))
+    if spec.get("owner_loads"):
+        graph["captured"] = [k for n in spec["owner_loads"] for k in (n, n + 1)]
     graph["mixed_tokens"] = job["background"] + suffix
     save(folder / "g536.json", graph)
 

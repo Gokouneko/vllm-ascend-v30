@@ -44,7 +44,7 @@ def runtime(worker):
     require(
         manager.cudagraph_mode.name == expected, f"G5.36 expected effective {expected}, got {manager.cudagraph_mode}"
     )
-    sizes = capture_sizes(four_streams_only(spec)) if mode == "graph" else []
+    sizes = capture_sizes(four_streams_only(spec), spec.get("owner_loads")) if mode == "graph" else []
     captured = sorted(desc.num_tokens for desc in manager.graphs if _exact(desc, desc.num_tokens))
     require(
         captured == sizes and len(manager.graphs) == len(sizes), f"Unexpected G5.36 captures {captured}, need {sizes}"

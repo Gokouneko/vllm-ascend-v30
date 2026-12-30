@@ -24,7 +24,7 @@ def validate_receipt(row, spec, trial, name):
     """Apply the same replay checks to an original receipt and its copy in the summary."""
     mode, load = spec["g536_mode"], trial["background"]
     graph = mode == "graph"
-    sizes = capture_sizes(four_streams_only(spec))
+    sizes = capture_sizes(four_streams_only(spec), spec.get("owner_loads"))
     tokens = trial["suffix"]
     if spec.get("g539_chunked"):
         chunks = spec["chunks"]
@@ -45,7 +45,7 @@ def validate_receipt(row, spec, trial, name):
         and row["index"] == trial["index"]
         and row["owner"] == trial["owner"]
         and row["background"] == load
-        and load in sizes
+        and load in sizes[::2]
         and type(row["prime_tokens"]) is int
         and row["prime_tokens"] == 1
         and row["mixed_tokens"] == load + tokens
@@ -137,7 +137,8 @@ def check_graph_services(folder, spec, jobs, *, worker, max_len):
             require(
                 cfg["mode"] == 0
                 and cfg["cudagraph_mode"] == "FULL_DECODE_ONLY"
-                and cfg["decode_cudagraph_capture_request_sizes"] == capture_sizes(four_streams_only(spec))
+                and cfg["decode_cudagraph_capture_request_sizes"]
+                == capture_sizes(four_streams_only(spec), spec.get("owner_loads"))
                 and cfg["prefill_cudagraph_capture_token_sizes"] == [],
                 "Wrong graph config",
             )
