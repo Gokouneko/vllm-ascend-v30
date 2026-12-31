@@ -37,6 +37,7 @@ class Stage:
     reuse: str = "fixed"
     smoke: bool = False
     seed_base: int = CONTROL_SEED
+    match_3h: bool = False
 
     @property
     def trials(self):
@@ -53,6 +54,7 @@ class Stage:
             _csv(self.helpers),
             "--lengths",
             _csv(self.lengths),
+            *(["--g540-match-3h"] if self.match_3h else []),
             *(["--seed", str(self.seed_base)] if self.seed_base != CONTROL_SEED else []),
             *([] if self.reuse == "conversation" else [f"--{self.reuse}-reuse"]),
             *(["--smoke"] if self.smoke else []),
@@ -75,6 +77,8 @@ CONFIRM5 = tuple(
 SMOKE32 = Stage("smoke32", (32,), (5,), reuse="answer", smoke=True)
 # Reuse the previous 24/5 and 32/4 inputs. One deployment includes its own warmup and audits.
 QUICK = Stage("quick32", (32,), (5,), reuse="answer")
+QUICK_3072 = Stage("quick3072", (32,), (4, 5), (3072,), reuse="answer", match_3h=True)
+QUICK_MINUTES = {"quick": "17-20", "quick3072": "27-30"}
 SWEEPS = tuple(Stage(f"lengths{owner}", (owner,), (2, 4, 5), (2048, 3072, 4096), reuse="answer") for owner in (32, 24))
 # Reduce the grid, keeping every remaining comparison at six seeds and two paired repeats.
 SHORT_SWEEPS = tuple(replace(stage, helpers=(2, 4)) for stage in SWEEPS)
@@ -85,6 +89,7 @@ VALIDATION = tuple(
 )
 UNIFIED_BATCHES = {
     "quick": (QUICK,),
+    "quick3072": (QUICK_3072,),
     "unified": (SMOKE32, *SWEEPS, *CONFIRM5),
     # The second holdout swaps ABBA and BAAB relative to the original 4096-token cases.
     "3h": (SHORT_SMOKE32, *SHORT_SWEEPS, CONFIRM5[1]),
@@ -220,6 +225,7 @@ def verify(root, stage, rc):
         report["status"] == ("G540_SMOKE_REVIEW" if stage.smoke else "G540_REVIEW")
         and report["trials"] == stage.trials
         and report.get("seed_base", CONTROL_SEED) == stage.seed_base
+        and report.get("g540_match_3h", False) is stage.match_3h
         and report["smoke"] is stage.smoke
         and report.get("fixed_reuse", False) is (stage.reuse == "fixed")
         and report.get("answer_reuse", False) is (stage.reuse == "answer")
@@ -230,7 +236,7 @@ def verify(root, stage, rc):
     )
     files = _check_archive(root, stage.smoke)
     table = g540_stats.review(report)
-    if stage in (*SWEEPS, *SHORT_SWEEPS, QUICK):
+    if stage in (*SWEEPS, *SHORT_SWEEPS, QUICK, QUICK_3072):
         table += "\n" + g540_stats.impact(report)
     (root / "review.txt").write_text(table + "\n")
     if stage.smoke and stage.reuse == "fixed":
@@ -298,7 +304,7 @@ def _quick_launch(command, env, output, deadline):
 
 
 def run(args):
-    quick = args.batch == "quick"
+    quick = args.batch in QUICK_MINUTES
     deadline = time.monotonic() + QUICK_BUDGET if quick else None
     require(not quick or args.after is None, "The short run cannot wait for another test via --after")
     stages = BATCHES[args.batch]
@@ -318,7 +324,11 @@ def run(args):
     label = "quick" if quick else "night"
     print(f"G540 {label}: {sum(stage.trials for stage in stages)} trials, output={root}", flush=True)
     if quick:
-        print("One deployment, expected 17-20 min. At 35 min stop testing for cleanup. Budget 40 min.", flush=True)
+        print(
+            f"One deployment, expected {QUICK_MINUTES[args.batch]} min. "
+            "At 35 min stop testing for cleanup. Budget 40 min.",
+            flush=True,
+        )
     if args.after is not None:
         check_previous(args.after, args.devices, args.p_device)
         print(f"Preceding run: {args.after.resolve()}", flush=True)

@@ -79,6 +79,12 @@ def parse(argv=None):
     )
     p.add_argument("--g535-moe", action="store_true", default=argparse.SUPPRESS, help="Use Qwen3-30B-A3B BF16 replicas")
     p.add_argument("--g540-load", action="store_true", default=argparse.SUPPRESS, help="G5.40 helper decode sweep")
+    p.add_argument(
+        "--g540-match-3h",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Compare 4/5 helper streams at 3072 with the three-hour run's deployment capacity",
+    )
     reuse = p.add_mutually_exclusive_group()
     reuse.add_argument(
         "--fixed-reuse",
@@ -226,6 +232,8 @@ def parse(argv=None):
         a.helper_loads = getattr(a, "helper_loads", list(DEFAULT_HELPER_LOADS))
         if a.lengths is None:
             a.lengths = [4096] if smoke else [2048, 3072, 4096]
+    elif hasattr(a, "g540_match_3h"):
+        p.error("--g540-match-3h requires run_g540.sh")
     elif any(hasattr(a, key) for key in ("helper_loads", "owner_loads", "fixed_reuse", "answer_reuse")):
         p.error("--helper-loads, --owner-loads, --fixed-reuse and --answer-reuse require run_g540.sh")
     if sum((four_streams, single_owner, getattr(a, "g535_smoke", False))) > 1:
@@ -425,7 +433,9 @@ def parse(argv=None):
         for length in rules:
             g2_client.validate_suffix(length, "G5")
         a.lengths = a.lengths or ([2048] if a.g52 and len(a.devices) == 4 else list(rules))
-        a.budget = decoder_budget(a.lengths, getattr(a, "owner_loads", None))
+        a.budget = decoder_budget(
+            a.lengths, getattr(a, "owner_loads", None), match_3h=getattr(a, "g540_match_3h", False)
+        )
         a.nonce = uuid.uuid4().hex
         a.d_device = a.devices[0]
         require(min(a.startup_timeout, a.timeout, a.seed) > 0, "Timeouts and seed must be positive")

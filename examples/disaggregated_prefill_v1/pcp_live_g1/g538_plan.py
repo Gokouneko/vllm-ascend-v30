@@ -49,7 +49,12 @@ def sequence(spec, *, seed_base=CONTROL_SEED, reverse_arms=False):
         and not any(spec.get(k) for k in ("g532_confirm", "g537_frequency", "graph_first"))
         and (spec["g536_mode"] == "graph" or (spec.get("g539_chunked") and spec["g536_mode"] == "eager"))
         and type(spec["budget"]) is int
-        and spec["budget"] == decoder_budget(lengths, spec.get("owner_loads") if spec.get("g540_load") else None)
+        and spec["budget"]
+        == decoder_budget(
+            lengths,
+            spec.get("owner_loads") if spec.get("g540_load") else None,
+            match_3h=spec.get("g540_match_3h", False),
+        )
         and spec["seed"] == seed_base,
         "G5.38 needs graph-only low-memory PCP4 and matched inputs with a complete single-step budget",
     )

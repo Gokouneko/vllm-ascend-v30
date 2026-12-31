@@ -145,6 +145,7 @@ class TestNight(unittest.TestCase):
             self.assertEqual(command[command.index("--owner-loads") + 1], night._csv(stage.owners))
             self.assertEqual(command[command.index("--lengths") + 1], night._csv(stage.lengths))
             self.assertEqual("--smoke" in command, stage.smoke)
+            self.assertEqual("--g540-match-3h" in command, stage.match_3h)
             self.assertEqual(command[command.index("--helper-loads") + 1], night._csv(stage.helpers))
             if stage.seed_base != night.CONTROL_SEED:
                 self.assertEqual(int(command[command.index("--seed") + 1]), stage.seed_base)
@@ -164,6 +165,7 @@ class TestNight(unittest.TestCase):
             report = dict(
                 smoke=stage.smoke,
                 seed_base=stage.seed_base,
+                g540_match_3h=stage.match_3h,
                 status="G540_SMOKE_REVIEW" if stage.smoke else "G540_REVIEW",
                 trials=stage.trials,
                 fixed_reuse=False,
@@ -275,6 +277,22 @@ class TestNight(unittest.TestCase):
             self.assertEqual(self._boundary(batch="quick", oom="quick32"), 2)
         self.assertTrue((self.args.out / "return" / "quick32" / "oom.json").exists())
         self.assertFalse((self.args.out / "return" / "impact.txt").exists())
+
+    def test_quick_3072(self):
+        (stage,) = night.BATCHES["quick3072"]
+        self.assertEqual((stage.owners, stage.helpers, stage.lengths), ((32,), (4, 5), (3072,)))
+        self.assertTrue(stage.match_3h)
+        self.assertEqual((stage.trials, stage.seed_base), (67, night.CONTROL_SEED))
+        self.args.batch = "quick3072"
+        with self.assertRaisesRegex(ValueError, "cannot wait"):
+            night.run(self.args)
+        self.assertEqual(self._boundary(batch="quick3072"), 0)
+        exported = self.args.out / "return"
+        self.assertTrue((exported / "quick3072" / "followup.json").exists())
+        self.assertEqual((exported / "impact.txt").read_text().count("39987..39992"), 1)
+        self.args.out = self.root.parent / "wrong"
+        with self.assertRaisesRegex(ValueError, "profile"):
+            self._boundary("quick3072", batch="quick3072", g540_match_3h=False)
 
     def test_quick_timeout_and_no_queue(self):
         self.args.batch = "quick"

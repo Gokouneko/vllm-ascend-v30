@@ -28,6 +28,8 @@ def memory_plan(sequence, hccl_mb):
     # Main sequence, one decode block, three per background stream and
     # seven spare. 132 also accommodates the largest reuse on a helper.
     longest = max(t["suffix"] if t.get("g538_sweep") else 4096 for t in sequence)
+    if any(t.get("g540_match_3h") for t in sequence):
+        longest = max(longest, 4096)
     main_blocks = (8192 + longest) // 128 + 1
     load = max(t["background"] for t in sequence)
     owners = sorted({t["owner"] for t in sequence})

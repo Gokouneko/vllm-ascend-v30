@@ -5,7 +5,10 @@ set -euo pipefail
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # Always default to one point. Never infer permission for the full matrix from the host clock.
 batch=quick
-if [[ "${1:-}" == "--full" ]]; then
+if [[ "${1:-}" == "--3072" ]]; then
+    batch=quick3072
+    shift
+elif [[ "${1:-}" == "--full" ]]; then
     batch=validate
     shift
 fi

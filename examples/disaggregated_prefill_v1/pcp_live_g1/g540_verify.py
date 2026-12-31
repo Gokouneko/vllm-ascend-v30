@@ -102,6 +102,8 @@ def verify(root):
         expected_cases=len(lengths) * len(loads) * len(owner_loads) * (1 if smoke else 6),
         expected_groups=1,
     )
+    if spec.get("g540_match_3h"):
+        report["g540_match_3h"] = True
     report.update(
         checkpoint=spec["g535_checkpoint"],
         memory=spec["g536_memory"],

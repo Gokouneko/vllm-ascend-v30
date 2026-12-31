@@ -233,6 +233,42 @@ class TestG540(unittest.TestCase):
                     "69988",
                 )
 
+    def test_3072_matches_three_hour_capacity_and_reverses_order(self):
+        common = (*FLAGS, *SITE, "--answer-reuse", "--owner-loads", "32")
+        short = (*common, "--helper-loads", "4,5", "--lengths", "3072")
+        old = _parse(self.root, *common, "--helper-loads", "2,4", "--lengths", "2048,3072,4096")
+        paired = _parse(self.root, *short, "--g540-match-3h")
+        plain = _parse(self.root, *short)
+        self.assertEqual((plain.budget, plain.g536_memory["owner_blocks"]), (3200, 192))
+        self.assertEqual((paired.budget, paired.g536_memory["owner_blocks"]), (4224, 200))
+        self.assertEqual(launch_g5.services(paired), launch_g5.services(old))
+        jobs = trials(vars(paired))
+        self.assertEqual((len(jobs), {t["suffix"] for t in jobs}), (67, {3072}))
+        self.assertEqual((jobs[-1]["slot"], jobs[-1]["helper_load"]), ("drain", 0))
+        old_first = {}
+        for t in trials(vars(old)):
+            if t["suffix"] == 3072 and t["helper_load"] == 4 and not t["warmup"]:
+                old_first.setdefault(t["seed"], t["slot"])
+        groups = {}
+        for t in jobs:
+            if not t["warmup"] and t["slot"] != "drain":
+                groups.setdefault((t["seed"], t["helper_load"]), {})[t["slot"]] = t
+        self.assertEqual([h for _, h in groups], [4, 5, 5, 4, 5, 4, 4, 5, 4, 5, 5, 4])
+        cases = []
+        for (seed, h), arms in groups.items():
+            first = next(iter(arms))
+            self.assertNotEqual(first, old_first[seed])
+            order = "ABBA" if first == "native1" else "BAAB"
+            cases.append(dict(iteration=seed - 39986, suffix=3072, helper_load=h, order=order, arms=arms))
+        report = dict(g540_match_3h=True, warmup=[jobs[0]], cases=cases, drain=[jobs[-1]])
+        g540_stats._check_holdout(report, 39986)
+        cases[0]["order"] = "BAAB"
+        with self.assertRaisesRegex(ValueError, "timing order"):
+            g540_stats._check_holdout(report, 39986)
+        for extra in (("--owner-loads", "24"), ("--lengths", "4096"), ("--helper-loads", "4"), ("--smoke",)):
+            with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                _parse(self.root, *short, "--g540-match-3h", *extra)
+
     def test_low_helper_sweep(self):
         base = (*FLAGS, *SITE, "--owner-loads", "24", "--lengths", "4096", "--fixed-reuse")
         smoke = _parse(self.root, *base, "--smoke", "--helper-loads", "4")

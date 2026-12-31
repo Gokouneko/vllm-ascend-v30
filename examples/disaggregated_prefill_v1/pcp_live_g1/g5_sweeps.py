@@ -28,9 +28,9 @@ def owner_sequences(owner_loads):
     return max(24, 1 + max(owner_loads or (0,)))
 
 
-def decoder_budget(lengths, owner_loads=None):
+def decoder_budget(lengths, owner_loads=None, *, match_3h=False):
     # P keeps the 8192-token prime. D only schedules the uncached suffix and decodes.
-    mixed = max(lengths) + 128
+    mixed = max(max(lengths), 4096 if match_3h else 0) + 128
     return mixed if owner_sequences(owner_loads) > 24 else max(8192, mixed)
 
 

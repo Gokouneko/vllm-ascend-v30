@@ -24,6 +24,7 @@ from g540_plan import (
     VALIDATION_BASE,
     VALIDATION_LENGTHS,
     VALIDATION_LOADS,
+    check_3072,
     check_seed,
     confirm_order,
     coverage,
@@ -437,7 +438,10 @@ def _check_holdout(report, base):
         "Wrong G5.40 holdout warmup or drain seed",
     )
     # Check the observed order, including trial indices, independently of the schedule generator.
-    lengths, loads = (VALIDATION_LENGTHS, VALIDATION_LOADS) if base == VALIDATION_BASE else ((4096,), CONFIRM_LOADS)
+    if report.get("g540_match_3h"):
+        lengths, loads = (3072,), (4, 5)
+    else:
+        lengths, loads = (VALIDATION_LENGTHS, VALIDATION_LOADS) if base == VALIDATION_BASE else ((4096,), CONFIRM_LOADS)
     expected = []
     for i in range(1, 7):
         for length in lengths if i % 2 else lengths[::-1]:
@@ -472,9 +476,13 @@ def _receipts(report):
         and report["drain_trials"] == len(report["drain"]) == report["groups_closed"] == 1,
         "Incomplete G5.40 archive",
     )
-    if report.get("seed_base") in HOLDOUT_BASES:
-        _check_holdout(report, report["seed_base"])
-    budget = decoder_budget(report["lengths"], owner_loads)
+    match_3h = report.get("g540_match_3h", False)
+    base = report.get("seed_base", CONTROL_SEED)
+    if match_3h:
+        check_3072(base, smoke, report.get("answer_reuse"), owner_loads, report["helper_loads"], report["lengths"])
+    if match_3h or base in HOLDOUT_BASES:
+        _check_holdout(report, base)
+    budget = decoder_budget(report["lengths"], owner_loads, match_3h=match_3h)
     require(report["budget"] == budget, "Wrong G5.40 decoder token budget")
     spec = dict(
         g536_mode="graph", g538_sweep=True, g535_smoke=smoke, owner_loads=owner_loads, g540_load=True, budget=budget
@@ -488,6 +496,8 @@ def _receipts(report):
             index = arm["index"]
             require(index == len(jobs), "Missing or reordered G5.40 execution")
             job = dict(index=index, owner=owner, suffix=c["suffix"], background=load, g538_sweep=True, g540_load=True)
+            if match_3h:
+                job["g540_match_3h"] = True
             graph = validate_receipt(report["execution"][index], spec, job, str(index))
             require(graph["after"][str(load + 1)]["replays"] == 31, "Missing G5.40 replay")
             jobs.append(job)

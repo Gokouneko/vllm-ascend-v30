@@ -49,9 +49,21 @@ def check_seed(seed, smoke, answer, owners, helpers, lengths):
         )
 
 
+def check_3072(seed, smoke, answer, owners, helpers, lengths):
+    require(
+        seed == CONTROL_SEED
+        and not smoke
+        and answer is True
+        and owners == [32]
+        and helpers == [4, 5]
+        and lengths == [3072],
+        "G5.40 matched 3072 requires owner 32, helpers 4,5, answer reuse and the original six seeds",
+    )
+
+
 def confirm_order(iteration, loads=CONFIRM_LOADS):
-    # Each helper load occupies each position once per ABBA/BAAB order.
-    shift = (iteration - 1) // 2
+    # Rotate every two seeds so helper order isn't locked to ABBA versus BAAB.
+    shift = ((iteration - 1) // 2) % len(loads)
     order = loads[shift:] + loads[:shift]
     return order if iteration % 2 else order[::-1]
 
@@ -86,11 +98,16 @@ def sequence(spec):
     )
     seed = spec["seed"]
     check_seed(seed, smoke, spec.get("answer_reuse"), spec.get("owner_loads"), loads, spec["lengths"])
+    match_3h = spec.get("g540_match_3h", False)
+    if match_3h:
+        check_3072(seed, smoke, spec.get("answer_reuse"), spec.get("owner_loads"), loads, spec["lengths"])
     base = g538_plan.sequence(spec, seed_base=seed, reverse_arms=seed == CONFIRM_BASES[1])
     jobs = []
 
     def add(job, n):
         index = len(jobs)
+        if match_3h:
+            job = dict(job, g540_match_3h=True)
         jobs.append(dict(job, index=index, port=spec["link_port"] + index, helper_load=n))
 
     # Rotate whole ABBA/BAAB groups plus their audit. With the three default
@@ -110,7 +127,7 @@ def sequence(spec):
         order = loads[shift:] + loads[:shift] if iteration else loads[::-1]
         if mirror:
             order.reverse()
-        if seed in HOLDOUT_BASES and iteration:
+        if (match_3h or seed in HOLDOUT_BASES) and iteration:
             order = confirm_order(iteration, loads)
         for n in order:
             for job in batch:
