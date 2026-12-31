@@ -8,13 +8,14 @@ from statistics import mean, median
 
 import g538_stats
 from g1_verify import require
-from g5_sweeps import decoder_budget
+from g5_sweeps import CONTROL_SEED, decoder_budget
+from g513_plan import ABBA, BAAB
 from g534_stats import REPEATS, TPOT
 from g536_config import decode_loads, memory_plan
 from g536_verify import validate_receipt
 from g537_stats import SLOTS, _metric
 from g540_client import HELPER_OUTPUT, HELPER_READY
-from g540_plan import LENGTHS, LOADS, coverage
+from g540_plan import CONFIRM_BASES, LENGTHS, LOADS, check_seed, confirm_order, coverage
 
 PEAK = "bg_peak_mean_ms"
 TTFT = "append_ttft_ms"
@@ -52,7 +53,7 @@ def _streams(arm, owner, count):
     return streams
 
 
-def _grid(cases, lengths, helper_loads, smoke, owner_loads=None):
+def _grid(cases, lengths, helper_loads, smoke, owner_loads, seed_base):
     require(
         all(type(n) is int and n in LENGTHS for n in lengths)
         and helper_loads
@@ -66,7 +67,9 @@ def _grid(cases, lengths, helper_loads, smoke, owner_loads=None):
     reference = None
     for n in helper_loads:
         rows = [c for c in cases if c["helper_load"] == n]
-        loads, found, _ = g538_stats._validate(rows, smoke, single_owner=not smoke, owner_loads=owner_loads)
+        loads, found, _ = g538_stats._validate(
+            rows, smoke, single_owner=not smoke, owner_loads=owner_loads, seed_base=seed_base
+        )
         require(found == list(lengths), "Incomplete G5.40 length grid")
         orders = {(c["background"], c["suffix"], c["seed"]): c["order"] for c in rows}
         require(reference is None or reference == orders, "Inconsistent G5.40 ABBA/BAAB across helper loads")
@@ -239,6 +242,7 @@ def summarize(
     owner_loads=None,
     fixed_reuse=False,
     answer_reuse=False,
+    seed_base=CONTROL_SEED,
     stream_sum=fsum,
 ):
     require(label in ("G540", "G540_SMOKE"), "Expected G5.40")
@@ -249,7 +253,8 @@ def summarize(
     for case in cases:
         _check_reuse(case, fixed_reuse, answer_reuse)
     smoke = label == "G540_SMOKE"
-    loads, different = _grid(cases, lengths, helper_loads, smoke, owner_loads)
+    check_seed(seed_base, smoke, answer_reuse, owner_loads, helper_loads, lengths)
+    loads, different = _grid(cases, lengths, helper_loads, smoke, owner_loads, seed_base)
     reasons = {"smoke_only" if smoke else "diagnostic_only"}
     result = {}
     for load in loads:
@@ -286,6 +291,7 @@ def summarize(
         cases=cases,
         fixed_reuse=fixed_reuse,
         **({"answer_reuse": True} if answer_reuse else {}),
+        **({"seed_base": seed_base} if seed_base != CONTROL_SEED else {}),
     )
 
 
@@ -294,6 +300,42 @@ def _pair(metric):
         return "-"
     ms = metric["mean_ms"]
     return f"{ms['native']:.3f}/{ms['pcp']:.3f}"
+
+
+def impact(report):
+    """Split the net saving into one append-window peak per stream and the remaining gaps."""
+    lines = [
+        "Background streams only. Positive gain means faster with PCP4. TPOT in ms/token.",
+        "Owner saving - helper cost = peak saving + other saving = net (stream-ms/token).",
+        "owner  per-helper  tokens  all TPOT local/PCP4     gain   owner saving  helper cost    peak    other      net",
+    ]
+    for load, block in report["by_background"].items():
+        for count, group in block["by_helper_load"].items():
+            for length, cell in group["by_length"].items():
+                net = cell["net_saved_stream_ms_per_token"]
+                prefix = f"{load:>5} {count:>11} {length:>7}"
+                if not net["n"]:
+                    lines.append(f"{prefix}   no matched inputs")
+                    continue
+                owner, helpers = cell["timing"], cell["helpers"]
+                o, h = int(load), 3 * int(count)
+                local, pcp = (
+                    (o * owner[TPOT]["mean_ms"][mode] + (h * helpers["tpot_ms"]["mean_ms"][mode] if h else 0)) / (o + h)
+                    for mode in ("native", "pcp")
+                )
+                saving = -o * owner[TPOT]["delta_ms"]["mean"]
+                cost = h * helpers["tpot_ms"]["delta_ms"]["mean"] if h else 0
+                split = "       -        -"
+                if owner[PEAK]["n"] == net["n"] and (not h or helpers["max_gap_ms"]["n"] == net["n"]):
+                    peak = -o * owner["bg_peak_contribution_ms"]["delta_ms"]["mean"]
+                    if h:
+                        peak -= h * helpers["max_gap_ms"]["delta_ms"]["mean"] / (HELPER_OUTPUT - 1)
+                    split = f"{peak:+8.2f} {net['mean'] - peak:+8.2f}"
+                lines.append(
+                    f"{prefix} {local:>11.3f}/{pcp:<7.3f} {100 * (local - pcp) / local:+7.2f}%"
+                    f" {saving:+14.2f} {cost:+12.2f} {split} {net['mean']:+8.2f}"
+                )
+    return "\n".join(lines)
 
 
 def table(report):
@@ -371,7 +413,28 @@ def table(report):
             f"Owner after background drain: min free={free / 2**20:.1f} MiB, "
             f"worker peak allocated={peak / 2**20:.1f} MiB"
         )
+    if report.get("seed_base") in CONFIRM_BASES:
+        base = report["seed_base"]
+        lines.extend((f"Holdout timing seeds {base + 1}..{base + 6}", impact(report)))
     return "\n".join(lines)
+
+
+def _check_holdout(report, base):
+    require(
+        all(c["seed"] == base for c in report["warmup"]) and report["drain"][0]["seed"] == base + 7,
+        "Wrong G5.40 holdout warmup or drain seed",
+    )
+    expected = [(i, h) for i in range(1, 7) for h in confirm_order(i)]
+    require(len(report["cases"]) == len(expected), "Incomplete G5.40 holdout")
+    for case, (i, h) in zip(report["cases"], expected):
+        native_first = (i % 2 == 1) != (base == CONFIRM_BASES[1])
+        slots = sorted(case["arms"], key=lambda key: case["arms"][key]["index"])
+        require(
+            (case["iteration"], case["helper_load"]) == (i, h)
+            and case["order"] == ("ABBA" if native_first else "BAAB")
+            and tuple(slots) == (*(ABBA if native_first else BAAB), "audit"),
+            "Wrong G5.40 holdout helper or timing order",
+        )
 
 
 def _receipts(report):
@@ -392,6 +455,8 @@ def _receipts(report):
         and report["drain_trials"] == len(report["drain"]) == report["groups_closed"] == 1,
         "Incomplete G5.40 archive",
     )
+    if report.get("seed_base") in CONFIRM_BASES:
+        _check_holdout(report, report["seed_base"])
     budget = decoder_budget(report["lengths"], owner_loads)
     require(report["budget"] == budget, "Wrong G5.40 decoder token budget")
     spec = dict(
@@ -455,6 +520,7 @@ def review(report):
         owner_loads=report.get("owner_loads"),
         fixed_reuse=fixed,
         answer_reuse=answer,
+        seed_base=report.get("seed_base", CONTROL_SEED),
     )
     rebuilt = summarize(report["cases"], label, **options)
     if report["by_background"] != rebuilt["by_background"]:
@@ -477,4 +543,8 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("summary", type=Path, help="Decompressed G5.40 summary.json")
-    print(review(json.loads(parser.parse_args().summary.read_bytes())))
+    parser.add_argument("--impact", action="store_true", help="Show the combined background TPOT and peak breakdown")
+    args = parser.parse_args()
+    data = json.loads(args.summary.read_bytes())
+    checked = review(data)
+    print(impact(data) if args.impact else checked)

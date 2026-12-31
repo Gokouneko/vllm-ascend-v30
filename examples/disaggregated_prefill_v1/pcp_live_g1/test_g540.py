@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from collections import Counter
 from contextlib import redirect_stderr, redirect_stdout
-from itertools import product
+from itertools import permutations, product
 from pathlib import Path
 from unittest.mock import patch
 
@@ -143,6 +143,42 @@ class TestG540(unittest.TestCase):
         for a, b in product((4, 5, 6, 8), repeat=2):
             if a < b:
                 self.assertEqual(sum(row.index(a) < row.index(b) for row in orders.values()), 3)
+
+    def test_confirm5_schedule_and_archived_order(self):
+        flags = (*FLAGS, *SITE, "--owner-loads", "24", "--lengths", "4096", "--helper-loads", "4,5,6")
+        baseline = _parse(self.root, *flags, "--answer-reuse")
+        shards = Counter()
+        for seed in (49986, 59988):
+            args = _parse(self.root, *flags, "--answer-reuse", "--seed", str(seed))
+            self.assertEqual(args.g536_memory, baseline.g536_memory)
+            jobs = trials(vars(args))
+            self.assertEqual((len(jobs), jobs[0]["seed"], jobs[-1]["seed"]), (100, seed, seed + 7))
+            groups = {}
+            for job in jobs:
+                if not job["warmup"] and job["slot"] != "drain":
+                    groups.setdefault((job["seed"], job["helper_load"]), {})[job["slot"]] = job
+            orders, cases = {}, []
+            for (key, h), arms in groups.items():
+                orders.setdefault(key, []).append(h)
+                order = "ABBA" if next(iter(arms)) == "native1" else "BAAB"
+                self.assertEqual(order == "ABBA", (key % 2 == 1) == (seed == 49986))
+                cases.append(dict(iteration=key - seed, helper_load=h, order=order, arms=arms))
+            self.assertEqual(sorted(orders), list(range(seed + 1, seed + 7)))
+            self.assertEqual(set(map(tuple, orders.values())), set(permutations([4, 5, 6])))
+            shards.update(key % 4 for key in orders)
+            report = dict(warmup=[jobs[0]], drain=[jobs[-1]], cases=cases)
+            g540_stats._check_holdout(report, seed)
+            cases[0], cases[1] = cases[1], cases[0]
+            with self.assertRaisesRegex(ValueError, "timing order"):
+                g540_stats._check_holdout(report, seed)
+        self.assertEqual(shards, {i: 3 for i in range(4)})
+        for extra in (
+            ("--seed", "49986"),
+            ("--answer-reuse", "--seed", "49985"),
+            ("--answer-reuse", "--seed", "49986", "--smoke"),
+        ):
+            with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                _parse(self.root, *flags, *extra)
 
     def test_low_helper_sweep(self):
         base = (*FLAGS, *SITE, "--owner-loads", "24", "--lengths", "4096", "--fixed-reuse")

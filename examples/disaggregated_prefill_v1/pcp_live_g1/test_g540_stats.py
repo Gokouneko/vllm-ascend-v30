@@ -5,7 +5,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from g540_stats import TPOT, _legacy_sum, reuse_breakdown, review, summarize, table
+from g540_stats import TPOT, _legacy_sum, impact, reuse_breakdown, review, summarize, table
 from test_g538_stats import _cases, _timing
 
 HELPERS = (0, 1, 4)
@@ -78,6 +78,17 @@ class TestG540Stats(unittest.TestCase):
         cases[0]["arms"]["pcp2"]["reuse_leaked"] = True
         cases[1]["arms"]["native1"]["reuse_leaked"] = True
         self.assertEqual(reuse_breakdown(cases), dict(different=1, both=1, leaked=1, matched=1))
+
+    def test_weighted_impact_and_missing_helper_gap(self):
+        cases = _cases540()
+        lines = impact(_report(cases)).splitlines()
+        self.assertEqual(lines[3].split()[3:5], ["10.000/8.000", "+20.00%"])
+        self.assertEqual(
+            lines[5].split()[3:], ["17.500/18.500", "-5.71%", "+8.00", "+24.00", "-0.57", "-15.43", "-16.00"]
+        )
+        row = next(c for c in cases if c["helper_load"] == 4)
+        row["arms"]["pcp1"]["helper_streams"][0]["max_gap_ms"] = None
+        self.assertEqual(impact(_report(cases)).splitlines()[5].split()[-3:], ["-", "-", "-16.00"])
 
     def test_assistant_cost_can_reverse_the_decision(self):
         report = _report(_cases540())

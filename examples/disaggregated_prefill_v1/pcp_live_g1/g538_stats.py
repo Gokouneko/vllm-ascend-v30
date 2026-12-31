@@ -19,11 +19,11 @@ BASE = (TPOT, "append_ttft_ms", "warm_ms", "warm_plus_ttft_ms", "mixed_ms", "exc
 WINDOWS = ("bg_peak_mean_ms", "bg_peak_contribution_ms", "bg_other_contribution_ms", PRE, "bg_post_mean_ms")
 
 
-def _validate(cases, smoke, *, four_streams=False, single_owner=False, owner_loads=None):
+def _validate(cases, smoke, *, four_streams=False, single_owner=False, owner_loads=None, seed_base=CONTROL_SEED):
     lengths = sorted({c["suffix"] for c in cases})
     owners = sorted({c["owner"] for c in cases})
     loads = decode_loads(smoke or four_streams, owner_loads)
-    seeds = range(CONTROL_SEED + 1, CONTROL_SEED + (2 if smoke else 7))
+    seeds = range(seed_base + 1, seed_base + (2 if smoke else 7))
     require(
         lengths
         and set(lengths) <= set(MOE_LENGTHS)
@@ -35,7 +35,7 @@ def _validate(cases, smoke, *, four_streams=False, single_owner=False, owner_loa
     for c in cases:
         require(
             all(type(c[k]) is int for k in ("suffix", "iteration", "seed", "background"))
-            and c["seed"] == CONTROL_SEED + c["iteration"]
+            and c["seed"] == seed_base + c["iteration"]
             and c["order"] in ("ABBA", "BAAB")
             and set(c["arms"]) == {*SLOTS, "audit"}
             and set(c["comparisons"]) == {f"{a}_vs_{b}" for a, b in PAIRS},

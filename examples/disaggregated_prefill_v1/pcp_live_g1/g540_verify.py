@@ -96,6 +96,7 @@ def verify(root):
             owner_loads=owner_loads,
             fixed_reuse=spec.get("fixed_reuse", False),
             answer_reuse=spec.get("answer_reuse", False),
+            seed_base=spec["seed"],
         ),
         case_details=_details,
         expected_cases=len(lengths) * len(loads) * len(owner_loads) * (1 if smoke else 6),

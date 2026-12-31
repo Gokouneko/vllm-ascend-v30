@@ -5,6 +5,7 @@ from itertools import groupby
 
 import g538_plan
 from g1_verify import require
+from g5_sweeps import CONTROL_SEED
 
 LENGTHS = (2048, 3072, 4096, 6144)
 # The short wake has completed before the helper starts its own streams.
@@ -14,6 +15,30 @@ DEFAULT_HELPER_LOADS = (0, 4, 16)
 # G5.41 light-load reference and the two owner loads exercised with a real
 # 2048-token append. Neither higher load is a measured saturation point.
 DEFAULT_OWNER_LOADS = (2, 24, 32)
+# Across these two sets of six new prompts each of four record shards appears three times.
+CONFIRM_BASES = (49986, 59988)
+CONFIRM_LOADS = (4, 5, 6)
+
+
+def check_seed(seed, smoke, answer, owners, helpers, lengths):
+    if seed != CONTROL_SEED:
+        require(
+            type(seed) is int
+            and seed in CONFIRM_BASES
+            and not smoke
+            and answer is True
+            and owners == [24]
+            and tuple(helpers) == CONFIRM_LOADS
+            and lengths == [4096],
+            "G5.40 holdouts require answer reuse, owner 24, helpers 4,5,6 and 4096 tokens",
+        )
+
+
+def confirm_order(iteration):
+    # Each helper load occupies each position once per ABBA/BAAB order.
+    shift = (iteration - 1) // 2
+    order = CONFIRM_LOADS[shift:] + CONFIRM_LOADS[:shift]
+    return order if iteration % 2 else order[::-1]
 
 
 def coverage(lengths, owner_loads, helper_loads):
@@ -44,7 +69,9 @@ def sequence(spec):
         and loads == sorted(set(loads)),
         f"G5.40 requires the last owner, lengths from {LENGTHS} and increasing per-helper loads from {LOADS}",
     )
-    base = g538_plan.sequence(spec)
+    seed = spec["seed"]
+    check_seed(seed, smoke, spec.get("answer_reuse"), spec.get("owner_loads"), loads, spec["lengths"])
+    base = g538_plan.sequence(spec, seed_base=seed, reverse_arms=seed == CONFIRM_BASES[1])
     jobs = []
 
     def add(job, n):
@@ -68,6 +95,8 @@ def sequence(spec):
         order = loads[shift:] + loads[:shift] if iteration else loads[::-1]
         if mirror:
             order.reverse()
+        if seed in CONFIRM_BASES and iteration:
+            order = confirm_order(iteration)
         for n in order:
             for job in batch:
                 add(job, n)

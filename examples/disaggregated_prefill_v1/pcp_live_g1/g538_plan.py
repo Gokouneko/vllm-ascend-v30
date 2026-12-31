@@ -28,7 +28,7 @@ def model_len(lengths):
     return max(MAX_LEN, 8192 + max(lengths) + 256)
 
 
-def sequence(spec):
+def sequence(spec, *, seed_base=CONTROL_SEED, reverse_arms=False):
     lengths = spec["lengths"]
     check_retrieval(spec, "g520", rules=rules(lengths), lengths=lengths)
     smoke = spec.get("g535_smoke", False)
@@ -50,7 +50,7 @@ def sequence(spec):
         and (spec["g536_mode"] == "graph" or (spec.get("g539_chunked") and spec["g536_mode"] == "eager"))
         and type(spec["budget"]) is int
         and spec["budget"] == decoder_budget(lengths, spec.get("owner_loads") if spec.get("g540_load") else None)
-        and spec["seed"] == CONTROL_SEED,
+        and spec["seed"] == seed_base,
         "G5.38 needs graph-only low-memory PCP4 and matched inputs with a complete single-step budget",
     )
     jobs = []
@@ -99,7 +99,7 @@ def sequence(spec):
             for length in order if not owner else order[::-1]:
                 j = owner + lengths.index(length)
                 for load in loads if (j + (i > 3)) % 2 == 0 else loads[::-1]:
-                    slots = ABBA if (i + j + loads.index(load)) % 2 else BAAB
+                    slots = ABBA if (i + j + loads.index(load) + reverse_arms) % 2 else BAAB
                     for slot in (*slots, "audit"):
                         add(case, i, length, load, slot)
     add(owners[0], 7, lengths[0], loads[0], "drain")

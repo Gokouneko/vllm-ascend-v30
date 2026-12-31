@@ -141,6 +141,10 @@ class TestNight(unittest.TestCase):
         def launch(command, env, **kwargs):
             stage = next(stages)
             self.assertEqual(command[command.index("--helper-loads") + 1], night._csv(stage.helpers))
+            if stage.seed_base != night.CONTROL_SEED:
+                self.assertEqual(int(command[command.index("--seed") + 1]), stage.seed_base)
+            else:
+                self.assertNotIn("--seed", command)
             self.assertIn("--answer-reuse", command)
             self.assertNotIn("--fixed-reuse", command)
             root = Path(env["OUT"])
@@ -151,6 +155,7 @@ class TestNight(unittest.TestCase):
             helpers = {str(n): dict(by_length={"4096": cell}) for n in stage.helpers}
             report = dict(
                 smoke=stage.smoke,
+                seed_base=stage.seed_base,
                 status="G540_SMOKE_REVIEW" if stage.smoke else "G540_REVIEW",
                 trials=stage.trials,
                 fixed_reuse=False,
@@ -190,6 +195,18 @@ class TestNight(unittest.TestCase):
         self.assertEqual(stages[-1].helpers, (4, 5, 6, 8))
         self._boundary(batch="boundary5")
         self.assertTrue((self.args.out / "return" / "boundary5" / "review.txt").is_file())
+
+    def test_confirm5_uses_distinct_inputs(self):
+        stages = night.BATCHES["confirm5"]
+        self.assertEqual(
+            [(s.seed_base, s.trials, s.helpers) for s in stages], [(49986, 100, (4, 5, 6)), (59988, 100, (4, 5, 6))]
+        )
+        self._boundary(batch="confirm5")
+        for stage in stages:
+            self.assertTrue((self.args.out / "return" / stage.name / "followup.json").is_file())
+        self.args.out = self.root.parent / "bad-seed"
+        with self.assertRaisesRegex(ValueError, "profile"):
+            self._boundary(stages[0].name, batch="confirm5", seed_base=night.CONTROL_SEED)
 
     def test_boundary_stops_after_calibration_failure(self):
         for name, turn, updates in (

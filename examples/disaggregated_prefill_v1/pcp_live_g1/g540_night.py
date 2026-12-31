@@ -16,6 +16,8 @@ import g540_protocols
 import g540_stats
 import g540_status
 from g1_verify import require
+from g5_sweeps import CONTROL_SEED
+from g540_plan import CONFIRM_BASES, CONFIRM_LOADS
 
 HERE = Path(__file__).resolve().parent
 
@@ -32,6 +34,7 @@ class Stage:
     lengths: tuple = (4096,)
     reuse: str = "fixed"
     smoke: bool = False
+    seed_base: int = CONTROL_SEED
 
     @property
     def trials(self):
@@ -48,6 +51,7 @@ class Stage:
             _csv(self.helpers),
             "--lengths",
             _csv(self.lengths),
+            *(["--seed", str(self.seed_base)] if self.seed_base != CONTROL_SEED else []),
             *([] if self.reuse == "conversation" else [f"--{self.reuse}-reuse"]),
             *(["--smoke"] if self.smoke else []),
         ]
@@ -69,6 +73,9 @@ BATCHES = {
     "all": CONTROLS + MATRIX,
     "boundary": BOUNDARY,
     "boundary5": (*BOUNDARY[:2], Stage("boundary5", helpers=(4, 5, 6, 8), reuse="answer")),
+    "confirm5": tuple(
+        Stage(f"confirm5-{seed}", helpers=CONFIRM_LOADS, reuse="answer", seed_base=seed) for seed in CONFIRM_BASES
+    ),
 }
 
 
@@ -137,6 +144,7 @@ def verify(root, stage, rc):
     require(
         report["status"] == ("G540_SMOKE_REVIEW" if stage.smoke else "G540_REVIEW")
         and report["trials"] == stage.trials
+        and report.get("seed_base", CONTROL_SEED) == stage.seed_base
         and report["smoke"] is stage.smoke
         and report.get("fixed_reuse", False) is (stage.reuse == "fixed")
         and report.get("answer_reuse", False) is (stage.reuse == "answer")
@@ -165,10 +173,11 @@ def verify(root, stage, rc):
     for path in [*files, root / "review.txt"]:
         shutil.copyfile(path, export / path.name)
     print(g540_status.status(root)[0], flush=True)
-    if stage in BOUNDARY[:2]:
+    if stage in BOUNDARY[:2] or stage.seed_base in CONFIRM_BASES:
         # Preserve wrong-answer diagnostics even when this stops the queue.
         details = g540_followup.inspect(root)
         (export / "followup.json").write_text(json.dumps(details, indent=2) + "\n")
+    if stage in BOUNDARY[:2]:
         seeds = 1 if stage.smoke else 6
         block = report["by_background"][str(stage.owners[0])]["by_helper_load"][str(stage.helpers[0])]
         cell = block["by_length"][str(stage.lengths[0])]
