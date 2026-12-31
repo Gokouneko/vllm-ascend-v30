@@ -18,9 +18,24 @@ DEFAULT_OWNER_LOADS = (2, 24, 32)
 # Across these two sets of six new prompts each of four record shards appears three times.
 CONFIRM_BASES = (49986, 59988)
 CONFIRM_LOADS = (4, 5, 6)
+VALIDATION_BASE = 69988
+VALIDATION_LOADS = (2, 4, 5)
+VALIDATION_LENGTHS = (3072, 4096)
+HOLDOUT_BASES = (*CONFIRM_BASES, VALIDATION_BASE)
 
 
 def check_seed(seed, smoke, answer, owners, helpers, lengths):
+    if seed == VALIDATION_BASE:
+        require(
+            type(seed) is int
+            and not smoke
+            and answer is True
+            and owners in ([24], [32])
+            and tuple(helpers) == VALIDATION_LOADS
+            and tuple(lengths) == VALIDATION_LENGTHS,
+            "G5.40 validation needs one owner load (24 or 32), helpers 2,4,5 and both 3072,4096 with answer reuse",
+        )
+        return
     if seed != CONTROL_SEED:
         require(
             type(seed) is int
@@ -34,10 +49,10 @@ def check_seed(seed, smoke, answer, owners, helpers, lengths):
         )
 
 
-def confirm_order(iteration):
+def confirm_order(iteration, loads=CONFIRM_LOADS):
     # Each helper load occupies each position once per ABBA/BAAB order.
     shift = (iteration - 1) // 2
-    order = CONFIRM_LOADS[shift:] + CONFIRM_LOADS[:shift]
+    order = loads[shift:] + loads[:shift]
     return order if iteration % 2 else order[::-1]
 
 
@@ -95,8 +110,8 @@ def sequence(spec):
         order = loads[shift:] + loads[:shift] if iteration else loads[::-1]
         if mirror:
             order.reverse()
-        if seed in CONFIRM_BASES and iteration:
-            order = confirm_order(iteration)
+        if seed in HOLDOUT_BASES and iteration:
+            order = confirm_order(iteration, loads)
         for n in order:
             for job in batch:
                 add(job, n)

@@ -15,7 +15,19 @@ from g536_config import decode_loads, memory_plan
 from g536_verify import validate_receipt
 from g537_stats import SLOTS, _metric
 from g540_client import HELPER_OUTPUT, HELPER_READY
-from g540_plan import CONFIRM_BASES, LENGTHS, LOADS, check_seed, confirm_order, coverage
+from g540_plan import (
+    CONFIRM_BASES,
+    CONFIRM_LOADS,
+    HOLDOUT_BASES,
+    LENGTHS,
+    LOADS,
+    VALIDATION_BASE,
+    VALIDATION_LENGTHS,
+    VALIDATION_LOADS,
+    check_seed,
+    confirm_order,
+    coverage,
+)
 
 PEAK = "bg_peak_mean_ms"
 TTFT = "append_ttft_ms"
@@ -413,7 +425,7 @@ def table(report):
             f"Owner after background drain: min free={free / 2**20:.1f} MiB, "
             f"worker peak allocated={peak / 2**20:.1f} MiB"
         )
-    if report.get("seed_base") in CONFIRM_BASES:
+    if report.get("seed_base") in HOLDOUT_BASES:
         base = report["seed_base"]
         lines.extend((f"Holdout timing seeds {base + 1}..{base + 6}", impact(report)))
     return "\n".join(lines)
@@ -424,13 +436,18 @@ def _check_holdout(report, base):
         all(c["seed"] == base for c in report["warmup"]) and report["drain"][0]["seed"] == base + 7,
         "Wrong G5.40 holdout warmup or drain seed",
     )
-    expected = [(i, h) for i in range(1, 7) for h in confirm_order(i)]
+    # Check the observed order, including trial indices, independently of the schedule generator.
+    lengths, loads = (VALIDATION_LENGTHS, VALIDATION_LOADS) if base == VALIDATION_BASE else ((4096,), CONFIRM_LOADS)
+    expected = []
+    for i in range(1, 7):
+        for length in lengths if i % 2 else lengths[::-1]:
+            expected.extend((i, length, h) for h in confirm_order(i, loads))
     require(len(report["cases"]) == len(expected), "Incomplete G5.40 holdout")
-    for case, (i, h) in zip(report["cases"], expected):
-        native_first = (i % 2 == 1) != (base == CONFIRM_BASES[1])
+    for case, (i, length, h) in zip(report["cases"], expected):
+        native_first = ((i + lengths.index(length)) % 2 == 1) != (base == CONFIRM_BASES[1])
         slots = sorted(case["arms"], key=lambda key: case["arms"][key]["index"])
         require(
-            (case["iteration"], case["helper_load"]) == (i, h)
+            (case["iteration"], case["suffix"], case["helper_load"]) == (i, length, h)
             and case["order"] == ("ABBA" if native_first else "BAAB")
             and tuple(slots) == (*(ABBA if native_first else BAAB), "audit"),
             "Wrong G5.40 holdout helper or timing order",
@@ -455,7 +472,7 @@ def _receipts(report):
         and report["drain_trials"] == len(report["drain"]) == report["groups_closed"] == 1,
         "Incomplete G5.40 archive",
     )
-    if report.get("seed_base") in CONFIRM_BASES:
+    if report.get("seed_base") in HOLDOUT_BASES:
         _check_holdout(report, report["seed_base"])
     budget = decoder_budget(report["lengths"], owner_loads)
     require(report["budget"] == budget, "Wrong G5.40 decoder token budget")

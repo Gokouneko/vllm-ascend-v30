@@ -136,7 +136,7 @@ class TestNight(unittest.TestCase):
     def _boundary(self, name=None, turn=None, *, batch="boundary", oom=None, **updates):
         self.args.after = None
         self.args.batch = batch
-        stages = iter(s for s in night.BATCHES[batch] if not (oom == "smoke32" and s.name == "lengths32"))
+        stages = iter(s for s in night.BATCHES[batch] if not (oom == "smoke32" and not s.smoke and s.owners == (32,)))
 
         def launch(command, env, **kwargs):
             stage = next(stages)
@@ -259,6 +259,24 @@ class TestNight(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "calibration"):
             self._boundary("smoke32", "append", batch="3h", both_correct=1)
         self.assertFalse((self.args.out / "lengths32").exists())
+
+    def test_validation_queue_and_oom(self):
+        stages = night.BATCHES["validate"]
+        self.assertEqual([s.trials for s in stages], [9, 199, 199])
+        self.assertEqual([s.owners for s in stages], [(32,), (32,), (24,)])
+        self.assertEqual(stages[0], night.SMOKE32)
+        for s in stages[1:]:
+            self.assertEqual((s.helpers, s.lengths, s.seed_base), ((2, 4, 5), (3072, 4096), 69988))
+        self.assertEqual(self._boundary(batch="validate"), 0)
+        exported = self.args.out / "return"
+        self.assertEqual((exported / "impact.txt").read_text().count("69989..69994"), 2)
+        for stage in stages:
+            self.assertTrue((exported / stage.name / "followup.json").exists())
+        self.args.out = self.root.parent / "partial"
+        with patch("g540_night.os.killpg", side_effect=ProcessLookupError):
+            self.assertEqual(self._boundary(batch="validate", oom="smoke32"), 2)
+        self.assertFalse((self.args.out / "validate32").exists())
+        self.assertTrue((self.args.out / "return" / "validate24" / "review.txt").exists())
 
     def test_oom_rejects_unrelated_failures_and_live_processes(self):
         root = self.args.out

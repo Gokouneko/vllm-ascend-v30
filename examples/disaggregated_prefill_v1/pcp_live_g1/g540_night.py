@@ -17,7 +17,7 @@ import g540_stats
 import g540_status
 from g1_verify import require
 from g5_sweeps import CONTROL_SEED
-from g540_plan import CONFIRM_BASES, CONFIRM_LOADS
+from g540_plan import CONFIRM_BASES, CONFIRM_LOADS, VALIDATION_BASE, VALIDATION_LENGTHS, VALIDATION_LOADS
 
 HERE = Path(__file__).resolve().parent
 
@@ -75,10 +75,15 @@ SWEEPS = tuple(Stage(f"lengths{owner}", (owner,), (2, 4, 5), (2048, 3072, 4096),
 # Reduce the grid, keeping every remaining comparison at six seeds and two paired repeats.
 SHORT_SWEEPS = tuple(replace(stage, helpers=(2, 4)) for stage in SWEEPS)
 SHORT_SMOKE32 = replace(SMOKE32, helpers=(max(SHORT_SWEEPS[0].helpers),))
+VALIDATION = tuple(
+    Stage(f"validate{owner}", (owner,), VALIDATION_LOADS, VALIDATION_LENGTHS, reuse="answer", seed_base=VALIDATION_BASE)
+    for owner in (32, 24)
+)
 UNIFIED_BATCHES = {
     "unified": (SMOKE32, *SWEEPS, *CONFIRM5),
     # The second holdout swaps ABBA and BAAB relative to the original 4096-token cases.
     "3h": (SHORT_SMOKE32, *SHORT_SWEEPS, CONFIRM5[1]),
+    "validate": (SMOKE32, *VALIDATION),
 }
 BATCHES = {
     "controls": CONTROLS,

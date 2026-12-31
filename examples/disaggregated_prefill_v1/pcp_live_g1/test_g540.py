@@ -162,7 +162,7 @@ class TestG540(unittest.TestCase):
                 orders.setdefault(key, []).append(h)
                 order = "ABBA" if next(iter(arms)) == "native1" else "BAAB"
                 self.assertEqual(order == "ABBA", (key % 2 == 1) == (seed == 49986))
-                cases.append(dict(iteration=key - seed, helper_load=h, order=order, arms=arms))
+                cases.append(dict(iteration=key - seed, suffix=4096, helper_load=h, order=order, arms=arms))
             self.assertEqual(sorted(orders), list(range(seed + 1, seed + 7)))
             self.assertEqual(set(map(tuple, orders.values())), set(permutations([4, 5, 6])))
             shards.update(key % 4 for key in orders)
@@ -179,6 +179,59 @@ class TestG540(unittest.TestCase):
         ):
             with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
                 _parse(self.root, *flags, *extra)
+
+    def test_validation_grid_reverses_three_hour_arm_order(self):
+        base = (*FLAGS, *SITE, "--answer-reuse")
+        for load in ("32", "24"):
+            flags = (*base, "--owner-loads", load)
+            old = _parse(self.root, *flags, "--helper-loads", "2,4", "--lengths", "2048,3072,4096")
+            new = _parse(self.root, *flags, "--helper-loads", "2,4,5", "--lengths", "3072,4096", "--seed", "69988")
+            # The base seed is also passed to vLLM at startup.
+            with patch.object(new, "seed", old.seed):
+                self.assertEqual(launch_g5.services(new), launch_g5.services(old))
+            self.assertEqual(new.g536_memory, old.g536_memory)
+            first = {}
+            for t in trials(vars(old)):
+                if not t["warmup"] and t["slot"] != "drain":
+                    first.setdefault((t["iteration"], t["suffix"]), t["slot"])
+            jobs = trials(vars(new))
+            self.assertEqual(len(jobs), 199)
+            groups = {}
+            for t in jobs:
+                if not t["warmup"] and t["slot"] != "drain":
+                    self.assertEqual(t["seed"], 69988 + t["iteration"])
+                    groups.setdefault((t["iteration"], t["suffix"], t["helper_load"]), {})[t["slot"]] = t
+            cases, orders = [], {}
+            for (i, u, h), arms in groups.items():
+                self.assertNotEqual(first[i, u], next(iter(arms)))
+                orders.setdefault((i, u), []).append(h)
+                order = "ABBA" if next(iter(arms)) == "native1" else "BAAB"
+                cases.append(dict(iteration=i, suffix=u, helper_load=h, order=order, arms=arms))
+            for u in (3072, 4096):
+                self.assertEqual({tuple(orders[i, u]) for i in range(1, 7)}, set(permutations([2, 4, 5])))
+            report = dict(warmup=[jobs[0]], drain=[jobs[-1]], cases=cases)
+            g540_stats._check_holdout(report, 69988)
+            cases[0]["suffix"] = 4096
+            with self.assertRaisesRegex(ValueError, "timing order"):
+                g540_stats._check_holdout(report, 69988)
+        for load, helpers, lengths in (
+            ("24,32", "2,4,5", "3072,4096"),
+            ("32", "2,4", "3072,4096"),
+            ("24", "2,4,5", "4096"),
+        ):
+            with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                _parse(
+                    self.root,
+                    *base,
+                    "--owner-loads",
+                    load,
+                    "--helper-loads",
+                    helpers,
+                    "--lengths",
+                    lengths,
+                    "--seed",
+                    "69988",
+                )
 
     def test_low_helper_sweep(self):
         base = (*FLAGS, *SITE, "--owner-loads", "24", "--lengths", "4096", "--fixed-reuse")
