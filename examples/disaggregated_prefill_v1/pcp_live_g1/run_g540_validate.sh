@@ -8,6 +8,12 @@ batch=quick
 if [[ "${1:-}" == "--3072" ]]; then
     batch=quick3072
     shift
+elif [[ "${1:-}" == "--8192" ]]; then
+    batch=quick8192
+    shift
+elif [[ "${1:-}" == "--8192-32" ]]; then
+    batch=quick8192-32
+    shift
 elif [[ "${1:-}" == "--full" ]]; then
     batch=validate
     shift

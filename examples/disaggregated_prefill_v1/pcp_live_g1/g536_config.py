@@ -12,6 +12,13 @@ HCCL_MB = 80
 BLOCK_BYTES = 128 * MOE.kv_bytes_per_token
 
 
+def record_owner_capacity(spec):
+    # Also sample long single-step appends with a small background batch.
+    return owner_sequences(spec.get("owner_loads")) > 24 or (
+        spec.get("g540_load") is True and 8192 in spec.get("lengths", ())
+    )
+
+
 def valid_memory_snapshot(mem):
     return (
         isinstance(mem, dict)

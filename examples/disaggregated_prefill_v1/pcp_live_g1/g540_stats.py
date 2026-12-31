@@ -14,6 +14,7 @@ from g534_stats import REPEATS, TPOT
 from g536_config import decode_loads, memory_plan
 from g536_verify import validate_receipt
 from g537_stats import SLOTS, _metric
+from g538_plan import model_len
 from g540_client import HELPER_OUTPUT, HELPER_READY
 from g540_plan import (
     CONFIRM_BASES,
@@ -476,7 +477,9 @@ def _check_holdout(report, base):
         "Wrong G5.40 holdout warmup or drain seed",
     )
     # Check the observed order, including trial indices, independently of the schedule generator.
-    if report.get("g540_match_3h"):
+    if report.get("lengths") == [8192]:
+        lengths, loads = (8192,), tuple(report["helper_loads"])
+    elif report.get("g540_match_3h"):
         lengths, loads = (3072,), (4, 5)
     else:
         lengths, loads = (VALIDATION_LENGTHS, VALIDATION_LOADS) if base == VALIDATION_BASE else ((4096,), CONFIRM_LOADS)
@@ -518,12 +521,24 @@ def _receipts(report):
     base = report.get("seed_base", CONTROL_SEED)
     if match_3h:
         check_3072(base, smoke, report.get("answer_reuse"), owner_loads, report["helper_loads"], report["lengths"])
-    if match_3h or base in HOLDOUT_BASES:
+    if 8192 in report["lengths"]:
+        require(
+            report.get("max_model_len") == report["checkpoint"].get("checked_max_len") == model_len(report["lengths"]),
+            "Missing G5.40 long-context capacity check",
+        )
+    long_pair = report["lengths"] == [8192] and len(owner_loads) == 1 and len(report["helper_loads"]) == 2
+    if match_3h or base in HOLDOUT_BASES or (long_pair and not smoke):
         _check_holdout(report, base)
     budget = decoder_budget(report["lengths"], owner_loads, match_3h=match_3h)
     require(report["budget"] == budget, "Wrong G5.40 decoder token budget")
     spec = dict(
-        g536_mode="graph", g538_sweep=True, g535_smoke=smoke, owner_loads=owner_loads, g540_load=True, budget=budget
+        g536_mode="graph",
+        g538_sweep=True,
+        g535_smoke=smoke,
+        owner_loads=owner_loads,
+        g540_load=True,
+        budget=budget,
+        lengths=report["lengths"],
     )
     jobs = []
     for c in (*report["warmup"], *report["cases"], *report["drain"]):

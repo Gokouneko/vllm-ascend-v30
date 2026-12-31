@@ -21,6 +21,7 @@ from g536_config import (
     four_streams_only,
     kv_bytes,
     memory_plan,
+    record_owner_capacity,
     valid_memory_snapshot,
 )
 
@@ -35,7 +36,7 @@ def validate_receipt(row, spec, trial, name):
     graph = mode == "graph"
     sizes = capture_sizes(four_streams_only(spec), spec.get("owner_loads"))
     sequences = owner_sequences(spec.get("owner_loads"))
-    if sequences > 24:
+    if record_owner_capacity(spec):
         require(
             graph
             and spec.get("g540_load") is True

@@ -5,9 +5,9 @@ from itertools import groupby
 
 import g538_plan
 from g1_verify import require
-from g5_sweeps import CONTROL_SEED
+from g5_sweeps import CONTROL_SEED, MOE_LENGTHS
 
-LENGTHS = (2048, 3072, 4096, 6144)
+LENGTHS = MOE_LENGTHS
 # The short wake has completed before the helper starts its own streams.
 # The external PCP shard uses no additional vLLM sequence slot on that D.
 LOADS = (0, 1, 2, 4, 5, 6, 8, 16, 24)
@@ -127,7 +127,7 @@ def sequence(spec):
         order = loads[shift:] + loads[:shift] if iteration else loads[::-1]
         if mirror:
             order.reverse()
-        if (match_3h or seed in HOLDOUT_BASES) and iteration:
+        if (match_3h or seed in HOLDOUT_BASES or (spec["lengths"] == [8192] and len(loads) == 2)) and iteration:
             order = confirm_order(iteration, loads)
         for n in order:
             for job in batch:

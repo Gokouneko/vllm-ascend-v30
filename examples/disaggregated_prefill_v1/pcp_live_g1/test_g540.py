@@ -515,6 +515,41 @@ class TestG540(unittest.TestCase):
             report["cases"][0]["arms"]["native1"]["reuse_prompt_sha256"] = "f" * 64
             g540_stats.review(report)
 
+    def test_8192_profiles(self):
+        flags = (*FLAGS, *SITE, "--answer-reuse", "--lengths", "8192")
+        for load, helpers, blocks in ((4, "1,2", 148), (32, "4,5", 232)):
+            args = _parse(self.root, *flags, "--owner-loads", str(load), "--helper-loads", helpers)
+            jobs = trials(vars(args))
+            self.assertEqual((len(jobs), args.budget, args.g538_max_len), (67, 8320, 16640))
+            self.assertEqual((args.g536_memory["owner_blocks"], args.g536_memory["helper_blocks"]), (blocks, 132))
+            self.assertEqual({t["suffix"] for t in jobs}, {8192})
+            self.assertEqual([t["index"] for t in jobs], list(range(67)))
+            a, b = args.helper_loads
+            self.assertEqual([t["helper_load"] for t in jobs[6:-1:5]], [a, b, b, a, b, a, a, b, a, b, b, a])
+            self.assertEqual([t["slot"] for t in jobs[6:-1:5]], ["native1", "native1", "pcp1", "pcp1"] * 3)
+            self.assertTrue(all(resolve(topology(vars(args)), t, 8192).shard == 2048 for t in jobs if t["mode"] == "C"))
+            if load == 4:
+                baseline = _parse(self.root, *test_g538.FLAGS, *SITE, "--four-streams", "--lengths", "8192")
+                self.assertEqual(launch_g5.services(args), launch_g5.services(baseline))
+
+    def test_8192_busy_helpers_replay(self):
+        report = replay(self.root, "--owner-loads", "4", "--lengths", "8192", "--helper-loads", "1,2", "--answer-reuse")
+        self.assertEqual((report["trials"], report["timing_trials"], report["audit_trials"]), (67, 48, 12))
+        self.assertIn("Owner after background drain", g540_stats.review(report))
+        self.assertEqual(len(g540_stats.seed_impact(report).splitlines()), 15)
+        for row in report["execution"]:
+            self.assertEqual((row["mixed_tokens"], row["captured"], row["max_num_seqs"]), (8196, [4, 5], 24))
+        for case in report["cases"]:
+            for arm in case["arms"].values():
+                self.assertEqual(arm["readback"]["reuse_hit"], 16384)
+                self.assertEqual(len(arm["helper_streams"]), 3 * case["helper_load"])
+        with self.assertRaisesRegex(ValueError, "long-context"):
+            g540_stats.review(dict(report, max_model_len=16384))
+        with patch.dict(report["execution"][0], npu_memory={}), self.assertRaisesRegex(ValueError, "owner memory"):
+            g540_stats.review(report)
+        with patch.dict(report["execution"][0], mixed_tokens=4100), self.assertRaises(ValueError):
+            g540_stats.review(report)
+
     def test_high_owner_replay(self):
         for load, options, count, blocks in ((24, ("--smoke",), 9, 160), (32, (), 34, 184)):
             with self.subTest(load=load):

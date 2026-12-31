@@ -12,7 +12,7 @@ from g1_verify import require
 from g1_worker import save
 from g5_sweeps import owner_sequences
 from g5_worker import G5Worker
-from g536_config import capture_sizes, decoder_mode, four_streams_only, kv_bytes
+from g536_config import capture_sizes, decoder_mode, four_streams_only, kv_bytes, record_owner_capacity
 
 
 def _memory_snapshot():
@@ -60,7 +60,7 @@ def runtime(worker):
     )
     info = dict(mode=mode, effective_mode=expected, captured=captured)
     sequences = owner_sequences(spec.get("owner_loads"))
-    if sequences > 24:
+    if record_owner_capacity(spec):
         scheduler = cfg.scheduler_config
         require(
             spec.get("g540_load") is True

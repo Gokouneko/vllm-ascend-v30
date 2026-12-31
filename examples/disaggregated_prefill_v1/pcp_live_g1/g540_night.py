@@ -78,7 +78,11 @@ SMOKE32 = Stage("smoke32", (32,), (5,), reuse="answer", smoke=True)
 # Reuse the previous 24/5 and 32/4 inputs. One deployment includes its own warmup and audits.
 QUICK = Stage("quick32", (32,), (5,), reuse="answer")
 QUICK_3072 = Stage("quick3072", (32,), (4, 5), (3072,), reuse="answer", match_3h=True)
-QUICK_MINUTES = {"quick": "17-20", "quick3072": "27-30"}
+# 8192 with 16 owner streams previously ran out of memory during HCCL setup.
+# Keep the larger-memory comparison separate and opt-in, with no automatic retry.
+QUICK_8192 = Stage("quick8192", (4,), (1, 2), (8192,), reuse="answer")
+QUICK_8192_32 = Stage("quick8192-32", (32,), (4, 5), (8192,), reuse="answer")
+QUICK_MINUTES = {"quick": "17-20", "quick3072": "27-30", "quick8192": "28-33", "quick8192-32": "28-33"}
 SWEEPS = tuple(Stage(f"lengths{owner}", (owner,), (2, 4, 5), (2048, 3072, 4096), reuse="answer") for owner in (32, 24))
 # Reduce the grid, keeping every remaining comparison at six seeds and two paired repeats.
 SHORT_SWEEPS = tuple(replace(stage, helpers=(2, 4)) for stage in SWEEPS)
@@ -90,6 +94,8 @@ VALIDATION = tuple(
 UNIFIED_BATCHES = {
     "quick": (QUICK,),
     "quick3072": (QUICK_3072,),
+    "quick8192": (QUICK_8192,),
+    "quick8192-32": (QUICK_8192_32,),
     "unified": (SMOKE32, *SWEEPS, *CONFIRM5),
     # The second holdout swaps ABBA and BAAB relative to the original 4096-token cases.
     "3h": (SHORT_SMOKE32, *SHORT_SWEEPS, CONFIRM5[1]),
@@ -159,6 +165,25 @@ def _owner_oom(root, stage, args, rc):
     export = root.parent / "return" / stage.name
     export.mkdir(parents=True)
     # The top-level summary has sanitized worker diagnostics. failure.json may contain request text.
+    shutil.copyfile(root / "summary.json", export / "oom.json")
+    return True
+
+
+def _long_append_oom(root, stage, rc):
+    # The 8192 queues stop on any worker OOM, including a collective reporting
+    # the failure of a peer. This is diagnostic only, never a fallback signal.
+    if rc != 1 or not (root / "failure.json").is_file() or not (root / "summary.json").is_file():
+        return False
+    summary = _read(root / "summary.json")
+    if (
+        summary.get("status") != "G540_FAIL"
+        or summary.get("stage") != "graph"
+        or not any(w.get("oom") for w in summary.get("diagnostics", {}).get("workers", []))
+    ):
+        return False
+    export = root.parent / "return" / stage.name
+    export.mkdir(parents=True)
+    # The launcher publishes a sanitized summary separately from private failure logs.
     shutil.copyfile(root / "summary.json", export / "oom.json")
     return True
 
@@ -236,7 +261,7 @@ def verify(root, stage, rc):
     )
     files = _check_archive(root, stage.smoke)
     table = g540_stats.review(report)
-    if stage in (*SWEEPS, *SHORT_SWEEPS, QUICK, QUICK_3072):
+    if stage in (*SWEEPS, *SHORT_SWEEPS, QUICK, QUICK_3072, QUICK_8192, QUICK_8192_32):
         table += "\n" + g540_stats.impact(report)
     (root / "review.txt").write_text(table + "\n")
     if stage.smoke and stage.reuse == "fixed":
@@ -324,6 +349,11 @@ def run(args):
     label = "quick" if quick else "night"
     print(f"G540 {label}: {sum(stage.trials for stage in stages)} trials, output={root}", flush=True)
     if quick:
+        if args.batch == "quick8192-32":
+            print(
+                "High memory only: 232 owner KV blocks. Do not use this profile on the previous 64 GiB host.",
+                flush=True,
+            )
         print(
             f"One deployment, expected {QUICK_MINUTES[args.batch]} min. "
             "At 35 min stop testing for cleanup. Budget 40 min.",
@@ -363,6 +393,9 @@ def run(args):
                     return 124
             else:
                 rc = subprocess.run(command, env=env, stdout=output, stderr=subprocess.STDOUT).returncode
+        if stage in (QUICK_8192, QUICK_8192_32) and _long_append_oom(folder, stage, rc):
+            print("G540_QUICK_OOM no retry", root, flush=True)
+            return 2
         if unified and _owner_oom(folder, stage, args, rc):
             if quick:
                 print("G540_QUICK_OOM no retry", root, flush=True)

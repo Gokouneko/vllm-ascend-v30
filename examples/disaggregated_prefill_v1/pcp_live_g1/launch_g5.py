@@ -228,6 +228,10 @@ def parse(argv=None):
             a.g538_single_owner = True
         # Resolve at launch only. Older archives without owner_loads must
         # still replay their original four-stream smoke or 4/16 sweep.
+        if 8192 in (a.lengths or []) and not hasattr(a, "owner_loads"):
+            p.error(
+                "Select --owner-loads explicitly for 8192. Use run_g540_validate.sh --8192 for the 4-stream profile"
+            )
         a.owner_loads = getattr(a, "owner_loads", list(DEFAULT_OWNER_LOADS))
         a.helper_loads = getattr(a, "helper_loads", list(DEFAULT_HELPER_LOADS))
         if a.lengths is None:

@@ -294,6 +294,22 @@ class TestNight(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "profile"):
             self._boundary("quick3072", batch="quick3072", g540_match_3h=False)
 
+    def test_quick_8192_profiles_never_chain(self):
+        for batch, load, helpers in (("quick8192", 4, (1, 2)), ("quick8192-32", 32, (4, 5))):
+            (stage,) = night.BATCHES[batch]
+            self.assertEqual((stage.owners, stage.helpers, stage.lengths), ((load,), helpers, (8192,)))
+            self.assertEqual((stage.trials, stage.seed_base, stage.reuse), (67, night.CONTROL_SEED, "answer"))
+            self.assertIn(batch, night.QUICK_MINUTES)
+            self.args.out = self.root.parent / batch
+            self.assertEqual(self._boundary(batch=batch), 0)
+            self.assertTrue((self.args.out / "return" / stage.name / "followup.json").exists())
+            self.args.out = self.root.parent / (batch + "-oom")
+            with patch("g540_night._owner_oom", side_effect=AssertionError("no fallback")):
+                self.assertEqual(self._boundary(batch=batch, oom=stage.name), 2)
+            exported = self.args.out / "return"
+            self.assertTrue((exported / stage.name / "oom.json").exists())
+            self.assertFalse((exported / "impact.txt").exists())
+
     def test_quick_timeout_and_no_queue(self):
         self.args.batch = "quick"
         with self.assertRaisesRegex(ValueError, "cannot wait"):
