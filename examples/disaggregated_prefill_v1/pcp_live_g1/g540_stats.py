@@ -29,6 +29,7 @@ from g540_plan import (
     check_seed,
     confirm_order,
     coverage,
+    long_helper_order,
 )
 
 PEAK = "bg_peak_mean_ms"
@@ -352,6 +353,43 @@ def impact(report):
     return "\n".join(lines)
 
 
+def helper_impact(report):
+    """Use the same matched inputs as the group estimate. A worker pause is not an output gap."""
+    pauses = defaultdict(list)
+    for case in report["cases"]:
+        owner, count, tokens = case["background"], case["helper_load"], case["suffix"]
+        if case["seed"] not in report["by_background"][str(owner)]["matched_seeds"]:
+            continue
+        for i in REPEATS:
+            for probe in case["arms"][f"pcp{i}"]["helper_probes"]:
+                pauses[owner, count, tokens, probe["device"]].append(probe["pause_ms"])
+    lines = [
+        "Per-helper stream TPOT (ms/token). Positive delta = extra time with PCP4.",
+        "Peak and other contributions sum to delta. Pause is the mean PCP4 worker handoff in ms.",
+        "owner per-helper tokens card seeds TPOT-B1/PCP4 delta peak other pause",
+    ]
+    for owner, block in report["by_background"].items():
+        for count, group in block["by_helper_load"].items():
+            for tokens, cell in group["by_length"].items():
+                if not cell["helpers"]:
+                    continue
+                for card, stats in cell["helpers"]["by_device"].items():
+                    tpot, gap = stats["tpot_ms"], stats["max_gap_ms"]
+                    prefix = f"{owner} {count} {tokens} D{card}"
+                    if not tpot["n"]:
+                        lines.append(f"{prefix} no matched inputs")
+                        continue
+                    delta = tpot["delta_ms"]["mean"]
+                    split = "- -"
+                    if gap["n"] == tpot["n"]:
+                        peak = gap["delta_ms"]["mean"] / (HELPER_OUTPUT - 1)
+                        split = f"{peak:+.3f} {delta - peak:+.3f}"
+                    values = pauses[int(owner), int(count), int(tokens), int(card)]
+                    require(len(values) == len(REPEATS) * tpot["n"], "Missing matched helper pauses")
+                    lines.append(f"{prefix} {tpot['n']} {_pair(tpot)} {delta:+.3f} {split} {mean(values):.3f}")
+    return "\n".join(lines)
+
+
 def seed_impact(report):
     """Show how much each matched seed affects the TPOT gain, without changing the decision."""
     lines = [
@@ -529,8 +567,8 @@ def _receipts(report):
             report.get("max_model_len") == report["checkpoint"].get("checked_max_len") == model_len(report["lengths"]),
             "Missing G5.40 long-context capacity check",
         )
-    long_pair = report["lengths"] == [8192] and len(owner_loads) == 1 and len(report["helper_loads"]) == 2
-    if match_3h or base in HOLDOUT_BASES or (long_pair and not smoke):
+    long_grid = len(owner_loads) == 1 and long_helper_order(report["lengths"], report["helper_loads"])
+    if match_3h or base in HOLDOUT_BASES or (long_grid and not smoke):
         _check_holdout(report, base)
     budget = decoder_budget(report["lengths"], owner_loads, match_3h=match_3h)
     require(report["budget"] == budget, "Wrong G5.40 decoder token budget")
@@ -628,9 +666,12 @@ if __name__ == "__main__":
     parser.add_argument("summary", type=Path, help="Decompressed G5.40 summary.json")
     parser.add_argument("--impact", action="store_true", help="Show the combined background TPOT and peak breakdown")
     parser.add_argument("--seeds", action="store_true", help="Append per-seed group TPOT and leave-one-out gains")
+    parser.add_argument("--helpers", action="store_true", help="Append per-device TPOT, gap contributions and pauses")
     args = parser.parse_args()
     data = json.loads(args.summary.read_bytes())
     checked = review(data)
     print(impact(data) if args.impact else checked)
+    if args.helpers:
+        print(helper_impact(data))
     if args.seeds:
         print(seed_impact(data))

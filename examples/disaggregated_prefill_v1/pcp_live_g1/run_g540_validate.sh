@@ -11,6 +11,9 @@ if [[ "${1:-}" == "--3072" ]]; then
 elif [[ "${1:-}" == "--8192" ]]; then
     batch=quick8192
     shift
+elif [[ "${1:-}" == "--8192-8" ]]; then
+    batch=quick8192-8
+    shift
 elif [[ "${1:-}" == "--8192-32" ]]; then
     batch=quick8192-32
     shift

@@ -188,6 +188,8 @@ class TestNight(unittest.TestCase):
             patch("g540_night._quick_launch", side_effect=lambda cmd, env, *_: launch(cmd, env).returncode),
             patch("g540_stats.review", return_value="sample"),
             patch("g540_stats.impact", return_value="impact"),
+            patch("g540_stats.helper_impact", return_value="per-device TPOT"),
+            patch("g540_stats.seed_impact", return_value="per-seed TPOT"),
             patch("g540_followup.inspect", return_value=[{"seed": 39987}]),
             redirect_stdout(io.StringIO()),
         ):
@@ -297,20 +299,47 @@ class TestNight(unittest.TestCase):
             self._boundary("quick3072", batch="quick3072", g540_match_3h=False)
 
     def test_quick_8192_profiles_never_chain(self):
-        for batch, load, helpers in (("quick8192", 4, (1, 2)), ("quick8192-32", 32, (4, 5))):
+        for batch, load, helpers in (
+            ("quick8192", 4, (1, 2)),
+            ("quick8192-8", 8, (2, 3, 4)),
+            ("quick8192-32", 32, (4, 5)),
+        ):
             (stage,) = night.BATCHES[batch]
             self.assertEqual((stage.owners, stage.helpers, stage.lengths), ((load,), helpers, (8192,)))
-            self.assertEqual((stage.trials, stage.seed_base, stage.reuse), (67, night.CONTROL_SEED, "answer"))
+            self.assertEqual(
+                (stage.trials, stage.seed_base, stage.reuse), (100 if load == 8 else 67, night.CONTROL_SEED, "answer")
+            )
             self.assertIn(batch, night.QUICK_MINUTES)
             self.args.out = self.root.parent / batch
             self.assertEqual(self._boundary(batch=batch), 0)
             self.assertTrue((self.args.out / "return" / stage.name / "followup.json").exists())
+            review = (self.args.out / "return" / stage.name / "review.txt").read_text()
+            self.assertIn("impact", review)
+            self.assertEqual("per-device TPOT" in review, load == 8)
+            self.assertEqual("per-seed TPOT" in review, load == 8)
             self.args.out = self.root.parent / (batch + "-oom")
             with patch("g540_night._owner_oom", side_effect=AssertionError("no fallback")):
                 self.assertEqual(self._boundary(batch=batch, oom=stage.name), 2)
             exported = self.args.out / "return"
             self.assertTrue((exported / stage.name / "oom.json").exists())
             self.assertFalse((exported / "impact.txt").exists())
+
+    def test_8192_eight_stream_budget_and_isolation(self):
+        self.args.batch = "quick8192-8"
+        with self.assertRaisesRegex(ValueError, "cannot wait"):
+            night.run(self.args)
+        self.args.after = None
+        self.assertNotIn(night.QUICK_8192_8, night.BATCHES["evening"])
+        with (
+            patch("g540_night.time.monotonic", return_value=10),
+            patch("g540_night._quick_launch", return_value=None) as launch,
+            patch("g540_night.subprocess.run", side_effect=AssertionError("unexpected second launch")),
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(night.run(self.args), 124)
+        launch.assert_called_once()
+        self.assertEqual(launch.call_args.args[-1], 10 + 50 * 60)
+        self.assertEqual(night._read(self.args.out / "timeout.json")["stage"], self.args.batch)
 
     def test_quick_timeout_and_no_queue(self):
         self.args.batch = "quick"

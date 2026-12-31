@@ -73,7 +73,16 @@ def _observe(root, spec, pool, trial, residents, active, task):
 def _details(spec, group, task, data, comparisons):
     load = group[0]["helper_load"]
     require(all(t["helper_load"] == load for t in group), "Mixed per-helper loads in G5.40")
-    return dict(g538_verify._details(spec, group, task, data, comparisons), helper_load=load)
+    details = g538_verify._details(spec, group, task, data, comparisons)
+    if comparisons and group[0]["suffix"] == 8192 and group[0]["background"] == 8:
+        # Match the earlier four-stream history digest without exporting prompt or output tokens.
+        turns = data["native1"][2]
+        prime = turns["prime"]
+        require(len(turns["bg"]) == 8, "Expected eight background streams")
+        details["history_and_first4_background_sha256"] = digest(
+            [prime["prompt_ids"], prime["output_ids"], *[r["prompt_ids"] for r in turns["bg"][:4]]]
+        )
+    return dict(details, helper_load=load)
 
 
 def verify(root):

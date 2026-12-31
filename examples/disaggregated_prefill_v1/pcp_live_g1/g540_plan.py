@@ -10,7 +10,8 @@ from g5_sweeps import CONTROL_SEED, MOE_LENGTHS
 LENGTHS = MOE_LENGTHS
 # The short wake has completed before the helper starts its own streams.
 # The external PCP shard uses no additional vLLM sequence slot on that D.
-LOADS = (0, 1, 2, 4, 5, 6, 8, 16, 24)
+LOADS = (0, 1, 2, 3, 4, 5, 6, 8, 16, 24)
+LONG_8_HELPERS = (2, 3, 4)
 DEFAULT_HELPER_LOADS = (0, 4, 16)
 # G5.41 light-load reference and the two owner loads exercised with a real
 # 2048-token append. Neither higher load is a measured saturation point.
@@ -66,6 +67,11 @@ def confirm_order(iteration, loads=CONFIRM_LOADS):
     shift = ((iteration - 1) // 2) % len(loads)
     order = loads[shift:] + loads[:shift]
     return order if iteration % 2 else order[::-1]
+
+
+def long_helper_order(lengths, loads):
+    # Retain the original rotations for previously supported grids.
+    return lengths == [8192] and (len(loads) == 2 or tuple(loads) == LONG_8_HELPERS)
 
 
 def coverage(lengths, owner_loads, helper_loads):
@@ -131,7 +137,7 @@ def sequence(spec):
         order = loads[shift:] + loads[:shift] if iteration else loads[::-1]
         if mirror:
             order.reverse()
-        if (match_3h or seed in HOLDOUT_BASES or (spec["lengths"] == [8192] and len(loads) == 2)) and iteration:
+        if (match_3h or seed in HOLDOUT_BASES or long_helper_order(spec["lengths"], loads)) and iteration:
             order = confirm_order(iteration, loads)
         for n in order:
             for job in batch:

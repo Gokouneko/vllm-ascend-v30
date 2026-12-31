@@ -18,7 +18,14 @@ import g540_status
 from g1_verify import require
 from g5_sweeps import CONTROL_SEED
 from g540_evening import export_pair
-from g540_plan import CONFIRM_BASES, CONFIRM_LOADS, VALIDATION_BASE, VALIDATION_LENGTHS, VALIDATION_LOADS
+from g540_plan import (
+    CONFIRM_BASES,
+    CONFIRM_LOADS,
+    LONG_8_HELPERS,
+    VALIDATION_BASE,
+    VALIDATION_LENGTHS,
+    VALIDATION_LOADS,
+)
 
 HERE = Path(__file__).resolve().parent
 QUICK_BUDGET = 40 * 60
@@ -84,8 +91,16 @@ QUICK_3072 = Stage("quick3072", (32,), (4, 5), (3072,), reuse="answer", match_3h
 # 8192 with 16 owner streams previously ran out of memory during HCCL setup.
 # Keep the larger-memory comparison separate and opt-in, with no automatic retry.
 QUICK_8192 = Stage("quick8192", (4,), (1, 2), (8192,), reuse="answer")
+QUICK_8192_8 = Stage("quick8192-8", (8,), LONG_8_HELPERS, (8192,), reuse="answer")
 QUICK_8192_32 = Stage("quick8192-32", (32,), (4, 5), (8192,), reuse="answer")
-QUICK_MINUTES = {"quick": "17-20", "quick3072": "27-30", "quick8192": "28-33", "quick8192-32": "28-33"}
+LONG_APPEND_STAGES = (QUICK_8192, QUICK_8192_8, QUICK_8192_32)
+QUICK_MINUTES = {
+    "quick": "17-20",
+    "quick3072": "27-30",
+    "quick8192": "28-33",
+    "quick8192-8": "35-40",
+    "quick8192-32": "28-33",
+}
 SWEEPS = tuple(Stage(f"lengths{owner}", (owner,), (2, 4, 5), (2048, 3072, 4096), reuse="answer") for owner in (32, 24))
 # Reduce the grid, keeping every remaining comparison at six seeds and two paired repeats.
 SHORT_SWEEPS = tuple(replace(stage, helpers=(2, 4)) for stage in SWEEPS)
@@ -100,8 +115,7 @@ EVENING_REVERSED = tuple(
 UNIFIED_BATCHES = {
     "quick": (QUICK,),
     "quick3072": (QUICK_3072,),
-    "quick8192": (QUICK_8192,),
-    "quick8192-32": (QUICK_8192_32,),
+    **{stage.name: (stage,) for stage in LONG_APPEND_STAGES},
     "unified": (SMOKE32, *SWEEPS, *CONFIRM5),
     # The second holdout swaps ABBA and BAAB relative to the original 4096-token cases.
     "3h": (SHORT_SMOKE32, *SHORT_SWEEPS, CONFIRM5[1]),
@@ -269,8 +283,10 @@ def verify(root, stage, rc):
     )
     files = _check_archive(root, stage.smoke)
     table = g540_stats.review(report)
-    if stage in (*SWEEPS, *SHORT_SWEEPS, QUICK, QUICK_3072, QUICK_8192, QUICK_8192_32):
+    if stage in (*SWEEPS, *SHORT_SWEEPS, QUICK, QUICK_3072, *LONG_APPEND_STAGES):
         table += "\n" + g540_stats.impact(report)
+    if stage == QUICK_8192_8:
+        table += "\n" + g540_stats.helper_impact(report) + "\n" + g540_stats.seed_impact(report)
     (root / "review.txt").write_text(table + "\n")
     if stage.smoke and stage.reuse == "fixed":
         # A wrong follow-up is a diagnostic result. A missing comparison or failed initial retrieval is different.
@@ -338,7 +354,9 @@ def _quick_launch(command, env, output, deadline):
 
 def run(args):
     quick = args.batch in QUICK_MINUTES
-    deadline = time.monotonic() + QUICK_BUDGET if quick else None
+    # The standalone evening 8-stream run includes a third helper level (100 trials).
+    budget = 50 * 60 if args.batch == QUICK_8192_8.name else QUICK_BUDGET
+    deadline = time.monotonic() + budget if quick else None
     require(not quick or args.after is None, "The short run cannot wait for another test via --after")
     stages = BATCHES[args.batch]
     site = [
@@ -359,6 +377,10 @@ def run(args):
     if args.batch == "evening":
         print("Evening validation: two timing orders, expected 4.5-5 hours.", flush=True)
     if quick:
+        if args.batch == QUICK_8192_8.name:
+            print(
+                "Standalone evening run. Start after the 805-trial queue exits. No automatic wait or retry.", flush=True
+            )
         if args.batch == "quick8192-32":
             print(
                 "High memory only: 232 owner KV blocks. Do not use this profile on the previous 64 GiB host.",
@@ -366,7 +388,7 @@ def run(args):
             )
         print(
             f"One deployment, expected {QUICK_MINUTES[args.batch]} min. "
-            "At 35 min stop testing for cleanup. Budget 40 min.",
+            f"At {(budget - TEARDOWN_RESERVE) // 60} min stop testing for cleanup. Budget {budget // 60} min.",
             flush=True,
         )
     if args.after is not None:
@@ -403,7 +425,7 @@ def run(args):
                     return 124
             else:
                 rc = subprocess.run(command, env=env, stdout=output, stderr=subprocess.STDOUT).returncode
-        if stage in (QUICK_8192, QUICK_8192_32) and _long_append_oom(folder, stage, rc):
+        if stage in LONG_APPEND_STAGES and _long_append_oom(folder, stage, rc):
             print("G540_QUICK_OOM no retry", root, flush=True)
             return 2
         if unified and _owner_oom(folder, stage, args, rc):

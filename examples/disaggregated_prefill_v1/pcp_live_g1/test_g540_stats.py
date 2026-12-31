@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import review_g540_order
 from g513_plan import ABBA, BAAB
-from g540_stats import TPOT, _legacy_sum, impact, reuse_breakdown, review, seed_impact, summarize, table
+from g540_stats import TPOT, _legacy_sum, helper_impact, impact, reuse_breakdown, review, seed_impact, summarize, table
 from test_g538_stats import _cases, _timing
 
 HELPERS = (0, 1, 4)
@@ -137,6 +137,20 @@ class TestG540Stats(unittest.TestCase):
         row = next(c for c in cases if c["helper_load"] == 4)
         row["arms"]["pcp1"]["helper_streams"][0]["max_gap_ms"] = None
         self.assertEqual(impact(_report(cases)).splitlines()[5].split()[-3:], ["-", "-", "-16.00"])
+
+    def test_device_costs_use_matched_pauses_and_keep_incomplete_peaks_separate(self):
+        cases = _cases540(helpers=(3,))
+        for case in cases:
+            for i in (1, 2):
+                case["arms"][f"pcp{i}"]["helper_probes"] = [dict(device=d, pause_ms=100 * d + i) for d in (1, 2, 3)]
+        cases[0]["arms"]["pcp1"]["helper_streams"][0]["max_gap_ms"] = None
+        report = _report(cases, helpers=(3,))
+        lines = helper_impact(report).splitlines()
+        self.assertEqual(lines[3], "4 3 2048 D1 6 20.000/21.000 +1.000 - - 101.500")
+        self.assertEqual(lines[4], "4 3 2048 D2 6 20.000/22.000 +2.000 +0.063 +1.937 201.500")
+        cases[0]["arms"]["pcp1"]["helper_probes"].pop()
+        with self.assertRaisesRegex(ValueError, "helper pauses"):
+            helper_impact(report)
 
     def test_seed_impact_uses_both_repeats_and_recomputes_the_ratio(self):
         rows = _cases540()

@@ -578,6 +578,36 @@ class TestG540(unittest.TestCase):
                 baseline = _parse(self.root, *test_g538.FLAGS, *SITE, "--four-streams", "--lengths", "8192")
                 self.assertEqual(launch_g5.services(args), launch_g5.services(baseline))
 
+    def test_8192_eight_stream_profile(self):
+        flags = ("--owner-loads", "8", "--lengths", "8192", "--helper-loads", "2,3,4", "--answer-reuse")
+        args = _parse(self.root, *FLAGS, *SITE, *flags)
+        jobs = trials(vars(args))
+        self.assertEqual((len(jobs), args.budget, args.g538_max_len), (100, 8320, 16640))
+        self.assertEqual((args.g536_memory["owner_blocks"], args.g536_memory["helper_blocks"]), (160, 132))
+        self.assertEqual([j["helper_load"] for j in jobs[:9:3]], [4, 3, 2])
+        self.assertEqual([j["index"] for j in jobs], list(range(100)))
+        self.assertTrue(all(resolve(topology(vars(args)), j, 8192).shard == 2048 for j in jobs if j["mode"] == "C"))
+        report = replay(self.root, *flags)
+        self.assertEqual((report["timing_trials"], report["audit_trials"], report["drain_trials"]), (72, 18, 1))
+        self.assertIn("Owner after background drain", g540_stats.review(report))
+        self.assertEqual(len(g540_stats.helper_impact(report).splitlines()), 12)
+        self.assertEqual(len(g540_stats.seed_impact(report).splitlines()), 21)
+        for row in report["execution"]:
+            self.assertEqual((row["mixed_tokens"], row["captured"], row["after"]["9"]["replays"]), (8200, [8, 9], 31))
+        orders = {}
+        for case in report["cases"]:
+            orders.setdefault(case["seed"], []).append(case["helper_load"])
+            self.assertEqual(len(case["history_and_first4_background_sha256"]), 64)
+            for arm in case["arms"].values():
+                self.assertEqual(arm["readback"]["reuse_hit"], 16384)
+                self.assertEqual(len(arm["helper_streams"]), 3 * case["helper_load"])
+        self.assertEqual(list(orders), list(range(39987, 39993)))
+        self.assertEqual(set(map(tuple, orders.values())), set(permutations((2, 3, 4))))
+        cases = report["cases"]
+        cases[0], cases[1] = cases[1], cases[0]
+        with self.assertRaisesRegex(ValueError, "timing order"):
+            g540_stats._check_holdout(report, 39986)
+
     def test_8192_busy_helpers_replay(self):
         report = replay(self.root, "--owner-loads", "4", "--lengths", "8192", "--helper-loads", "1,2", "--answer-reuse")
         self.assertEqual((report["trials"], report["timing_trials"], report["audit_trials"]), (67, 48, 12))
