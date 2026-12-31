@@ -1,0 +1,44 @@
+
+validate32   timing seeds 69989..69994
+Background streams only. Positive gain means faster with PCP4. TPOT in ms/token.
+Owner saving - helper cost = peak saving + other saving = net (stream-ms/token).
+owner  per-helper  tokens  all TPOT local/PCP4     gain   owner saving  helper cost    peak    other      net
+   32           2    3072      42.446/41.685    +1.79%         +39.92       +11.00   +23.47    +5.45   +28.92
+   32           2    4096      42.996/42.007    +2.30%         +47.59       +10.03   +35.74    +1.81   +37.56
+   32           4    3072      47.789/47.297    +1.03%         +33.61       +11.93   +16.62    +5.05   +21.67
+   32           4    4096      48.114/47.527    +1.22%         +47.72       +21.88   +30.80    -4.96   +25.84
+   32           5    3072      50.008/49.853    +0.31%         +31.54       +24.27   +10.31    -3.04    +7.27
+   32           5    4096      50.537/50.330    +0.41%         +43.03       +33.27   +22.54   -12.79    +9.75
+
+validate24   timing seeds 69989..69994
+Background streams only. Positive gain means faster with PCP4. TPOT in ms/token.
+Owner saving - helper cost = peak saving + other saving = net (stream-ms/token).
+owner  per-helper  tokens  all TPOT local/PCP4     gain   owner saving  helper cost    peak    other      net
+   24           2    3072      41.560/41.167    +0.94%         +22.69       +10.91   +12.83    -1.05   +11.78
+   24           2    4096      42.232/41.529    +1.67%         +31.31       +10.21   +26.52    -5.42   +21.10
+   24           4    3072      48.226/48.238    -0.02%         +15.17       +15.59    +8.87    -9.29    -0.42
+   24           4    4096      48.720/48.443    +0.57%         +36.53       +26.58   +17.89    -7.94    +9.96
+   24           5    3072      50.752/50.903    -0.30%         +24.19       +30.08    +3.92    -9.81    -5.89
+   24           5    4096      51.051/50.913    +0.27%         +34.64       +29.23   +13.95    -8.55    +5.41
+
+reverse24   timing seeds 69989..69994
+Background streams only. Positive gain means faster with PCP4. TPOT in ms/token.
+Owner saving - helper cost = peak saving + other saving = net (stream-ms/token).
+owner  per-helper  tokens  all TPOT local/PCP4     gain   owner saving  helper cost    peak    other      net
+   24           2    3072      41.630/41.195    +1.04%         +23.57       +10.52   +15.90    -2.85   +13.05
+   24           2    4096      42.286/41.559    +1.72%         +37.53       +15.75   +26.98    -5.19   +21.78
+   24           4    3072      47.958/47.995    -0.08%         +17.47       +18.79    +7.38    -8.69    -1.32
+   24           4    4096      48.606/48.133    +0.97%         +39.30       +22.26   +18.61    -1.56   +17.05
+   24           5    3072      50.585/50.751    -0.33%         +20.84       +27.30    +3.08    -9.54    -6.46
+   24           5    4096      51.115/51.039    +0.15%         +31.39       +28.40   +15.18   -12.19    +2.99
+
+reverse32   timing seeds 69989..69994
+Background streams only. Positive gain means faster with PCP4. TPOT in ms/token.
+Owner saving - helper cost = peak saving + other saving = net (stream-ms/token).
+owner  per-helper  tokens  all TPOT local/PCP4     gain   owner saving  helper cost    peak    other      net
+   32           2    3072      42.171/41.571    +1.42%         +31.88        +9.09   +20.25    +2.54   +22.79
+   32           2    4096      42.718/41.867    +1.99%         +45.66       +13.29   +36.71    -4.34   +32.37
+   32           4    3072      47.088/46.919    +0.36%         +34.51       +27.08   +18.31   -10.88    +7.43
+   32           4    4096      47.808/47.348    +0.96%         +47.38       +27.11   +28.29    -8.02   +20.27
+   32           5    3072      49.371/49.358    +0.03%         +24.20       +23.60   +10.72   -10.12    +0.60
+   32           5    4096      50.222/49.806    +0.83%         +47.48       +27.90   +25.34    -5.76   +19.59

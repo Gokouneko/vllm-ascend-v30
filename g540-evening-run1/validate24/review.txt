@@ -1,0 +1,31 @@
+G5.40 coverage: 6 combinations (fixed owner=24)
+G5.40  local/PCP4  TPOT in ms/token, peak and TTFT in ms, net saved in stream-ms/token
+Helper delta/break-even: actual mean PCP4 minus local TPOT per helper stream / value at zero net saving.
+KV prepared before background load. Prep+TTFT adds both intervals. Check review_reasons before use.
+owner  per-helper  tokens     owner TPOT       owner peak      helper TPOT     helper peak      append TTFT        prep+TTFT       worst D TPOT  helper delta/break-even      net   positive seeds  timing
+   24           2    3072   32.292/31.346 303.458/195.269   78.632/80.450  81.196/242.298  329.747/220.071  329.749/272.063    D9 79.944/82.433            +1.818/+3.782  +11.780 6/6             candidate
+   24           2    4096   33.077/31.772 397.302/211.641   78.852/80.554  82.605/263.906  422.398/237.735  422.400/289.417   D10 76.024/78.642            +1.702/+5.218  +21.097 6/6             candidate
+   24           4    3072   32.777/32.145 303.414/180.959   79.126/80.425  81.055/232.114  329.236/207.008  329.238/258.635    D8 79.781/81.450            +1.300/+1.264   -0.423 2/6             review
+   24           4    4096   33.697/32.175 396.090/208.424   78.765/80.980  80.682/266.645  422.006/234.057  422.008/285.990   D10 76.119/78.652            +2.215/+3.045   +9.957 6/6             candidate
+   24           5    3072   33.000/31.993 303.635/185.573   79.155/81.160  81.905/237.601  328.792/210.841  328.794/262.314   D10 75.615/78.084            +2.005/+1.613   -5.886 2/6             review
+   24           5    4096   33.606/32.163 396.580/209.001   78.964/80.913  81.230/263.222  423.380/235.494  423.382/287.067    D8 81.072/83.430            +1.949/+2.309   +5.407 4/6             review
+PCP4 candidate lengths in tokens by owner and per-helper decode load (tested points only)
+owner=24  helper=2 [3072, 4096]  helper=4 [4096]  helper=5 []
+Reuse (generated answer only): owner / per-helper / tokens, both correct / comparable, exclusions by cause
+24/2/3072  12/12  comparable=12 excluded=0 both_wrong=0 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+24/2/4096  12/12  comparable=12 excluded=0 both_wrong=0 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+24/4/3072  12/12  comparable=12 excluded=0 both_wrong=0 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+24/4/4096  12/12  comparable=12 excluded=0 both_wrong=0 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+24/5/3072  12/12  comparable=12 excluded=0 both_wrong=0 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+24/5/4096  12/12  comparable=12 excluded=0 both_wrong=0 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+Owner after background drain: min free=461.1 MiB, worker peak allocated=61049.3 MiB
+Holdout timing seeds 69989..69994
+Background streams only. Positive gain means faster with PCP4. TPOT in ms/token.
+Owner saving - helper cost = peak saving + other saving = net (stream-ms/token).
+owner  per-helper  tokens  all TPOT local/PCP4     gain   owner saving  helper cost    peak    other      net
+   24           2    3072      41.560/41.167    +0.94%         +22.69       +10.91   +12.83    -1.05   +11.78
+   24           2    4096      42.232/41.529    +1.67%         +31.31       +10.21   +26.52    -5.42   +21.10
+   24           4    3072      48.226/48.238    -0.02%         +15.17       +15.59    +8.87    -9.29    -0.42
+   24           4    4096      48.720/48.443    +0.57%         +36.53       +26.58   +17.89    -7.94    +9.96
+   24           5    3072      50.752/50.903    -0.30%         +24.19       +30.08    +3.92    -9.81    -5.89
+   24           5    4096      51.051/50.913    +0.27%         +34.64       +29.23   +13.95    -8.55    +5.41

@@ -1,0 +1,8 @@
+Offline estimate for owner 24 only. No runtime policy changes.
+Each cell occurs once. Background TPOT is weighted by owner + 3 x per-helper streams.
+The fixed rule enables PCP4 at 2 streams per helper and at 4 for 4096 tokens or owner 32.
+It always uses B1 at 5 streams per helper.
+Streams=210. Positive gain means faster than all off.
+all_off TPOT=47.4625 ms/token gain=+0.000%
+all_on TPOT=47.2506 ms/token gain=+0.447%
+fixed TPOT=47.2370 ms/token gain=+0.475%
