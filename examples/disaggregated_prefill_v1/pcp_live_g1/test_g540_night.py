@@ -133,10 +133,10 @@ class TestNight(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "parts"):
             night._check_archive(self.root, False)
 
-    def _boundary(self, name=None, turn=None, **updates):
+    def _boundary(self, name=None, turn=None, *, batch="boundary", **updates):
         self.args.after = None
-        self.args.batch = "boundary"
-        stages = iter(night.BOUNDARY)
+        self.args.batch = batch
+        stages = iter(night.BATCHES[batch])
 
         def launch(command, env, **kwargs):
             stage = next(stages)
@@ -182,6 +182,14 @@ class TestNight(unittest.TestCase):
             export = self.args.out / "return" / stage.name
             self.assertEqual((export / "review.txt").read_text(), "sample\n")
             self.assertEqual((export / "followup.json").exists(), stage.name != "boundary")
+
+    def test_boundary_with_five(self):
+        stages = night.BATCHES["boundary5"]
+        self.assertEqual(stages[:2], night.BOUNDARY[:2])
+        self.assertEqual([s.trials for s in stages], [9, 34, 133])
+        self.assertEqual(stages[-1].helpers, (4, 5, 6, 8))
+        self._boundary(batch="boundary5")
+        self.assertTrue((self.args.out / "return" / "boundary5" / "review.txt").is_file())
 
     def test_boundary_stops_after_calibration_failure(self):
         for name, turn, updates in (

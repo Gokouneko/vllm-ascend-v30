@@ -123,6 +123,27 @@ class TestG540(unittest.TestCase):
             self.assertEqual(args.g536_memory["helper_blocks"], 132)
             self.assertEqual(len(jobs), 33 * len(loads) + 1)
 
+    def test_five_stream_boundary_order_and_budget(self):
+        base = (*FLAGS, *SITE, "--owner-loads", "24", "--lengths", "4096", "--answer-reuse", "--helper-loads")
+        original = _parse(self.root, *base, "4,6,8")
+        expanded = _parse(self.root, *base, "4,5,6,8")
+        self.assertEqual(launch_g5.services(original), launch_g5.services(expanded))
+        self.assertEqual(original.g536_memory, expanded.g536_memory)
+        self.assertEqual(len(trials(vars(_parse(self.root, *base, "5")))), 34)
+        jobs = trials(vars(expanded))
+        self.assertEqual(len(jobs), 133)
+        self.assertEqual(jobs[0]["helper_load"], 8)
+        orders = {}
+        for job in jobs:
+            if job["slot"] == "audit" and not job["warmup"]:
+                orders.setdefault(job["seed"], []).append(job["helper_load"])
+        self.assertEqual(len(orders), 6)
+        for order in orders.values():
+            self.assertEqual(sorted(order), [4, 5, 6, 8])
+        for a, b in product((4, 5, 6, 8), repeat=2):
+            if a < b:
+                self.assertEqual(sum(row.index(a) < row.index(b) for row in orders.values()), 3)
+
     def test_low_helper_sweep(self):
         base = (*FLAGS, *SITE, "--owner-loads", "24", "--lengths", "4096", "--fixed-reuse")
         smoke = _parse(self.root, *base, "--smoke", "--helper-loads", "4")

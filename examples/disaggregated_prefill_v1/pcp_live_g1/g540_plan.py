@@ -9,7 +9,7 @@ from g1_verify import require
 LENGTHS = (2048, 3072, 4096, 6144)
 # The short wake has completed before the helper starts its own streams.
 # The external PCP shard uses no additional vLLM sequence slot on that D.
-LOADS = (0, 1, 2, 4, 6, 8, 16, 24)
+LOADS = (0, 1, 2, 4, 5, 6, 8, 16, 24)
 DEFAULT_HELPER_LOADS = (0, 4, 16)
 # G5.41 light-load reference and the two owner loads exercised with a real
 # 2048-token append. Neither higher load is a measured saturation point.
@@ -59,7 +59,15 @@ def sequence(spec):
     for (iteration, _, _), group in groupby(base[:-1], key=key):
         batch = list(group)
         shift = (iteration - 1) % len(loads)
+        # Four loads cannot occupy each position equally over six seeds. Mirror
+        # the first three rotations so each pair runs in both orders three times.
+        # Only apply this to the new profile to preserve archived trial indices.
+        mirror = loads == [4, 5, 6, 8] and iteration > 3
+        if mirror:
+            shift = iteration - 4
         order = loads[shift:] + loads[:shift] if iteration else loads[::-1]
+        if mirror:
+            order.reverse()
         for n in order:
             for job in batch:
                 add(job, n)

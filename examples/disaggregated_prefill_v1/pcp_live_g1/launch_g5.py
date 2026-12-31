@@ -102,7 +102,7 @@ def parse(argv=None):
         "--helper-loads",
         type=numbers,
         default=argparse.SUPPRESS,
-        help="G5.40 streams per helper, increasing subset of 0,1,2,4,6,8,16,24. Default 0,4,16.",
+        help="G5.40 streams per helper, increasing subset of 0,1,2,4,5,6,8,16,24. Default 0,4,16.",
     )
     p.add_argument(
         "--g539-chunked", action="store_true", default=argparse.SUPPRESS, help="G5.39 PCP4 with decoder chunks"

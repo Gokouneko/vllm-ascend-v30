@@ -63,7 +63,13 @@ BOUNDARY = (
     Stage("answer-check", reuse="answer"),
     Stage("boundary", helpers=(4, 6, 8), reuse="answer"),
 )
-BATCHES = {"controls": CONTROLS, "matrix": MATRIX, "all": CONTROLS + MATRIX, "boundary": BOUNDARY}
+BATCHES = {
+    "controls": CONTROLS,
+    "matrix": MATRIX,
+    "all": CONTROLS + MATRIX,
+    "boundary": BOUNDARY,
+    "boundary5": (*BOUNDARY[:2], Stage("boundary5", helpers=(4, 5, 6, 8), reuse="answer")),
+}
 
 
 def _read(path):
