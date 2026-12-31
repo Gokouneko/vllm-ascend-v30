@@ -3,8 +3,11 @@
 
 import json
 import unittest
+from copy import deepcopy
 from unittest.mock import patch
 
+import review_g540_order
+from g513_plan import ABBA, BAAB
 from g540_stats import TPOT, _legacy_sum, impact, reuse_breakdown, review, seed_impact, summarize, table
 from test_g538_stats import _cases, _timing
 
@@ -51,6 +54,51 @@ def _cell(report, load=4, count=1, length=2048):
 
 
 class TestG540Stats(unittest.TestCase):
+    @patch("review_g540_order.stats.review")
+    def test_opposite_orders_match_inputs_and_count_each_seed_once(self, verify):
+        first = _report(_cases540(helpers=(1,)), helpers=(1,))
+        first.update(
+            answer_reuse=True,
+            devices=[1, 2, 3, 7],
+            checkpoint={},
+            memory={},
+            budget=8192,
+            max_model_len=16384,
+            gpu_memory_utilization=0.975,
+            owner_loads=[4, 16],
+        )
+        second = deepcopy(first)
+        for report, reverse in ((first, False), (second, True)):
+            for case in report["cases"]:
+                abba = (case["order"] == "ABBA") != reverse
+                case["order"] = "ABBA" if abba else "BAAB"
+                for i, slot in enumerate((*(ABBA if abba else BAAB), "audit")):
+                    case["arms"][slot].update(index=i, reuse_prompt_sha256="reuse")
+                if reverse:
+                    for slot in ("pcp1", "pcp2"):
+                        _timing(case["arms"][slot], 6)
+        second["cases"].reverse()
+        result = review_g540_order.compare(first, second, 4, 1, 2048)
+        self.assertEqual(verify.call_count, 2)
+        self.assertEqual((len(result["by_seed"]), result["positive_seeds"]), (6, 6))
+        self.assertAlmostEqual(result["local_ms"], 100 / 7)
+        self.assertAlmostEqual(result["pcp_ms"], 94 / 7)
+        self.assertAlmostEqual(result["gain_pct"], 6)
+        with self.assertRaisesRegex(ValueError, "Expected six cases"):
+            review_g540_order.compare(first, second, 4, 5, 2048)
+        with self.assertRaisesRegex(ValueError, "not reversed"):
+            review_g540_order.compare(first, first, 4, 1, 2048)
+        with self.assertRaisesRegex(ValueError, "Deployment"):
+            review_g540_order.compare(first, dict(second, budget=4224), 4, 1, 2048)
+        case = next(c for c in second["cases"] if c["background"] == 4)
+        with patch.dict(case["arms"]["native1"], index=10), self.assertRaisesRegex(ValueError, "indices"):
+            review_g540_order.compare(first, second, 4, 1, 2048)
+        with (
+            patch.dict(case["arms"]["pcp1"]["helper_streams"][0], prompt_sha256="different"),
+            self.assertRaisesRegex(ValueError, "Inputs differ"),
+        ):
+            review_g540_order.compare(first, second, 4, 1, 2048)
+
     def test_legacy_stream_sum_requires_a_complete_exact_match(self):
         rows = _cases540(smoke=True, helpers=[4])
         for row in rows:
