@@ -20,6 +20,8 @@ from g5_sweeps import CONTROL_SEED
 from g540_plan import CONFIRM_BASES, CONFIRM_LOADS, VALIDATION_BASE, VALIDATION_LENGTHS, VALIDATION_LOADS
 
 HERE = Path(__file__).resolve().parent
+QUICK_BUDGET = 40 * 60
+TEARDOWN_RESERVE = 5 * 60
 
 
 def _csv(values):
@@ -71,6 +73,8 @@ CONFIRM5 = tuple(
     Stage(f"confirm5-{seed}", helpers=CONFIRM_LOADS, reuse="answer", seed_base=seed) for seed in CONFIRM_BASES
 )
 SMOKE32 = Stage("smoke32", (32,), (5,), reuse="answer", smoke=True)
+# Reuse the previous 24/5 and 32/4 inputs. One deployment includes its own warmup and audits.
+QUICK = Stage("quick32", (32,), (5,), reuse="answer")
 SWEEPS = tuple(Stage(f"lengths{owner}", (owner,), (2, 4, 5), (2048, 3072, 4096), reuse="answer") for owner in (32, 24))
 # Reduce the grid, keeping every remaining comparison at six seeds and two paired repeats.
 SHORT_SWEEPS = tuple(replace(stage, helpers=(2, 4)) for stage in SWEEPS)
@@ -80,6 +84,7 @@ VALIDATION = tuple(
     for owner in (32, 24)
 )
 UNIFIED_BATCHES = {
+    "quick": (QUICK,),
     "unified": (SMOKE32, *SWEEPS, *CONFIRM5),
     # The second holdout swaps ABBA and BAAB relative to the original 4096-token cases.
     "3h": (SHORT_SMOKE32, *SHORT_SWEEPS, CONFIRM5[1]),
@@ -225,7 +230,7 @@ def verify(root, stage, rc):
     )
     files = _check_archive(root, stage.smoke)
     table = g540_stats.review(report)
-    if stage in SWEEPS + SHORT_SWEEPS:
+    if stage in (*SWEEPS, *SHORT_SWEEPS, QUICK):
         table += "\n" + g540_stats.impact(report)
     (root / "review.txt").write_text(table + "\n")
     if stage.smoke and stage.reuse == "fixed":
@@ -265,7 +270,37 @@ def verify(root, stage, rc):
     return report
 
 
+def _quick_launch(command, env, output, deadline):
+    # The shell wrappers exec launch_g5. SIGTERM lets it shut down its independent
+    # worker sessions in finally. subprocess.run(timeout=...) would kill it outright.
+    require(time.monotonic() < deadline - TEARDOWN_RESERVE, "No time left for a short run")
+    process = subprocess.Popen(command, env=env, stdout=output, stderr=subprocess.STDOUT)
+    try:
+        return process.wait(timeout=max(0, deadline - TEARDOWN_RESERVE - time.monotonic()))
+    except subprocess.TimeoutExpired:
+        print("G540_QUICK_TIMEOUT stopping launcher, reserving five minutes for cleanup", flush=True)
+        process.terminate()
+        try:
+            process.wait(timeout=max(0, deadline - time.monotonic()))
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError(
+                f"Shutdown incomplete. Check launcher {process.pid} and {env['OUT']}/graph/pids.json"
+            ) from exc
+        path = Path(env["OUT"]) / "graph" / "pids.json"
+        if path.is_file():
+            for pid in _read(path).values():
+                try:
+                    os.killpg(pid, 0)
+                except ProcessLookupError:
+                    continue
+                raise RuntimeError(f"Service group {pid} still present after timeout")
+        return None
+
+
 def run(args):
+    quick = args.batch == "quick"
+    deadline = time.monotonic() + QUICK_BUDGET if quick else None
+    require(not quick or args.after is None, "The short run cannot wait for another test via --after")
     stages = BATCHES[args.batch]
     site = [
         "--devices",
@@ -280,7 +315,10 @@ def run(args):
         str(args.link_port),
     ]
     root = args.out.resolve()
-    print(f"G540 night: {sum(stage.trials for stage in stages)} trials, output={root}", flush=True)
+    label = "quick" if quick else "night"
+    print(f"G540 {label}: {sum(stage.trials for stage in stages)} trials, output={root}", flush=True)
+    if quick:
+        print("One deployment, expected 17-20 min. At 35 min stop testing for cleanup. Budget 40 min.", flush=True)
     if args.after is not None:
         check_previous(args.after, args.devices, args.p_device)
         print(f"Preceding run: {args.after.resolve()}", flush=True)
@@ -308,8 +346,17 @@ def run(args):
             continue
         log = root / (stage.name + ".log")
         with log.open("x") as output:
-            rc = subprocess.run(command, env=env, stdout=output, stderr=subprocess.STDOUT).returncode
+            if quick:
+                rc = _quick_launch(command, env, output, deadline)
+                if rc is None:
+                    (root / "timeout.json").write_text(json.dumps(dict(stage=stage.name, status="G540_QUICK_TIMEOUT")))
+                    return 124
+            else:
+                rc = subprocess.run(command, env=env, stdout=output, stderr=subprocess.STDOUT).returncode
         if unified and _owner_oom(folder, stage, args, rc):
+            if quick:
+                print("G540_QUICK_OOM no retry", root, flush=True)
+                return 2
             oom = stage.name
             message = f"PARTIAL: {oom} owner OOM. No formal 32-stream result. Continuing with 24 streams."
             print(message, flush=True)
@@ -330,7 +377,7 @@ def run(args):
     if oom:
         print("G540_NIGHT_PARTIAL", root, flush=True)
         return 2
-    print("G540_NIGHT_PREVIEW" if args.dry_run else "G540_NIGHT_REVIEW", root)
+    print(f"G540_{label.upper()}_{'PREVIEW' if args.dry_run else 'REVIEW'}", root)
     return 0
 
 

@@ -4,6 +4,7 @@
 import io
 import json
 import random
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -180,6 +181,7 @@ class TestNight(unittest.TestCase):
 
         with (
             patch("g540_night.subprocess.run", side_effect=launch),
+            patch("g540_night._quick_launch", side_effect=lambda cmd, env, *_: launch(cmd, env).returncode),
             patch("g540_stats.review", return_value="sample"),
             patch("g540_stats.impact", return_value="impact"),
             patch("g540_followup.inspect", return_value=[{"seed": 39987}]),
@@ -259,6 +261,42 @@ class TestNight(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "calibration"):
             self._boundary("smoke32", "append", batch="3h", both_correct=1)
         self.assertFalse((self.args.out / "lengths32").exists())
+
+    def test_quick_single_deployment_and_oom(self):
+        (stage,) = night.BATCHES["quick"]
+        self.assertEqual((stage.owners, stage.helpers, stage.lengths), ((32,), (5,), (4096,)))
+        self.assertEqual((stage.seed_base, stage.trials), (night.CONTROL_SEED, 34))
+        self.assertEqual(self._boundary(batch="quick"), 0)
+        exported = self.args.out / "return"
+        self.assertEqual((exported / "impact.txt").read_text().count("39987..39992"), 1)
+        self.assertTrue((exported / "quick32" / "followup.json").exists())
+        self.args.out = self.root.parent / "oom"
+        with patch("g540_night.os.killpg", side_effect=ProcessLookupError):
+            self.assertEqual(self._boundary(batch="quick", oom="quick32"), 2)
+        self.assertTrue((self.args.out / "return" / "quick32" / "oom.json").exists())
+        self.assertFalse((self.args.out / "return" / "impact.txt").exists())
+
+    def test_quick_timeout_and_no_queue(self):
+        self.args.batch = "quick"
+        with self.assertRaisesRegex(ValueError, "cannot wait"):
+            night.run(self.args)
+        self.args.after = None
+        with (
+            patch("g540_night.time.monotonic", side_effect=[0, 2, 3, 2101]),
+            patch("g540_night.subprocess.Popen") as start,
+            patch("g540_night.verify") as verify,
+            redirect_stdout(io.StringIO()),
+        ):
+            child = start.return_value
+            child.wait.side_effect = [subprocess.TimeoutExpired("launch", 2097), -15]
+            self.assertEqual(night.run(self.args), 124)
+            self.assertEqual([c.kwargs["timeout"] for c in child.wait.call_args_list], [2097, 299])
+            child.terminate.assert_called_once()
+            child.kill.assert_not_called()
+            start.assert_called_once()
+            verify.assert_not_called()
+        self.assertEqual(night._read(self.args.out / "timeout.json")["status"], "G540_QUICK_TIMEOUT")
+        self.assertFalse((self.args.out / "return").exists())
 
     def test_validation_queue_and_oom(self):
         stages = night.BATCHES["validate"]

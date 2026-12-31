@@ -3,6 +3,12 @@
 set -euo pipefail
 
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# Always default to one point. Never infer permission for the full matrix from the host clock.
+batch=quick
+if [[ "${1:-}" == "--full" ]]; then
+    batch=validate
+    shift
+fi
 exec python3 -Bu "$here/g540_night.py" \
-    --out "/workspace/m0/pcp-results/g540-validate-$(date +%Y%m%d-%H%M%S)" \
-    --devices 8,9,10,11 --p-device 14 "$@" --batch validate
+    --out "/workspace/m0/pcp-results/g540-$batch-$(date +%Y%m%d-%H%M%S)" \
+    --devices 8,9,10,11 --p-device 14 "$@" --batch "$batch"
