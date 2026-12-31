@@ -224,10 +224,10 @@ class TestNight(unittest.TestCase):
         self.assertFalse((self.args.out / "lengths32").exists())
 
     def test_unified_local_oom_preserves_24_and_returns_partial(self):
-        for name in ("smoke32", "lengths32"):
-            self.args.out = self.root.parent / name
+        for batch, name in (("unified", "smoke32"), ("unified", "lengths32"), ("3h", "smoke32"), ("3h", "lengths32")):
+            self.args.out = self.root.parent / f"{batch}-{name}"
             with patch("g540_night.os.killpg", side_effect=ProcessLookupError) as probe:
-                self.assertEqual(self._boundary(batch="unified", oom=name), 2)
+                self.assertEqual(self._boundary(batch=batch, oom=name), 2)
                 self.assertEqual(probe.call_count, 5)
                 self.assertTrue(all(c.args[1] == 0 for c in probe.call_args_list))
             exported = self.args.out / "return"
@@ -236,6 +236,29 @@ class TestNight(unittest.TestCase):
             self.assertTrue((exported / "lengths24" / "review.txt").exists())
             self.assertTrue((exported / "confirm5-59988" / "review.txt").exists())
             self.assertIn("PARTIAL", (exported / "impact.txt").read_text())
+
+    def test_three_hour_queue_keeps_matched_sweeps_and_one_holdout(self):
+        stages = night.BATCHES["3h"]
+        self.assertEqual([s.trials for s in stages], [9, 199, 199, 100])
+        self.assertEqual([s.owners for s in stages], [(32,), (32,), (24,), (24,)])
+        self.assertEqual((stages[0].helpers, stages[0].lengths), ((4,), (4096,)))
+        for stage in stages[1:3]:
+            self.assertEqual((stage.lengths, stage.helpers), ((2048, 3072, 4096), (2, 4)))
+        self.assertEqual(stages[-1], night.BATCHES["confirm5"][1])
+        self.assertEqual(self._boundary(batch="3h"), 0)
+        exported = self.args.out / "return"
+        impact = (exported / "impact.txt").read_text()
+        self.assertEqual(impact.count("39987..39992"), 2)
+        self.assertEqual(impact.count("59989..59994"), 1)
+        self.assertFalse((exported / "confirm5-49986").exists())
+        for stage in stages:
+            self.assertTrue((exported / stage.name / "followup.json").exists())
+        for stage in stages[1:3]:
+            self.assertIn("impact", (exported / stage.name / "review.txt").read_text())
+        self.args.out = self.root.parent / "blocked"
+        with self.assertRaisesRegex(ValueError, "calibration"):
+            self._boundary("smoke32", "append", batch="3h", both_correct=1)
+        self.assertFalse((self.args.out / "lengths32").exists())
 
     def test_oom_rejects_unrelated_failures_and_live_processes(self):
         root = self.args.out

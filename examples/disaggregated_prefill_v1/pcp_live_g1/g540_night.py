@@ -8,7 +8,7 @@ import os
 import shutil
 import subprocess
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import g540_followup
@@ -72,6 +72,14 @@ CONFIRM5 = tuple(
 )
 SMOKE32 = Stage("smoke32", (32,), (5,), reuse="answer", smoke=True)
 SWEEPS = tuple(Stage(f"lengths{owner}", (owner,), (2, 4, 5), (2048, 3072, 4096), reuse="answer") for owner in (32, 24))
+# Reduce the grid, keeping every remaining comparison at six seeds and two paired repeats.
+SHORT_SWEEPS = tuple(replace(stage, helpers=(2, 4)) for stage in SWEEPS)
+SHORT_SMOKE32 = replace(SMOKE32, helpers=(max(SHORT_SWEEPS[0].helpers),))
+UNIFIED_BATCHES = {
+    "unified": (SMOKE32, *SWEEPS, *CONFIRM5),
+    # The second holdout swaps ABBA and BAAB relative to the original 4096-token cases.
+    "3h": (SHORT_SMOKE32, *SHORT_SWEEPS, CONFIRM5[1]),
+}
 BATCHES = {
     "controls": CONTROLS,
     "matrix": MATRIX,
@@ -79,7 +87,7 @@ BATCHES = {
     "boundary": BOUNDARY,
     "boundary5": (*BOUNDARY[:2], Stage("boundary5", helpers=(4, 5, 6, 8), reuse="answer")),
     "confirm5": CONFIRM5,
-    "unified": (SMOKE32, *SWEEPS, *CONFIRM5),
+    **UNIFIED_BATCHES,
 }
 
 
@@ -212,7 +220,7 @@ def verify(root, stage, rc):
     )
     files = _check_archive(root, stage.smoke)
     table = g540_stats.review(report)
-    if stage in SWEEPS:
+    if stage in SWEEPS + SHORT_SWEEPS:
         table += "\n" + g540_stats.impact(report)
     (root / "review.txt").write_text(table + "\n")
     if stage.smoke and stage.reuse == "fixed":
@@ -232,11 +240,11 @@ def verify(root, stage, rc):
     for path in [*files, root / "review.txt"]:
         shutil.copyfile(path, export / path.name)
     print(g540_status.status(root)[0], flush=True)
-    if stage in BOUNDARY[:2] or stage in BATCHES["unified"]:
+    if stage in BOUNDARY[:2] or any(stage in stages for stages in UNIFIED_BATCHES.values()):
         # Preserve wrong-answer diagnostics even when this stops the queue.
         details = g540_followup.inspect(root)
         (export / "followup.json").write_text(json.dumps(details, indent=2) + "\n")
-    if stage in BOUNDARY[:2] or stage == SMOKE32:
+    if stage in (*BOUNDARY[:2], SMOKE32, SHORT_SMOKE32):
         seeds = 1 if stage.smoke else 6
         block = report["by_background"][str(stage.owners[0])]["by_helper_load"][str(stage.helpers[0])]
         cell = block["by_length"][str(stage.lengths[0])]
@@ -275,7 +283,7 @@ def run(args):
         root.mkdir(parents=True, exist_ok=False)
         if args.after is not None:
             wait_for_previous(args.after.resolve())
-    unified = args.batch == "unified"
+    unified = args.batch in UNIFIED_BATCHES
     oom = None
     overview = root / "return" / "impact.txt"
     for stage in stages:
