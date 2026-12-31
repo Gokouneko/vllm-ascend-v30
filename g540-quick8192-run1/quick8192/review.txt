@@ -1,0 +1,18 @@
+G5.40 coverage: 2 combinations (fixed tokens=8192, owner=4)
+G5.40  local/PCP4  TPOT in ms/token, peak and TTFT in ms, net saved in stream-ms/token
+Helper delta/break-even: actual mean PCP4 minus local TPOT per helper stream / value at zero net saving.
+KV prepared before background load. Prep+TTFT adds both intervals. Check review_reasons before use.
+owner  per-helper  tokens     owner TPOT       owner peak      helper TPOT     helper peak      append TTFT        prep+TTFT       worst D TPOT  helper delta/break-even      net   positive seeds  timing
+    4           1    8192   27.757/24.032 810.051/341.713   77.230/80.024  79.315/396.721  839.109/370.229  839.111/422.814    D9 76.535/80.552            +2.794/+4.966   +6.516 5/6             candidate
+    4           2    8192   27.749/23.987 809.980/331.716   81.163/84.088  83.593/390.600  838.855/365.973  838.857/419.878    D9 79.925/84.121            +2.925/+2.508   -2.502 2/6             review
+PCP4 candidate lengths in tokens by owner and per-helper decode load (tested points only)
+owner=4  helper=1 [8192]  helper=2 []
+Reuse (generated answer only): owner / per-helper / tokens, both correct / comparable, exclusions by cause
+4/1/8192  12/12  comparable=12 excluded=0 both_wrong=0 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+4/2/8192  12/12  comparable=12 excluded=0 both_wrong=0 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+Owner after background drain: min free=283.1 MiB, worker peak allocated=61082.1 MiB
+Background streams only. Positive gain means faster with PCP4. TPOT in ms/token.
+Owner saving - helper cost = peak saving + other saving = net (stream-ms/token).
+owner  per-helper  tokens  all TPOT local/PCP4     gain   owner saving  helper cost    peak    other      net
+    4           1    8192      48.960/48.029    +1.90%         +14.90        +8.38    +7.25    -0.74    +6.52
+    4           2    8192      59.797/60.047    -0.42%         +15.05       +17.55    +0.56    -3.06    -2.50
