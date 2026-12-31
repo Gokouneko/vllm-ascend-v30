@@ -67,20 +67,77 @@ BOUNDARY = (
     Stage("answer-check", reuse="answer"),
     Stage("boundary", helpers=(4, 6, 8), reuse="answer"),
 )
+CONFIRM5 = tuple(
+    Stage(f"confirm5-{seed}", helpers=CONFIRM_LOADS, reuse="answer", seed_base=seed) for seed in CONFIRM_BASES
+)
+SMOKE32 = Stage("smoke32", (32,), (5,), reuse="answer", smoke=True)
+SWEEPS = tuple(Stage(f"lengths{owner}", (owner,), (2, 4, 5), (2048, 3072, 4096), reuse="answer") for owner in (32, 24))
 BATCHES = {
     "controls": CONTROLS,
     "matrix": MATRIX,
     "all": CONTROLS + MATRIX,
     "boundary": BOUNDARY,
     "boundary5": (*BOUNDARY[:2], Stage("boundary5", helpers=(4, 5, 6, 8), reuse="answer")),
-    "confirm5": tuple(
-        Stage(f"confirm5-{seed}", helpers=CONFIRM_LOADS, reuse="answer", seed_base=seed) for seed in CONFIRM_BASES
-    ),
+    "confirm5": CONFIRM5,
+    "unified": (SMOKE32, *SWEEPS, *CONFIRM5),
 }
 
 
 def _read(path):
     return json.loads(path.read_bytes())
+
+
+def _owner_oom(root, stage, args, rc):
+    """Only a confirmed local allocation failure on the 32-stream owner permits a smaller run."""
+    if stage.owners != (32,) or rc != 1 or not (root / "failure.json").is_file():
+        return False
+    graph = root / "graph"
+    top = _read(root / "summary.json")
+    status = "G540_SMOKE_FAIL" if stage.smoke else "G540_FAIL"
+    if top.get("status") != status or top.get("stage") != "graph" or top.get("completed") != []:
+        return False
+    if not (graph / "failure.json").is_file():
+        return False
+    failure = _read(graph / "summary.json")
+    plan = _read(graph / "plan.json")
+    devices = [int(d) for d in args.devices.split(",")]
+    owner = devices[-1]
+    error = top.get("error_type")
+    workers = top.get("diagnostics", {}).get("workers", [])
+    if not (
+        error
+        and error not in ("KeyboardInterrupt", "SystemExit")
+        and failure.get("status") == status
+        and failure.get("error_type") == error
+        and failure.get("stage") in ("matrix", f"startup/d{owner}")
+        and plan.get("g540_load")
+        and plan.get("devices") == devices
+        and plan.get("p_device") == args.p_device
+        and plan.get("owner_loads") == [32]
+        and top.get("memory", {}).get("owners") == [owner]
+        and {w["device"] for w in workers} == {*devices, args.p_device}
+        and [w["device"] for w in workers if w["oom"]] == [owner]
+        and not any(w.get("hccl_oom") for w in workers)
+    ):
+        return False
+    # The child already ran shutdown(). Probe its session groups without signalling or killing them.
+    pids = _read(graph / "pids.json")
+    require(
+        {"prefiller", *(f"d{d}" for d in devices)} <= pids.keys()
+        and all(type(pid) is int and pid > 1 for pid in pids.values()),
+        "Missing service process groups after OOM",
+    )
+    for pid in pids.values():
+        try:
+            os.killpg(pid, 0)
+        except ProcessLookupError:
+            continue
+        raise RuntimeError(f"Service group {pid} still present after OOM")
+    export = root.parent / "return" / stage.name
+    export.mkdir(parents=True)
+    # The top-level summary has sanitized worker diagnostics. failure.json may contain request text.
+    shutil.copyfile(root / "summary.json", export / "oom.json")
+    return True
 
 
 def _check_archive(root, smoke):
@@ -155,6 +212,8 @@ def verify(root, stage, rc):
     )
     files = _check_archive(root, stage.smoke)
     table = g540_stats.review(report)
+    if stage in SWEEPS:
+        table += "\n" + g540_stats.impact(report)
     (root / "review.txt").write_text(table + "\n")
     if stage.smoke and stage.reuse == "fixed":
         # A wrong follow-up is a diagnostic result. A missing comparison or failed initial retrieval is different.
@@ -173,11 +232,11 @@ def verify(root, stage, rc):
     for path in [*files, root / "review.txt"]:
         shutil.copyfile(path, export / path.name)
     print(g540_status.status(root)[0], flush=True)
-    if stage in BOUNDARY[:2] or stage.seed_base in CONFIRM_BASES:
+    if stage in BOUNDARY[:2] or stage in BATCHES["unified"]:
         # Preserve wrong-answer diagnostics even when this stops the queue.
         details = g540_followup.inspect(root)
         (export / "followup.json").write_text(json.dumps(details, indent=2) + "\n")
-    if stage in BOUNDARY[:2]:
+    if stage in BOUNDARY[:2] or stage == SMOKE32:
         seeds = 1 if stage.smoke else 6
         block = report["by_background"][str(stage.owners[0])]["by_helper_load"][str(stage.helpers[0])]
         cell = block["by_length"][str(stage.lengths[0])]
@@ -216,7 +275,13 @@ def run(args):
         root.mkdir(parents=True, exist_ok=False)
         if args.after is not None:
             wait_for_previous(args.after.resolve())
+    unified = args.batch == "unified"
+    oom = None
+    overview = root / "return" / "impact.txt"
     for stage in stages:
+        if oom and stage.owners == (32,):
+            print(f"Skipping {stage.name} after {oom} owner OOM", flush=True)
+            continue
         folder = root / stage.name
         command = stage.command(site)
         env = dict(os.environ, OUT=str(folder), PYTHONUNBUFFERED="1")
@@ -231,7 +296,17 @@ def run(args):
         log = root / (stage.name + ".log")
         with log.open("x") as output:
             rc = subprocess.run(command, env=env, stdout=output, stderr=subprocess.STDOUT).returncode
+        if unified and _owner_oom(folder, stage, args, rc):
+            oom = stage.name
+            message = f"PARTIAL: {oom} owner OOM. No formal 32-stream result. Continuing with 24 streams."
+            print(message, flush=True)
+            overview.write_text(message + "\n")
+            continue
         report = verify(folder, stage, rc)
+        if unified and not stage.smoke:
+            with overview.open("a") as f:
+                print(f"\n{stage.name}   timing seeds {stage.seed_base + 1}..{stage.seed_base + 6}", file=f)
+                print(g540_stats.impact(report), file=f)
         if stage.name == "fixed":
             details = g540_followup.inspect(folder)
             (root / "return" / "followup.json").write_text(json.dumps(details, indent=2) + "\n")
@@ -239,7 +314,11 @@ def run(args):
             comparison = g540_protocols.compare(_read(root / "fixed" / "summary.json"), report)
             (root / "return" / "protocols.json").write_text(json.dumps(comparison, indent=2) + "\n")
         del report
+    if oom:
+        print("G540_NIGHT_PARTIAL", root, flush=True)
+        return 2
     print("G540_NIGHT_PREVIEW" if args.dry_run else "G540_NIGHT_REVIEW", root)
+    return 0
 
 
 def main():
@@ -261,8 +340,8 @@ def main():
     args = parser.parse_args()
     if not os.getenv("MODEL"):
         parser.error("Set MODEL to the Qwen3-30B-A3B BF16 directory")
-    run(args)
+    return run(args)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

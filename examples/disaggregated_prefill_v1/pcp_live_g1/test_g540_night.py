@@ -133,13 +133,17 @@ class TestNight(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "parts"):
             night._check_archive(self.root, False)
 
-    def _boundary(self, name=None, turn=None, *, batch="boundary", **updates):
+    def _boundary(self, name=None, turn=None, *, batch="boundary", oom=None, **updates):
         self.args.after = None
         self.args.batch = batch
-        stages = iter(night.BATCHES[batch])
+        stages = iter(s for s in night.BATCHES[batch] if not (oom == "smoke32" and s.name == "lengths32"))
 
         def launch(command, env, **kwargs):
             stage = next(stages)
+            self.assertEqual(Path(env["OUT"]).name, stage.name)
+            self.assertEqual(command[command.index("--owner-loads") + 1], night._csv(stage.owners))
+            self.assertEqual(command[command.index("--lengths") + 1], night._csv(stage.lengths))
+            self.assertEqual("--smoke" in command, stage.smoke)
             self.assertEqual(command[command.index("--helper-loads") + 1], night._csv(stage.helpers))
             if stage.seed_base != night.CONTROL_SEED:
                 self.assertEqual(int(command[command.index("--seed") + 1]), stage.seed_base)
@@ -149,10 +153,13 @@ class TestNight(unittest.TestCase):
             self.assertNotIn("--fixed-reuse", command)
             root = Path(env["OUT"])
             root.mkdir()
+            if stage.name == oom:
+                self._failed_owner(root, stage.smoke)
+                return SimpleNamespace(returncode=1)
             seeds = 1 if stage.smoke else 6
             scores = {turn: dict(n=2 * seeds, both_correct=2 * seeds, excluded=0) for turn in ("append", "reuse")}
             cell = dict(paired_scores=scores, net_saved_stream_ms_per_token=dict(n=seeds))
-            helpers = {str(n): dict(by_length={"4096": cell}) for n in stage.helpers}
+            helpers = {str(n): dict(by_length={str(k): cell for k in stage.lengths}) for n in stage.helpers}
             report = dict(
                 smoke=stage.smoke,
                 seed_base=stage.seed_base,
@@ -160,10 +167,10 @@ class TestNight(unittest.TestCase):
                 trials=stage.trials,
                 fixed_reuse=False,
                 answer_reuse=True,
-                owner_loads=[24],
+                owner_loads=list(stage.owners),
                 helper_loads=list(stage.helpers),
-                lengths=[4096],
-                by_background={"24": dict(by_helper_load=helpers)},
+                lengths=list(stage.lengths),
+                by_background={str(k): dict(by_helper_load=helpers) for k in stage.owners},
             )
             if name == stage.name:
                 (scores[turn] if turn else report).update(updates)
@@ -174,10 +181,81 @@ class TestNight(unittest.TestCase):
         with (
             patch("g540_night.subprocess.run", side_effect=launch),
             patch("g540_stats.review", return_value="sample"),
+            patch("g540_stats.impact", return_value="impact"),
             patch("g540_followup.inspect", return_value=[{"seed": 39987}]),
             redirect_stdout(io.StringIO()),
         ):
-            night.run(self.args)
+            return night.run(self.args)
+
+    def _failed_owner(self, root, smoke):
+        graph = root / "graph"
+        graph.mkdir()
+        devices = [6, 7, 10, 11]
+        plan = dict(g540_load=True, devices=devices, p_device=14, owner_loads=[32])
+        pids = {"prefiller": 123, **{f"d{d}": 123 + d for d in devices}}
+        (graph / "plan.json").write_text(json.dumps(plan))
+        (graph / "pids.json").write_text(json.dumps(pids))
+        workers = [dict(oom=d == 11, device=d) for d in devices + [14]]
+        status = "G540_SMOKE_FAIL" if smoke else "G540_FAIL"
+        shared = dict(status=status, error_type="RuntimeError")
+        child = dict(shared, stage="startup/d11" if smoke else "matrix")
+        top = dict(shared, stage="graph", completed=[], diagnostics=dict(workers=workers), memory=dict(owners=[11]))
+        for path, report in ((graph, child), (root, top)):
+            (path / "summary.json").write_text(json.dumps(report))
+            (path / "failure.json").write_text(json.dumps(dict(report, error="private")))
+
+    def test_unified_order_dispatch_and_quality_gate(self):
+        stages = night.BATCHES["unified"]
+        self.assertEqual([s.trials for s in stages], [9, 298, 298, 100, 100])
+        self.assertEqual([s.owners for s in stages], [(32,), (32,), (24,), (24,), (24,)])
+        self.assertEqual(stages[0].helpers, (5,))
+        for stage in stages[1:3]:
+            self.assertEqual((stage.lengths, stage.helpers), ((2048, 3072, 4096), (2, 4, 5)))
+        self.assertEqual(stages[3:], night.BATCHES["confirm5"])
+        self.assertEqual(self._boundary(batch="unified"), 0)
+        exported = self.args.out / "return"
+        self.assertEqual((exported / "impact.txt").read_text().count("timing seeds"), 4)
+        for stage in stages:
+            self.assertTrue((exported / stage.name / "followup.json").exists())
+        self.args.out = self.root.parent / "blocked"
+        with self.assertRaisesRegex(ValueError, "calibration"):
+            self._boundary("smoke32", "reuse", batch="unified", both_correct=1)
+        self.assertTrue((self.args.out / "return" / "smoke32" / "followup.json").exists())
+        self.assertFalse((self.args.out / "lengths32").exists())
+
+    def test_unified_local_oom_preserves_24_and_returns_partial(self):
+        for name in ("smoke32", "lengths32"):
+            self.args.out = self.root.parent / name
+            with patch("g540_night.os.killpg", side_effect=ProcessLookupError) as probe:
+                self.assertEqual(self._boundary(batch="unified", oom=name), 2)
+                self.assertEqual(probe.call_count, 5)
+                self.assertTrue(all(c.args[1] == 0 for c in probe.call_args_list))
+            exported = self.args.out / "return"
+            self.assertNotIn("private", (exported / name / "oom.json").read_text())
+            self.assertFalse((exported / "lengths32" / "review.txt").exists())
+            self.assertTrue((exported / "lengths24" / "review.txt").exists())
+            self.assertTrue((exported / "confirm5-59988" / "review.txt").exists())
+            self.assertIn("PARTIAL", (exported / "impact.txt").read_text())
+
+    def test_oom_rejects_unrelated_failures_and_live_processes(self):
+        root = self.args.out
+        root.mkdir()
+        self._failed_owner(root, True)
+        summary = root / "summary.json"
+        original = summary.read_text()
+        with patch("g540_night.os.killpg") as probe:
+            for change in (dict(hccl_oom=True), dict(device=6), dict(oom=False)):
+                top = json.loads(original)
+                top["diagnostics"]["workers"][3].update(change)
+                summary.write_text(json.dumps(top))
+                self.assertFalse(night._owner_oom(root, night.SMOKE32, self.args, 1))
+            summary.write_text(original)
+            self.assertFalse(night._owner_oom(root, night.SMOKE32, self.args, -2))
+            self.assertFalse(night._owner_oom(root, night.SWEEPS[1], self.args, 1))
+            probe.assert_not_called()
+            with self.assertRaisesRegex(RuntimeError, "still present"):
+                night._owner_oom(root, night.SMOKE32, self.args, 1)
+            self.assertFalse((root.parent / "return").exists())
 
     def test_boundary(self):
         self.assertEqual([s.trials for s in night.BATCHES["boundary"]], [9, 34, 100])
