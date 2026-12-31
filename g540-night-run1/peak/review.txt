@@ -1,0 +1,13 @@
+G5.40 coverage: 3 combinations (fixed tokens=4096, per-helper=16)
+G5.40  local/PCP4  TPOT in ms/token, peak and TTFT in ms, net saved in stream-ms/token
+Helper delta/break-even: actual mean PCP4 minus local TPOT per helper stream / value at zero net saving.
+KV prepared before background load. Prep+TTFT adds both intervals. Check review_reasons before use.
+owner  per-helper  tokens     owner TPOT       owner peak      helper TPOT     helper peak      append TTFT        prep+TTFT       worst D TPOT  helper delta/break-even      net   positive seeds  timing
+    8          16    4096   28.354/27.429 393.392/220.146   77.740/78.710  78.843/256.157  413.083/247.494  413.084/300.269    D6 75.657/77.213            +0.970/+0.154  -39.175 0/1             smoke
+   16          16    4096   32.034/30.616 391.132/204.916   79.438/79.996  81.814/262.695  425.050/227.546  425.052/281.464   D10 78.033/80.289            +0.557/+0.472   -4.066 0/1             smoke
+   24          16    4096   34.137/32.906 398.250/201.966   78.154/80.416  80.465/258.684  435.656/228.697  435.658/282.048   D10 77.947/82.760            +2.263/+0.615  -79.084 0/1             smoke
+Reuse (fixed follow-up): owner / per-helper / tokens, both correct / comparable, exclusions by cause
+8/16/4096  0/2  comparable=2 excluded=0 both_wrong=2 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+16/16/4096  0/2  comparable=2 excluded=0 both_wrong=2 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+24/16/4096  0/2  comparable=2 excluded=0 both_wrong=2 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+Owner after background drain: min free=447.9 MiB, worker peak allocated=61049.3 MiB

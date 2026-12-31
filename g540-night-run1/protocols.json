@@ -1,0 +1,68 @@
+{
+  "seeds": [
+    39987,
+    39988,
+    39989,
+    39990,
+    39991,
+    39992
+  ],
+  "by_mode": {
+    "B1": {
+      "fixed": {
+        "n": 12,
+        "correct": 0,
+        "leaked": 0
+      },
+      "conversation": {
+        "n": 4,
+        "correct": 4,
+        "leaked": 8
+      },
+      "intersection": {
+        "n": 4,
+        "both_correct": 0,
+        "both_wrong": 0,
+        "fixed_only_correct": 0,
+        "conversation_only_correct": 4
+      }
+    },
+    "PCP4": {
+      "fixed": {
+        "n": 12,
+        "correct": 0,
+        "leaked": 0
+      },
+      "conversation": {
+        "n": 4,
+        "correct": 4,
+        "leaked": 8
+      },
+      "intersection": {
+        "n": 4,
+        "both_correct": 0,
+        "both_wrong": 0,
+        "fixed_only_correct": 0,
+        "conversation_only_correct": 4
+      }
+    }
+  },
+  "strict_pairs": {
+    "fixed": {
+      "n": 12,
+      "excluded": 0,
+      "both_correct": 0,
+      "both_wrong": 12,
+      "lost": 0,
+      "gained": 0
+    },
+    "conversation": {
+      "n": 2,
+      "excluded": 10,
+      "both_correct": 2,
+      "both_wrong": 0,
+      "lost": 0,
+      "gained": 0
+    }
+  }
+}

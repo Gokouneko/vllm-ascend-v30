@@ -1,0 +1,47 @@
+G5.40 coverage: 18 combinations (all three factors vary)
+G5.40  local/PCP4  TPOT in ms/token, peak and TTFT in ms, net saved in stream-ms/token
+Helper delta/break-even: actual mean PCP4 minus local TPOT per helper stream / value at zero net saving.
+KV prepared before background load. Prep+TTFT adds both intervals. Check review_reasons before use.
+owner  per-helper  tokens     owner TPOT       owner peak      helper TPOT     helper peak      append TTFT        prep+TTFT       worst D TPOT  helper delta/break-even      net   positive seeds  timing
+    8           2    2048   24.571/24.167 220.622/165.407   77.901/78.917  78.982/214.809  241.034/187.066  241.036/239.446    D7 80.508/82.337            +1.016/+0.539   -2.861 1/6             review
+    8           2    4096   26.176/24.680 396.708/208.817   78.051/79.813  79.588/264.752  423.035/233.326  423.037/285.988    D7 80.473/82.880            +1.763/+1.994   +1.391 4/6             review
+    8           4    2048   24.658/24.315 220.569/170.501   78.277/79.340  79.179/214.276  239.476/190.268  239.480/243.051    D6 75.319/77.259            +1.063/+0.229  -10.012 1/6             review
+    8           4    4096   26.383/24.796 395.689/218.431   78.368/80.079  79.745/264.777  421.645/239.319  421.647/292.446    D6 75.967/77.943            +1.711/+1.058   -7.832 2/6             review
+    8          16    2048   26.769/26.794 220.760/174.195   79.501/80.402  80.807/218.903  242.977/200.318  242.979/252.816    D7 82.791/83.915            +0.901/-0.004  -43.446 0/6             review
+    8          16    4096   28.618/27.276 395.527/213.749   78.988/80.861  80.627/267.981  418.840/238.769  418.842/291.353   D10 78.161/80.130            +1.873/+0.224  -79.176 0/6             review
+   16           2    2048   27.100/26.641 219.019/159.645   78.508/79.841  79.200/218.801  240.078/187.331  240.080/240.374    D6 75.986/78.310            +1.333/+1.225   -0.652 3/6             review
+   16           2    4096   28.690/27.408 394.127/218.627   78.194/80.284  79.297/265.207  415.285/240.455  415.287/292.466   D10 76.747/79.931            +2.090/+3.417   +7.965 6/6             review
+   16           4    2048   27.529/27.194 219.207/171.325   78.224/79.637  79.624/217.545  242.990/195.431  242.992/248.221    D7 80.939/82.624            +1.412/+0.447  -11.586 1/6             review
+   16           4    4096   29.127/27.774 393.198/213.438   78.131/79.668  78.937/260.255  416.316/235.684  416.318/288.623   D10 76.447/78.551            +1.537/+1.803   +3.199 5/6             review
+   16          16    2048   29.817/29.068 220.259/168.233   78.681/80.384  80.343/216.434  243.874/192.699  243.876/245.457    D7 81.476/83.793            +1.703/+0.250  -69.736 1/6             review
+   16          16    4096   31.502/30.027 393.384/216.657   78.840/80.996  80.435/265.955  415.936/238.355  415.938/290.380   D10 77.722/80.478            +2.156/+0.492  -79.878 0/6             review
+   24           2    2048   29.772/29.293 222.671/166.122   78.054/79.702  79.412/220.788  245.793/191.768  245.795/244.843    D6 75.908/77.768            +1.648/+1.914   +1.594 3/6             review
+   24           2    4096   31.315/29.957 399.297/209.025   78.549/80.196  79.951/260.555  422.824/232.713  422.826/285.257    D7 81.979/84.464            +1.647/+5.433  +22.717 6/6             review
+   24           4    2048   30.367/29.950 221.548/163.786   78.392/79.721  79.341/219.780  245.691/187.540  245.693/240.282    D7 81.200/83.248            +1.329/+0.833   -5.951 2/6             review
+   24           4    4096   32.137/30.629 399.785/219.484   77.926/79.849  79.082/268.889  425.882/245.413  425.884/298.217    D7 80.384/82.535            +1.923/+3.016  +13.117 6/6             review
+   24          16    2048   32.490/31.911 221.791/163.107   78.953/80.622  80.411/216.496  249.785/187.968  249.787/241.813   D10 77.513/79.261            +1.668/+0.290  -66.168 1/6             review
+   24          16    4096   33.965/32.442 398.870/213.440   79.470/81.129  80.691/268.085  422.674/244.438  422.676/297.851    D6 77.285/79.201            +1.659/+0.761  -43.097 2/6             review
+PCP4 candidate lengths in tokens by owner and per-helper decode load (tested points only)
+owner=8  helper=2 []  helper=4 []  helper=16 []
+owner=16  helper=2 []  helper=4 []  helper=16 []
+owner=24  helper=2 []  helper=4 []  helper=16 []
+Reuse (fixed follow-up): owner / per-helper / tokens, both correct / comparable, exclusions by cause
+8/2/2048  0/12  comparable=12 excluded=0 both_wrong=12 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+8/2/4096  0/12  comparable=12 excluded=0 both_wrong=12 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+8/4/2048  0/12  comparable=12 excluded=0 both_wrong=12 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+8/4/4096  0/12  comparable=12 excluded=0 both_wrong=12 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+8/16/2048  0/12  comparable=12 excluded=0 both_wrong=12 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+8/16/4096  0/12  comparable=12 excluded=0 both_wrong=12 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+16/2/2048  0/12  comparable=12 excluded=0 both_wrong=12 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+16/2/4096  0/12  comparable=12 excluded=0 both_wrong=12 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+16/4/2048  0/12  comparable=12 excluded=0 both_wrong=12 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+16/4/4096  0/12  comparable=12 excluded=0 both_wrong=12 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+16/16/2048  0/12  comparable=12 excluded=0 both_wrong=12 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+16/16/4096  0/12  comparable=12 excluded=0 both_wrong=12 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+24/2/2048  0/12  comparable=12 excluded=0 both_wrong=12 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+24/2/4096  0/12  comparable=12 excluded=0 both_wrong=12 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+24/4/2048  0/12  comparable=12 excluded=0 both_wrong=12 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+24/4/4096  0/12  comparable=12 excluded=0 both_wrong=12 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+24/16/2048  0/12  comparable=12 excluded=0 both_wrong=12 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+24/16/4096  0/12  comparable=12 excluded=0 both_wrong=12 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+Owner after background drain: min free=447.5 MiB, worker peak allocated=61049.3 MiB
