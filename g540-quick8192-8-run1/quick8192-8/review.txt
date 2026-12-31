@@ -1,0 +1,54 @@
+G5.40 coverage: 3 combinations (fixed tokens=8192, owner=8)
+G5.40  local/PCP4  TPOT in ms/token, peak and TTFT in ms, net saved in stream-ms/token
+Helper delta/break-even: actual mean PCP4 minus local TPOT per helper stream / value at zero net saving.
+KV prepared before background load. Prep+TTFT adds both intervals. Check review_reasons before use.
+owner  per-helper  tokens     owner TPOT       owner peak      helper TPOT     helper peak      append TTFT        prep+TTFT       worst D TPOT  helper delta/break-even      net   positive seeds  timing
+    8           2    8192   29.869/26.245 809.625/345.304   77.597/82.175  80.158/402.241  840.179/383.076  840.181/433.973   D10 75.955/81.352            +4.577/+4.832   +1.526 3/6             review
+    8           3    8192   29.840/26.178 808.685/345.042   78.302/81.609  80.603/399.883  845.651/376.113  845.653/426.653   D10 76.630/79.987            +3.306/+3.254   -0.468 2/6             review
+    8           4    8192   30.141/26.196 808.266/339.885   78.113/81.514  80.834/398.522  850.027/373.689  850.029/424.279    D8 79.865/83.676            +3.401/+2.630   -9.251 3/6             review
+PCP4 candidate lengths in tokens by owner and per-helper decode load (tested points only)
+owner=8  helper=2 []  helper=3 []  helper=4 []
+Reuse (generated answer only): owner / per-helper / tokens, both correct / comparable, exclusions by cause
+8/2/8192  12/12  comparable=12 excluded=0 both_wrong=0 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+8/3/8192  12/12  comparable=12 excluded=0 both_wrong=0 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+8/4/8192  12/12  comparable=12 excluded=0 both_wrong=0 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+Owner after background drain: min free=142.7 MiB, worker peak allocated=61226.5 MiB
+Background streams only. Positive gain means faster with PCP4. TPOT in ms/token.
+Owner saving - helper cost = peak saving + other saving = net (stream-ms/token).
+owner  per-helper  tokens  all TPOT local/PCP4     gain   owner saving  helper cost    peak    other      net
+    8           2    8192      50.324/50.215    +0.22%         +28.99       +27.46   +14.03   -12.51    +1.53
+    8           3    8192      55.496/55.524    -0.05%         +29.29       +29.76    +6.58    -7.05    -0.47
+    8           4    8192      58.925/59.387    -0.79%         +31.56       +40.81    -0.51    -8.74    -9.25
+Per-helper stream TPOT (ms/token). Positive delta = extra time with PCP4.
+Peak and other contributions sum to delta. Pause is the mean PCP4 worker handoff in ms.
+owner per-helper tokens card seeds TPOT-B1/PCP4 delta peak other pause
+8 2 8192 D8 6 79.686/83.400 +3.714 +2.566 +1.148 324.949
+8 2 8192 D9 6 77.151/81.772 +4.621 +2.496 +2.125 315.128
+8 2 8192 D10 6 75.955/81.352 +5.397 +2.547 +2.851 322.550
+8 3 8192 D8 6 80.223/83.449 +3.226 +2.530 +0.696 322.149
+8 3 8192 D9 6 78.053/81.390 +3.336 +2.519 +0.817 319.515
+8 3 8192 D10 6 76.630/79.987 +3.357 +2.493 +0.864 317.096
+8 4 8192 D8 6 79.865/83.676 +3.811 +2.483 +1.328 316.129
+8 4 8192 D9 6 77.880/80.730 +2.850 +2.576 +0.275 327.543
+8 4 8192 D10 6 76.595/80.137 +3.541 +2.446 +1.095 310.638
+Matched background streams only. Positive gain means faster with PCP4. TPOT in ms/token.
+Last column recomputes the cell gain without this seed. Wins count paired repeats.
+owner per-helper tokens seed order all-TPOT-B1/PCP4 gain wins gain-without-seed
+    8          2   8192 39987 ABBA   50.523/50.190   +0.659% 2/2 +0.128%
+    8          2   8192 39988 BAAB   50.285/50.303   -0.035% 1/2 +0.267%
+    8          2   8192 39989 ABBA   50.226/49.847   +0.756% 2/2 +0.109%
+    8          2   8192 39990 BAAB   49.660/49.842   -0.367% 1/2 +0.331%
+    8          2   8192 39991 ABBA   50.032/50.071   -0.077% 1/2 +0.275%
+    8          2   8192 39992 BAAB   51.216/51.036   +0.350% 1/2 +0.189%
+    8          3   8192 39987 ABBA   56.004/55.930   +0.132% 1/2 -0.086%
+    8          3   8192 39988 BAAB   55.955/56.241   -0.511% 0/2 +0.044%
+    8          3   8192 39989 ABBA   55.489/54.271   +2.195% 2/2 -0.499%
+    8          3   8192 39990 BAAB   54.795/55.369   -1.048% 0/2 +0.147%
+    8          3   8192 39991 ABBA   55.043/55.600   -1.011% 0/2 +0.141%
+    8          3   8192 39992 BAAB   55.691/55.731   -0.072% 1/2 -0.045%
+    8          4   8192 39987 ABBA   59.098/58.639   +0.778% 1/2 -1.099%
+    8          4   8192 39988 BAAB   58.496/59.222   -1.240% 0/2 -0.695%
+    8          4   8192 39989 ABBA   59.565/59.098   +0.783% 1/2 -1.103%
+    8          4   8192 39990 BAAB   58.844/58.745   +0.169% 1/2 -0.975%
+    8          4   8192 39991 ABBA   58.625/59.818   -2.035% 0/2 -0.537%
+    8          4   8192 39992 BAAB   58.919/60.801   -3.195% 0/2 -0.303%

@@ -1,0 +1,8 @@
+
+quick8192-8   timing seeds 39987..39992
+Background streams only. Positive gain means faster with PCP4. TPOT in ms/token.
+Owner saving - helper cost = peak saving + other saving = net (stream-ms/token).
+owner  per-helper  tokens  all TPOT local/PCP4     gain   owner saving  helper cost    peak    other      net
+    8           2    8192      50.324/50.215    +0.22%         +28.99       +27.46   +14.03   -12.51    +1.53
+    8           3    8192      55.496/55.524    -0.05%         +29.29       +29.76    +6.58    -7.05    -0.47
+    8           4    8192      58.925/59.387    -0.79%         +31.56       +40.81    -0.51    -8.74    -9.25
