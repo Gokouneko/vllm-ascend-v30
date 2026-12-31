@@ -1,0 +1,218 @@
+[
+  {
+    "seed": 59989,
+    "owner_load": 24,
+    "per_helper": 4,
+    "tokens": 4096,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 59989,
+    "owner_load": 24,
+    "per_helper": 5,
+    "tokens": 4096,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 59989,
+    "owner_load": 24,
+    "per_helper": 6,
+    "tokens": 4096,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 59990,
+    "owner_load": 24,
+    "per_helper": 6,
+    "tokens": 4096,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 59990,
+    "owner_load": 24,
+    "per_helper": 5,
+    "tokens": 4096,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 59990,
+    "owner_load": 24,
+    "per_helper": 4,
+    "tokens": 4096,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 59991,
+    "owner_load": 24,
+    "per_helper": 5,
+    "tokens": 4096,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 59991,
+    "owner_load": 24,
+    "per_helper": 6,
+    "tokens": 4096,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 59991,
+    "owner_load": 24,
+    "per_helper": 4,
+    "tokens": 4096,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 59992,
+    "owner_load": 24,
+    "per_helper": 4,
+    "tokens": 4096,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 59992,
+    "owner_load": 24,
+    "per_helper": 6,
+    "tokens": 4096,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 59992,
+    "owner_load": 24,
+    "per_helper": 5,
+    "tokens": 4096,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 59993,
+    "owner_load": 24,
+    "per_helper": 6,
+    "tokens": 4096,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 59993,
+    "owner_load": 24,
+    "per_helper": 4,
+    "tokens": 4096,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 59993,
+    "owner_load": 24,
+    "per_helper": 5,
+    "tokens": 4096,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 59994,
+    "owner_load": 24,
+    "per_helper": 5,
+    "tokens": 4096,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 59994,
+    "owner_load": 24,
+    "per_helper": 4,
+    "tokens": 4096,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 59994,
+    "owner_load": 24,
+    "per_helper": 6,
+    "tokens": 4096,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  }
+]
