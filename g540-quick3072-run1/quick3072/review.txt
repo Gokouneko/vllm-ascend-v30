@@ -1,0 +1,18 @@
+G5.40 coverage: 2 combinations (fixed tokens=3072, owner=32)
+G5.40  local/PCP4  TPOT in ms/token, peak and TTFT in ms, net saved in stream-ms/token
+Helper delta/break-even: actual mean PCP4 minus local TPOT per helper stream / value at zero net saving.
+KV prepared before background load. Prep+TTFT adds both intervals. Check review_reasons before use.
+owner  per-helper  tokens     owner TPOT       owner peak      helper TPOT     helper peak      append TTFT        prep+TTFT       worst D TPOT  helper delta/break-even      net   positive seeds  timing
+   32           4    3072   34.030/32.803 305.552/184.431   80.734/81.593  82.441/237.881  333.965/210.214  333.967/261.681    D9 83.708/85.103            +0.859/+3.272  +28.957 6/6             candidate
+   32           5    3072   34.131/33.233 305.113/186.487   80.163/81.759  81.392/243.363  331.666/214.368  331.668/265.371    D8 79.983/82.373            +1.596/+1.916   +4.803 3/6             review
+PCP4 candidate lengths in tokens by owner and per-helper decode load (tested points only)
+owner=32  helper=4 [3072]  helper=5 []
+Reuse (generated answer only): owner / per-helper / tokens, both correct / comparable, exclusions by cause
+32/4/3072  12/12  comparable=12 excluded=0 both_wrong=0 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+32/5/3072  12/12  comparable=12 excluded=0 both_wrong=0 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+Owner after background drain: min free=300.9 MiB, worker peak allocated=61343.1 MiB
+Background streams only. Positive gain means faster with PCP4. TPOT in ms/token.
+Owner saving - helper cost = peak saving + other saving = net (stream-ms/token).
+owner  per-helper  tokens  all TPOT local/PCP4     gain   owner saving  helper cost    peak    other      net
+   32           4    3072      46.768/46.110    +1.41%         +39.26       +10.30   +15.83   +13.13   +28.96
+   32           5    3072      48.822/48.720    +0.21%         +28.74       +23.94   +10.76    -5.96    +4.80

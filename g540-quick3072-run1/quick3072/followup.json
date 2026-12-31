@@ -1,0 +1,146 @@
+[
+  {
+    "seed": 39987,
+    "owner_load": 32,
+    "per_helper": 4,
+    "tokens": 3072,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 39987,
+    "owner_load": 32,
+    "per_helper": 5,
+    "tokens": 3072,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 39988,
+    "owner_load": 32,
+    "per_helper": 5,
+    "tokens": 3072,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 39988,
+    "owner_load": 32,
+    "per_helper": 4,
+    "tokens": 3072,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 39989,
+    "owner_load": 32,
+    "per_helper": 5,
+    "tokens": 3072,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 39989,
+    "owner_load": 32,
+    "per_helper": 4,
+    "tokens": 3072,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 39990,
+    "owner_load": 32,
+    "per_helper": 4,
+    "tokens": 3072,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 39990,
+    "owner_load": 32,
+    "per_helper": 5,
+    "tokens": 3072,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 39991,
+    "owner_load": 32,
+    "per_helper": 4,
+    "tokens": 3072,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 39991,
+    "owner_load": 32,
+    "per_helper": 5,
+    "tokens": 3072,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 39992,
+    "owner_load": 32,
+    "per_helper": 5,
+    "tokens": 3072,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  },
+  {
+    "seed": 39992,
+    "owner_load": 32,
+    "per_helper": 4,
+    "tokens": 3072,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  }
+]
