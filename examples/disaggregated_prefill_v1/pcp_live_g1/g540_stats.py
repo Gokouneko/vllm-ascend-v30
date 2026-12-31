@@ -351,6 +351,44 @@ def impact(report):
     return "\n".join(lines)
 
 
+def seed_impact(report):
+    """Show how much each matched seed affects the TPOT gain, without changing the decision."""
+    lines = [
+        "Matched background streams only. Positive gain means faster with PCP4. TPOT in ms/token.",
+        "Last column recomputes the cell gain without this seed. Wins count paired repeats.",
+        "owner per-helper tokens seed order all-TPOT-B1/PCP4 gain wins gain-without-seed",
+    ]
+    groups = defaultdict(list)
+    for case in report["cases"]:
+        key = (case["background"], case["helper_load"], case["suffix"])
+        groups[key].append(case)
+    for (o, h, length), cases in sorted(groups.items()):
+        prefix = f"{o:>5} {h:>10} {length:>6}"
+        matched = report["by_background"][str(o)]["matched_seeds"]
+        if not matched:
+            lines.append(f"{prefix} no matched inputs")
+            continue
+        rows = []
+        for case in sorted(cases, key=lambda row: row["seed"]):
+            if case["seed"] not in matched:
+                continue
+            costs = {slot: _cost(case["arms"][slot], o)["timing"]["all_streams"] for slot in SLOTS}
+            local, pcp = (mean(costs[f"{arm}{i}"] for i in REPEATS) / (o + 3 * h) for arm in ("native", "pcp"))
+            wins = sum(costs[f"native{i}"] > costs[f"pcp{i}"] for i in REPEATS)
+            rows.append((case["seed"], case["order"], local, pcp, wins))
+        for seed, order, local, pcp, wins in rows:
+            others = [row for row in rows if row[0] != seed]
+            without = "-"
+            if others:
+                a, b = (mean(row[i] for row in others) for i in (2, 3))
+                without = f"{100 * (a - b) / a:+.3f}%"
+            lines.append(
+                f"{prefix} {seed} {order} {local:>8.3f}/{pcp:<8.3f} {100 * (local - pcp) / local:+.3f}%"
+                f" {wins}/{len(REPEATS)} {without}"
+            )
+    return "\n".join(lines)
+
+
 def table(report):
     cases = report["cases"]
     lengths = sorted({c["suffix"] for c in cases})
@@ -571,7 +609,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("summary", type=Path, help="Decompressed G5.40 summary.json")
     parser.add_argument("--impact", action="store_true", help="Show the combined background TPOT and peak breakdown")
+    parser.add_argument("--seeds", action="store_true", help="Append per-seed group TPOT and leave-one-out gains")
     args = parser.parse_args()
     data = json.loads(args.summary.read_bytes())
     checked = review(data)
     print(impact(data) if args.impact else checked)
+    if args.seeds:
+        print(seed_impact(data))

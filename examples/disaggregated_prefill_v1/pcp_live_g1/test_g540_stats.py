@@ -5,7 +5,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from g540_stats import TPOT, _legacy_sum, impact, reuse_breakdown, review, summarize, table
+from g540_stats import TPOT, _legacy_sum, impact, reuse_breakdown, review, seed_impact, summarize, table
 from test_g538_stats import _cases, _timing
 
 HELPERS = (0, 1, 4)
@@ -89,6 +89,19 @@ class TestG540Stats(unittest.TestCase):
         row = next(c for c in cases if c["helper_load"] == 4)
         row["arms"]["pcp1"]["helper_streams"][0]["max_gap_ms"] = None
         self.assertEqual(impact(_report(cases)).splitlines()[5].split()[-3:], ["-", "-", "-16.00"])
+
+    def test_seed_impact_uses_both_repeats_and_recomputes_the_ratio(self):
+        rows = _cases540()
+        first = next(c for c in rows if c["background"] == 4 and c["helper_load"] == 0)
+        _timing(first["arms"]["native1"], 30)
+        _timing(first["arms"]["pcp2"], 12)
+        lines = [line.split() for line in seed_impact(_report(rows)).splitlines()[3:]]
+        self.assertEqual(len(lines), 36)
+        self.assertEqual(lines[0][5:], ["20.000/10.000", "+50.000%", "1/2", "+20.000%"])
+        self.assertEqual(lines[1][-1], "+30.000%")
+        self.assertEqual(lines[12][5:], ["17.500/18.500", "-5.714%", "0/2", "-5.714%"])
+        smoke = _report(_cases540(smoke=True), smoke=True)
+        self.assertTrue(all(row.endswith(" -") for row in seed_impact(smoke).splitlines()[3:]))
 
     def test_assistant_cost_can_reverse_the_decision(self):
         report = _report(_cases540())
@@ -174,6 +187,7 @@ class TestG540Stats(unittest.TestCase):
         report = _report(rows, lengths=(2048, 3072))
         self.assertIn("different_helper_inputs", report["review_reasons"])
         self.assertEqual(_cell(report, count=0, length=3072)["timing"][TPOT]["n"], 5)
+        self.assertEqual(len(seed_impact(report).splitlines()[3:]), 5 * 2 * 2 * 3)
         self.assertFalse(_cell(report)["timing_candidate"])
         for c in rows:
             if c["helper_load"] == 4:
@@ -181,6 +195,7 @@ class TestG540Stats(unittest.TestCase):
         report = _report(rows, lengths=(2048, 3072))
         self.assertEqual(_cell(report)["timing"][TPOT]["n"], 0)
         self.assertIn("no matched inputs", table(report))
+        self.assertIn("no matched inputs", seed_impact(report))
 
     def test_merged_chunks_and_trajectory_changes(self):
         rows = _cases540()
