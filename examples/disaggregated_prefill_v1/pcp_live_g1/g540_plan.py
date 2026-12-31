@@ -101,7 +101,11 @@ def sequence(spec):
     match_3h = spec.get("g540_match_3h", False)
     if match_3h:
         check_3072(seed, smoke, spec.get("answer_reuse"), spec.get("owner_loads"), loads, spec["lengths"])
-    base = g538_plan.sequence(spec, seed_base=seed, reverse_arms=seed == CONFIRM_BASES[1])
+    reverse = spec.get("g540_reverse_arms", False)
+    require(
+        type(reverse) is bool and (not reverse or seed == VALIDATION_BASE), "Reverse arms only for G5.40 validation"
+    )
+    base = g538_plan.sequence(spec, seed_base=seed, reverse_arms=reverse or seed == CONFIRM_BASES[1])
     jobs = []
 
     def add(job, n):

@@ -80,6 +80,12 @@ def parse(argv=None):
     p.add_argument("--g535-moe", action="store_true", default=argparse.SUPPRESS, help="Use Qwen3-30B-A3B BF16 replicas")
     p.add_argument("--g540-load", action="store_true", default=argparse.SUPPRESS, help="G5.40 helper decode sweep")
     p.add_argument(
+        "--g540-reverse-arms",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Reverse B1/PCP4 trial order on the G5.40 validation grid",
+    )
+    p.add_argument(
         "--g540-match-3h",
         action="store_true",
         default=argparse.SUPPRESS,
@@ -238,6 +244,8 @@ def parse(argv=None):
             a.lengths = [4096] if smoke else [2048, 3072, 4096]
     elif hasattr(a, "g540_match_3h"):
         p.error("--g540-match-3h requires run_g540.sh")
+    elif hasattr(a, "g540_reverse_arms"):
+        p.error("--g540-reverse-arms requires run_g540.sh")
     elif any(hasattr(a, key) for key in ("helper_loads", "owner_loads", "fixed_reuse", "answer_reuse")):
         p.error("--helper-loads, --owner-loads, --fixed-reuse and --answer-reuse require run_g540.sh")
     if sum((four_streams, single_owner, getattr(a, "g535_smoke", False))) > 1:

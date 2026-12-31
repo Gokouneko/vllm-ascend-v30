@@ -489,7 +489,8 @@ def _check_holdout(report, base):
             expected.extend((i, length, h) for h in confirm_order(i, loads))
     require(len(report["cases"]) == len(expected), "Incomplete G5.40 holdout")
     for case, (i, length, h) in zip(report["cases"], expected):
-        native_first = ((i + lengths.index(length)) % 2 == 1) != (base == CONFIRM_BASES[1])
+        reverse = base == CONFIRM_BASES[1] or report.get("g540_reverse_arms", False)
+        native_first = ((i + lengths.index(length)) % 2 == 1) != reverse
         slots = sorted(case["arms"], key=lambda key: case["arms"][key]["index"])
         require(
             (case["iteration"], case["suffix"], case["helper_load"]) == (i, length, h)
@@ -519,6 +520,8 @@ def _receipts(report):
     )
     match_3h = report.get("g540_match_3h", False)
     base = report.get("seed_base", CONTROL_SEED)
+    reverse = report.get("g540_reverse_arms", False)
+    require(type(reverse) is bool and (not reverse or base == VALIDATION_BASE), "Unexpected G5.40 timing reversal")
     if match_3h:
         check_3072(base, smoke, report.get("answer_reuse"), owner_loads, report["helper_loads"], report["lengths"])
     if 8192 in report["lengths"]:

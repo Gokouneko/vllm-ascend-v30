@@ -146,6 +146,7 @@ class TestNight(unittest.TestCase):
             self.assertEqual(command[command.index("--lengths") + 1], night._csv(stage.lengths))
             self.assertEqual("--smoke" in command, stage.smoke)
             self.assertEqual("--g540-match-3h" in command, stage.match_3h)
+            self.assertEqual("--g540-reverse-arms" in command, stage.reverse_arms)
             self.assertEqual(command[command.index("--helper-loads") + 1], night._csv(stage.helpers))
             if stage.seed_base != night.CONTROL_SEED:
                 self.assertEqual(int(command[command.index("--seed") + 1]), stage.seed_base)
@@ -166,6 +167,7 @@ class TestNight(unittest.TestCase):
                 smoke=stage.smoke,
                 seed_base=stage.seed_base,
                 g540_match_3h=stage.match_3h,
+                g540_reverse_arms=stage.reverse_arms,
                 status="G540_SMOKE_REVIEW" if stage.smoke else "G540_REVIEW",
                 trials=stage.trials,
                 fixed_reuse=False,
@@ -331,6 +333,39 @@ class TestNight(unittest.TestCase):
             verify.assert_not_called()
         self.assertEqual(night._read(self.args.out / "timeout.json")["status"], "G540_QUICK_TIMEOUT")
         self.assertFalse((self.args.out / "return").exists())
+
+    def test_evening_pairs_complete_deployments(self):
+        stages = night.BATCHES["evening"]
+        self.assertEqual([s.name for s in stages], ["smoke32", "validate32", "validate24", "reverse24", "reverse32"])
+        self.assertEqual(sum(s.trials for s in stages), 805)
+        self.assertEqual(stages[:3], night.BATCHES["validate"])
+        with patch("g540_night.export_pair") as export:
+            self.assertEqual(self._boundary(batch="evening"), 0)
+        self.assertEqual(export.call_count, 2)
+        for owner, call in zip((24, 32), export.call_args_list):
+            first, second, target = call.args
+            self.assertEqual(target, self.args.out.resolve() / "return")
+            self.assertEqual(first["owner_loads"], [owner])
+            self.assertFalse(first["g540_reverse_arms"])
+            self.assertEqual(second, dict(first, g540_reverse_arms=True))
+        self.args.out = self.root.parent / "wrong"
+        with self.assertRaisesRegex(ValueError, "profile"):
+            self._boundary("reverse24", batch="evening", g540_reverse_arms=False)
+
+    def test_evening_oom_preserves_completed_rounds(self):
+        for failed, count in (("smoke32", 2), ("reverse32", 3)):
+            self.args.out = self.root.parent / failed
+            with (
+                patch("g540_night.os.killpg", side_effect=ProcessLookupError),
+                patch("g540_night.export_pair") as export,
+            ):
+                self.assertEqual(self._boundary(batch="evening", oom=failed), 2)
+            export.assert_called_once()
+            self.assertEqual(export.call_args.args[0]["owner_loads"], [24])
+            impact = (self.args.out / "return" / "impact.txt").read_text()
+            self.assertIn(f"PARTIAL: {failed}", impact)
+            self.assertEqual(impact.count("69989..69994"), count)
+            self.assertIn("reverse24", impact)
 
     def test_validation_queue_and_oom(self):
         stages = night.BATCHES["validate"]

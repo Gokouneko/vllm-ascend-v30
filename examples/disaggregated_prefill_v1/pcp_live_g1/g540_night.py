@@ -17,6 +17,7 @@ import g540_stats
 import g540_status
 from g1_verify import require
 from g5_sweeps import CONTROL_SEED
+from g540_evening import export_pair
 from g540_plan import CONFIRM_BASES, CONFIRM_LOADS, VALIDATION_BASE, VALIDATION_LENGTHS, VALIDATION_LOADS
 
 HERE = Path(__file__).resolve().parent
@@ -38,6 +39,7 @@ class Stage:
     smoke: bool = False
     seed_base: int = CONTROL_SEED
     match_3h: bool = False
+    reverse_arms: bool = False
 
     @property
     def trials(self):
@@ -55,6 +57,7 @@ class Stage:
             "--lengths",
             _csv(self.lengths),
             *(["--g540-match-3h"] if self.match_3h else []),
+            *(["--g540-reverse-arms"] if self.reverse_arms else []),
             *(["--seed", str(self.seed_base)] if self.seed_base != CONTROL_SEED else []),
             *([] if self.reuse == "conversation" else [f"--{self.reuse}-reuse"]),
             *(["--smoke"] if self.smoke else []),
@@ -91,6 +94,9 @@ VALIDATION = tuple(
     Stage(f"validate{owner}", (owner,), VALIDATION_LOADS, VALIDATION_LENGTHS, reuse="answer", seed_base=VALIDATION_BASE)
     for owner in (32, 24)
 )
+EVENING_REVERSED = tuple(
+    replace(stage, name=f"reverse{stage.owners[0]}", reverse_arms=True) for stage in reversed(VALIDATION)
+)
 UNIFIED_BATCHES = {
     "quick": (QUICK,),
     "quick3072": (QUICK_3072,),
@@ -100,6 +106,7 @@ UNIFIED_BATCHES = {
     # The second holdout swaps ABBA and BAAB relative to the original 4096-token cases.
     "3h": (SHORT_SMOKE32, *SHORT_SWEEPS, CONFIRM5[1]),
     "validate": (SMOKE32, *VALIDATION),
+    "evening": (SMOKE32, *VALIDATION, *EVENING_REVERSED),
 }
 BATCHES = {
     "controls": CONTROLS,
@@ -251,6 +258,7 @@ def verify(root, stage, rc):
         and report["trials"] == stage.trials
         and report.get("seed_base", CONTROL_SEED) == stage.seed_base
         and report.get("g540_match_3h", False) is stage.match_3h
+        and report.get("g540_reverse_arms", False) is stage.reverse_arms
         and report["smoke"] is stage.smoke
         and report.get("fixed_reuse", False) is (stage.reuse == "fixed")
         and report.get("answer_reuse", False) is (stage.reuse == "answer")
@@ -348,6 +356,8 @@ def run(args):
     root = args.out.resolve()
     label = "quick" if quick else "night"
     print(f"G540 {label}: {sum(stage.trials for stage in stages)} trials, output={root}", flush=True)
+    if args.batch == "evening":
+        print("Evening validation: two timing orders, expected 4.5-5 hours.", flush=True)
     if quick:
         if args.batch == "quick8192-32":
             print(
@@ -401,15 +411,21 @@ def run(args):
                 print("G540_QUICK_OOM no retry", root, flush=True)
                 return 2
             oom = stage.name
-            message = f"PARTIAL: {oom} owner OOM. No formal 32-stream result. Continuing with 24 streams."
+            message = f"PARTIAL: {oom} owner OOM. Skipping any remaining 32-stream stages."
             print(message, flush=True)
-            overview.write_text(message + "\n")
+            with overview.open("a") as f:
+                print(message, file=f)
             continue
         report = verify(folder, stage, rc)
         if unified and not stage.smoke:
             with overview.open("a") as f:
                 print(f"\n{stage.name}   timing seeds {stage.seed_base + 1}..{stage.seed_base + 6}", file=f)
                 print(g540_stats.impact(report), file=f)
+            if stage.reverse_arms:
+                first = _read(root / f"validate{stage.owners[0]}" / "summary.json")
+                g540_stats.review(first)
+                export_pair(first, report, overview.parent)
+                del first
         if stage.name == "fixed":
             details = g540_followup.inspect(folder)
             (root / "return" / "followup.json").write_text(json.dumps(details, indent=2) + "\n")

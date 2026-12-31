@@ -43,6 +43,12 @@ def compare(first, second, owner_load, helper_load, tokens):
     """Average the two orders per seed. Never count the repeated prompts as fresh seeds."""
     for report in (first, second):
         stats.review(report)
+    return compare_reviewed(first, second, owner_load, helper_load, tokens)
+
+
+def compare_reviewed(first, second, owner_load, helper_load, tokens):
+    """Match one cell after both complete summaries have passed g540_stats.review."""
+    for report in (first, second):
         require(not report["smoke"] and report.get("answer_reuse"), "Expected formal answer-reuse runs")
     for key in ("devices", "checkpoint", "budget", "memory", "max_model_len", "gpu_memory_utilization", "owner_loads"):
         require(first[key] == second[key], f"Deployment differs in {key}")

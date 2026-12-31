@@ -233,6 +233,52 @@ class TestG540(unittest.TestCase):
                     "69988",
                 )
 
+    def test_evening_mirrors_only_timing_arms(self):
+        reverse = "--g540-reverse-arms"
+        for load in ("24", "32"):
+            flags = (
+                *FLAGS,
+                *SITE,
+                "--answer-reuse",
+                "--owner-loads",
+                load,
+                "--helper-loads",
+                "2,4,5",
+                "--lengths",
+                "3072,4096",
+            )
+            first = _parse(self.root, *flags, "--seed", "69988")
+            second = _parse(self.root, *flags, "--seed", "69988", reverse)
+            self.assertEqual(launch_g5.services(first), launch_g5.services(second))
+            self.assertEqual(first.g536_memory, second.g536_memory)
+            normal, mirror = trials(vars(first)), trials(vars(second))
+            self.assertEqual((len(normal), len(mirror)), (199, 199))
+            groups = {}
+            for left, right in zip(normal, mirror):
+                if left["warmup"] or left["slot"] in ("audit", "drain"):
+                    self.assertEqual(left, right)
+                else:
+                    for key in ("index", "port", "owner", "seed", "iteration", "suffix", "background", "helper_load"):
+                        self.assertEqual(left[key], right[key])
+                    opposite = "native" if left["slot"].startswith("pcp") else "pcp"
+                    self.assertEqual(right["slot"], opposite + left["slot"][-1])
+                if not right["warmup"] and right["slot"] != "drain":
+                    key = right["iteration"], right["suffix"], right["helper_load"]
+                    groups.setdefault(key, {})[right["slot"]] = right
+            cases = []
+            for (i, u, h), arms in groups.items():
+                order = "ABBA" if next(iter(arms)) == "native1" else "BAAB"
+                cases.append(dict(iteration=i, suffix=u, helper_load=h, order=order, arms=arms))
+            report = dict(warmup=[mirror[0]], drain=[mirror[-1]], cases=cases, g540_reverse_arms=True)
+            g540_stats._check_holdout(report, 69988)
+            del report["g540_reverse_arms"]
+            with self.assertRaisesRegex(ValueError, "timing order"):
+                g540_stats._check_holdout(report, 69988)
+            with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                _parse(self.root, *flags, reverse)
+        with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+            _parse(self.root, *test_g538.FLAGS, reverse)
+
     def test_3072_matches_three_hour_capacity_and_reverses_order(self):
         common = (*FLAGS, *SITE, "--answer-reuse", "--owner-loads", "32")
         short = (*common, "--helper-loads", "4,5", "--lengths", "3072")

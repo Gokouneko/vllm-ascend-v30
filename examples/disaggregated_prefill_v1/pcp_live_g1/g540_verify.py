@@ -104,6 +104,8 @@ def verify(root):
     )
     if spec.get("g540_match_3h"):
         report["g540_match_3h"] = True
+    if spec.get("g540_reverse_arms"):
+        report["g540_reverse_arms"] = True
     report.update(
         checkpoint=spec["g535_checkpoint"],
         memory=spec["g536_memory"],
