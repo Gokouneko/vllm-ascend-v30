@@ -1,0 +1,17 @@
+G5.40 coverage: 4 combinations (fixed tokens=4096, owner=24)
+G5.40  local/PCP4  TPOT in ms/token, peak and TTFT in ms, net saved in stream-ms/token
+Helper delta/break-even: actual mean PCP4 minus local TPOT per helper stream / value at zero net saving.
+KV prepared before background load. Prep+TTFT adds both intervals. Check review_reasons before use.
+owner  per-helper  tokens     owner TPOT       owner peak      helper TPOT     helper peak      append TTFT        prep+TTFT       worst D TPOT  helper delta/break-even      net   positive seeds  timing
+   24           4    4096   32.372/30.608 398.335/218.925   81.769/83.119  84.489/266.283  423.273/242.826  423.275/296.335    D9 82.909/84.948            +1.350/+3.528  +26.137 6/6             candidate
+   24           5    4096   32.315/30.828 398.518/219.287   81.947/83.908  85.024/274.169  426.832/245.097  426.834/298.203    D9 83.627/86.744            +1.961/+2.380   +6.292 4/6             review
+   24           6    4096   32.422/31.268 398.665/215.594   81.308/83.042  83.273/270.281  422.267/239.082  422.269/293.125    D9 81.251/83.435            +1.734/+1.538   -3.515 2/6             review
+   24           8    4096   32.772/31.490 398.817/220.022   82.044/83.885  84.682/271.643  423.441/244.944  423.443/298.603   D10 80.008/82.100            +1.841/+1.282  -13.424 3/6             review
+PCP4 candidate lengths in tokens by owner and per-helper decode load (tested points only)
+owner=24  helper=4 [4096]  helper=5 []  helper=6 []  helper=8 []
+Reuse (generated answer only): owner / per-helper / tokens, both correct / comparable, exclusions by cause
+24/4/4096  12/12  comparable=12 excluded=0 both_wrong=0 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+24/5/4096  12/12  comparable=12 excluded=0 both_wrong=0 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+24/6/4096  12/12  comparable=12 excluded=0 both_wrong=0 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+24/8/4096  12/12  comparable=12 excluded=0 both_wrong=0 lost=0 gained=0  different input only=0  leaked answer only=0  both=0
+Owner after background drain: min free=460.3 MiB, worker peak allocated=61049.3 MiB

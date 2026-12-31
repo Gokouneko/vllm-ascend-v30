@@ -1,0 +1,14 @@
+[
+  {
+    "seed": 39987,
+    "owner_load": 24,
+    "per_helper": 4,
+    "tokens": 4096,
+    "B1": {
+      "correct": 2
+    },
+    "PCP4": {
+      "correct": 2
+    }
+  }
+]
