@@ -30,7 +30,7 @@ class Stage:
     owners: tuple = (24,)
     helpers: tuple = (4,)
     lengths: tuple = (4096,)
-    fixed: bool = True
+    reuse: str = "fixed"
     smoke: bool = False
 
     @property
@@ -48,17 +48,22 @@ class Stage:
             _csv(self.helpers),
             "--lengths",
             _csv(self.lengths),
-            *(["--fixed-reuse"] if self.fixed else []),
+            *([] if self.reuse == "conversation" else [f"--{self.reuse}-reuse"]),
             *(["--smoke"] if self.smoke else []),
         ]
 
 
-CONTROLS = (Stage("fixed"), Stage("conversation", fixed=False))
+CONTROLS = (Stage("fixed"), Stage("conversation", reuse="conversation"))
 MATRIX = (
     Stage("peak", (8, 16, 24), (16,), smoke=True),
     Stage("matrix", (8, 16, 24), (2, 4, 16), (2048, 4096)),
 )
-BATCHES = {"controls": CONTROLS, "matrix": MATRIX, "all": CONTROLS + MATRIX}
+BOUNDARY = (
+    Stage("answer-smoke", reuse="answer", smoke=True),
+    Stage("answer-check", reuse="answer"),
+    Stage("boundary", helpers=(4, 6, 8), reuse="answer"),
+)
+BATCHES = {"controls": CONTROLS, "matrix": MATRIX, "all": CONTROLS + MATRIX, "boundary": BOUNDARY}
 
 
 def _read(path):
@@ -127,7 +132,8 @@ def verify(root, stage, rc):
         report["status"] == ("G540_SMOKE_REVIEW" if stage.smoke else "G540_REVIEW")
         and report["trials"] == stage.trials
         and report["smoke"] is stage.smoke
-        and report.get("fixed_reuse", False) is stage.fixed
+        and report.get("fixed_reuse", False) is (stage.reuse == "fixed")
+        and report.get("answer_reuse", False) is (stage.reuse == "answer")
         and report["owner_loads"] == list(stage.owners)
         and report["helper_loads"] == list(stage.helpers)
         and report["lengths"] == list(stage.lengths),
@@ -136,7 +142,7 @@ def verify(root, stage, rc):
     files = _check_archive(root, stage.smoke)
     table = g540_stats.review(report)
     (root / "review.txt").write_text(table + "\n")
-    if stage.smoke:
+    if stage.smoke and stage.reuse == "fixed":
         # A wrong follow-up is a diagnostic result. A missing comparison or failed initial retrieval is different.
         for owner in report["by_background"].values():
             cell = owner["by_helper_load"]["16"]["by_length"]["4096"]
@@ -153,6 +159,22 @@ def verify(root, stage, rc):
     for path in [*files, root / "review.txt"]:
         shutil.copyfile(path, export / path.name)
     print(g540_status.status(root)[0], flush=True)
+    if stage in BOUNDARY[:2]:
+        # Preserve wrong-answer diagnostics even when this stops the queue.
+        details = g540_followup.inspect(root)
+        (export / "followup.json").write_text(json.dumps(details, indent=2) + "\n")
+        seeds = 1 if stage.smoke else 6
+        block = report["by_background"][str(stage.owners[0])]["by_helper_load"][str(stage.helpers[0])]
+        cell = block["by_length"][str(stage.lengths[0])]
+        scores = cell["paired_scores"]
+        require(
+            cell["net_saved_stream_ms_per_token"]["n"] == seeds
+            and all(
+                scores[turn]["n"] == scores[turn]["both_correct"] == 2 * seeds and scores[turn]["excluded"] == 0
+                for turn in ("append", "reuse")
+            ),
+            f"Incomplete or incorrect answer calibration. Check {export}",
+        )
     return report
 
 

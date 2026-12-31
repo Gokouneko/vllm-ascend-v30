@@ -75,6 +75,8 @@ def _owners(data):
 
 def _profile(data):
     reuse = "fixed" if data.get("fixed_reuse") else "conversation"
+    if data.get("answer_reuse"):
+        reuse = "answer"
     return (
         f"owner_loads={_owners(data)} streams_per_helper={data['helper_loads']} lengths={data['lengths']} reuse={reuse}"
     )

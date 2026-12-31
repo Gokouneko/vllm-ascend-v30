@@ -100,7 +100,7 @@ def validate_rows(rows, config, mode, *, suffix=4096):
         or config.get("g526")
         or config.get("g527")
     ):
-        from g59_inputs import for_run
+        from g59_inputs import for_run, reuse_reply
 
         task = for_run(config, seed, suffix)
     history = []
@@ -134,7 +134,7 @@ def validate_rows(rows, config, mode, *, suffix=4096):
                 prompt = prefix + [source.randrange(1000, 30000) for _ in range(size - len(prefix))]
             _check_ids(row, prompt, n if is_bg else OUTPUT)
             if turn == "append" and task is not None and "reuse_bridge" in task:
-                history = prompt + task["reuse_bridge"]
+                history = prompt + reuse_reply(config["model"], task, row["output_ids"])
             elif not is_bg:
                 history = prompt + row["output_ids"]
 

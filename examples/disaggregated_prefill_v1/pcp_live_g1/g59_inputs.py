@@ -43,15 +43,37 @@ def for_run(spec, seed, suffix):
         require(type(suffix) is int and suffix in lengths, "Unexpected length sweep input")
         # Start from the G5.21 4096-token RNG state, including the same four record buckets.
         task = warehouse(spec["model"], seed, suffix, suffix // 4, rng_suffix=4096)
-        if spec.get("fixed_reuse"):
-            require(spec.get("g540_load") is True, "Fixed reuse is specific to G5.40")
+        if spec.get("fixed_reuse") or spec.get("answer_reuse"):
+            require(
+                spec.get("g540_load") is True and not (spec.get("fixed_reuse") and spec.get("answer_reuse")),
+                "Expected one G5.40 reuse control",
+            )
             # Keep the original 96-token question. Replace just the generated reply
             # to measure retrieval from the same complete cached blocks in both arms.
             separator = _tokenizer(spec["model"]).encode("-", add_special_tokens=False).ids
             require(len(separator) == 1, "Expected a single log separator")
             task["reuse_bridge"] = separator * 32
+            if spec.get("answer_reuse"):
+                task["answer_reuse"] = True
         return task
     return build(spec["model"], seed, suffix)
+
+
+def reuse_reply(model, task, output_ids):
+    """Keep only the first generated answer, never a reference answer or a guessed continuation."""
+    if not task.get("answer_reuse"):
+        return task.get("reuse_bridge", output_ids)
+    from g519_tokens import _number
+
+    tokenizer = _tokenizer(model)
+    number = _number(tokenizer, output_ids)
+    padding = task["reuse_bridge"]
+    if len(number) != 6 or not number.isascii():
+        # Preserve the failed append score and the original 32-token control. Never fill in the answer.
+        return padding
+    reply = tokenizer.encode(f" {number}.\n", add_special_tokens=False).ids
+    require(0 < len(reply) <= len(padding) == 32, "Invalid G5.40 answer length")
+    return reply + padding[len(reply) :]
 
 
 def warehouse(model, seed, suffix, bucket, *, rng_suffix=None):

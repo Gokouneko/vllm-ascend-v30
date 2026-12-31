@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Classify fixed follow-up answers in a completed G5.40 run without exporting text or token IDs."""
+"""Classify controlled G5.40 follow-ups without exporting text or token IDs."""
 
 import argparse
 import json
@@ -29,10 +29,10 @@ def inspect(root):
     report = json.loads((root / "summary.json").read_bytes())
     require(
         plan.get("g540_load")
-        and plan.get("fixed_reuse")
-        and report.get("fixed_reuse")
+        and (plan.get("fixed_reuse") or plan.get("answer_reuse"))
+        and all(plan.get(k, False) is report.get(k, False) for k in ("fixed_reuse", "answer_reuse"))
         and report["status"] in ("G540_SMOKE_REVIEW", "G540_REVIEW"),
-        "Expected a completed G5.40 fixed follow-up run",
+        "Expected a completed G5.40 controlled follow-up run",
     )
     jobs = trials(plan)
     tokenizer = g59_inputs._tokenizer(plan["model"])
@@ -51,9 +51,9 @@ def inspect(root):
                 )
                 _, _, turns = g5_verify.read_client(trial_dir(graph, job), plan, job)
                 prompt = turns["reuse"]["prompt_ids"]
+                reply = g59_inputs.reuse_reply(plan["model"], task, turns["append"]["output_ids"])
                 require(
-                    digest(prompt) == arm["reuse_prompt_sha256"]
-                    and prompt[-128:] == task["reuse_bridge"] + task["reuse"],
+                    digest(prompt) == arm["reuse_prompt_sha256"] and prompt[-128:] == reply + task["reuse"],
                     "Check the experiment tokenizer and the follow-up prompt",
                 )
                 number = _number(tokenizer, turns["reuse"]["output_ids"])

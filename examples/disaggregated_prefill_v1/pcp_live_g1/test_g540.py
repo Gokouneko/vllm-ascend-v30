@@ -101,7 +101,7 @@ class TestG540(unittest.TestCase):
                     )
 
     def test_optional_helper_loads_and_rotation(self):
-        for loads in ((0, 1, 4), (1, 2, 4), (0, 4, 16), (1, 8, 24), (0, 1, 4, 8, 16, 24)):
+        for loads in ((0, 1, 4), (1, 2, 4), (4, 6, 8), (0, 4, 16), (1, 8, 24), (0, 1, 4, 8, 16, 24)):
             args = _parse(
                 self.root,
                 *FLAGS,
@@ -186,6 +186,7 @@ class TestG540(unittest.TestCase):
             ("--helper-loads", "4,0"),
             ("--helper-loads", "25"),
             ("--helper-loads", "16,8"),
+            ("--answer-reuse", "--fixed-reuse"),
             ("--g539-chunked",),
             ("--lengths", "8192"),
             ("--four-streams",),
@@ -201,6 +202,8 @@ class TestG540(unittest.TestCase):
             _parse(self.root, *test_g538.FLAGS, "--owner-loads", "2,16")
         with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
             _parse(self.root, *test_g538.FLAGS, "--fixed-reuse")
+        with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+            _parse(self.root, *test_g538.FLAGS, "--answer-reuse")
 
     def test_launch_binds_both_arms_to_same_helpers(self):
         a = _parse(self.root, *FLAGS, *SITE, "--smoke")
@@ -340,6 +343,30 @@ class TestG540(unittest.TestCase):
             g540_stats.review(report)
         del report["fixed_reuse"]
         with self.assertRaises(ValueError):
+            g540_stats.review(report)
+
+    def test_normalized_followup_replay(self):
+        args = ("--owner-loads", "24", "--lengths", "4096", "--helper-loads", "6", "--smoke", "--answer-reuse")
+        with patch("g519_tokens._number", return_value="000001"):
+            report = replay(self.root, *args)
+        self.assertTrue(report["answer_reuse"])
+        self.assertFalse(report["fixed_reuse"])
+        self.assertIn("generated answer only", g540_stats.review(report))
+        folder = self.root / "graph"
+        plan = json.loads((folder / "plan.json").read_text())
+        jobs = trials(plan)
+        for arm in report["cases"][0]["arms"].values():
+            path = trial_dir(folder, jobs[arm["index"]]) / "requests.jsonl"
+            turns = {r["turn"]: r for r in map(json.loads, path.read_text().splitlines())}
+            prompt = turns["reuse"]["prompt_ids"]
+            self.assertEqual(prompt[:12288], turns["append"]["prompt_ids"])
+            self.assertEqual(prompt[12288:-96], list(map(ord, " 000001.\n" + "-" * 23)))
+            self.assertEqual(arm["reuse_prompt_sha256"], digest(prompt))
+            self.assertEqual(len(arm["helper_streams"]), 18)
+        with self.assertRaisesRegex(ValueError, "protocol"):
+            g540_stats.review(dict(report, answer_reuse=False, fixed_reuse=True))
+        with self.assertRaisesRegex(ValueError, "controlled reuse"):
+            report["cases"][0]["arms"]["native1"]["reuse_prompt_sha256"] = "f" * 64
             g540_stats.review(report)
 
     def test_high_owner_replay(self):

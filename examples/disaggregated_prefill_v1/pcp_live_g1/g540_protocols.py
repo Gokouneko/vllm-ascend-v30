@@ -11,6 +11,7 @@ def _cases(report, fixed):
         report["status"] == "G540_REVIEW"
         and report["trials"] == 34
         and report.get("fixed_reuse", False) is fixed
+        and not report.get("answer_reuse")
         and (report["owner_loads"], report["helper_loads"], report["lengths"]) == ([24], [4], [4096])
         and len(report["cases"]) == 6
         and sorted(rows) == list(range(CONTROL_SEED + 1, CONTROL_SEED + 7)),

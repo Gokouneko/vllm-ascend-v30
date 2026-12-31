@@ -9,7 +9,7 @@ from g1_verify import require
 LENGTHS = (2048, 3072, 4096, 6144)
 # The short wake has completed before the helper starts its own streams.
 # The external PCP shard uses no additional vLLM sequence slot on that D.
-LOADS = (0, 1, 2, 4, 8, 16, 24)
+LOADS = (0, 1, 2, 4, 6, 8, 16, 24)
 DEFAULT_HELPER_LOADS = (0, 4, 16)
 # G5.41 light-load reference and the two owner loads exercised with a real
 # 2048-token append. Neither higher load is a measured saturation point.
@@ -32,6 +32,8 @@ def sequence(spec):
     require(
         spec.get("g540_load") is True
         and type(spec.get("fixed_reuse", False)) is bool
+        and type(spec.get("answer_reuse", False)) is bool
+        and not (spec.get("fixed_reuse") and spec.get("answer_reuse"))
         and not spec.get("g539_chunked")
         and not spec.get("g538_four_streams")
         and spec.get("g538_single_owner", False) is (not smoke)

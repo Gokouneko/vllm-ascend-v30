@@ -145,14 +145,16 @@ def _helpers(rows, matched, stream_sum):
     return helpers, net
 
 
-def _check_reuse(case, fixed):
+def _check_reuse(case, fixed, answer=False):
+    controlled = fixed or answer
     arms = case["arms"]
     for arm in arms.values():
         require(
-            ("reuse_prompt_sha256" in arm) == ("append_emitted_reuse_answer" in arm) == fixed,
+            ("reuse_prompt_sha256" in arm) == ("append_emitted_reuse_answer" in arm) == controlled
+            and arm.get("answer_reuse", False) is answer,
             "Inconsistent G5.40 reuse protocol",
         )
-        if fixed:
+        if controlled:
             require(
                 isinstance(arm["reuse_prompt_sha256"], str)
                 and re.fullmatch("[0-9a-f]{64}", arm["reuse_prompt_sha256"])
@@ -160,15 +162,18 @@ def _check_reuse(case, fixed):
                 and arm["readback"]["reuse_hit"] == 8192 + case["suffix"],
                 "Invalid G5.40 fixed reuse history or KV hit",
             )
-    if fixed:
+    if controlled:
         for key, pair in case["comparisons"].items():
             left, right = (arms[k] for k in key.split("_vs_"))
-            same = pair["same_inputs"]["append"]
+            matched = pair["same_inputs"]["append"]
+            same = matched and left["reuse_prompt_sha256"] == right["reuse_prompt_sha256"]
+            # A wrong first answer may change the follow-up. Retain the exclusion and the first-turn failure.
+            must_match = fixed or (left["correct"]["append"] and right["correct"]["append"])
             require(
-                (not same or left["reuse_prompt_sha256"] == right["reuse_prompt_sha256"])
+                (not matched or not must_match or same)
                 and pair["same_inputs"]["reuse"] is same
                 and pair["eligible"]["reuse"] is (same and not (left["reuse_leaked"] or right["reuse_leaked"])),
-                "G5.40 fixed reuse disagrees with matched append prompts",
+                "G5.40 controlled reuse disagrees with matched append prompts",
             )
 
 
@@ -188,7 +193,7 @@ def reuse_breakdown(rows):
     return counts
 
 
-def _cell(rows, matched, missing, smoke, fixed_reuse, stream_sum):
+def _cell(rows, matched, missing, smoke, controlled_reuse, stream_sum):
     cell = g538_stats._block(rows, matched, missing)
     scores, timing = cell["paired_scores"], cell["timing"]
     helpers, net = _helpers(rows, matched, stream_sum)
@@ -205,7 +210,7 @@ def _cell(rows, matched, missing, smoke, fixed_reuse, stream_sum):
         blockers.add("append_not_all_correct")
     if scores["reuse"]["excluded"]:
         flags.add("reuse_excluded")
-        if fixed_reuse:
+        if controlled_reuse:
             blockers.add("fixed_reuse_incomplete")
     if not scores["reuse"]["n"] or scores["reuse"]["both_correct"] != scores["reuse"]["n"]:
         blockers.add("reuse_not_all_correct")
@@ -225,11 +230,24 @@ def _cell(rows, matched, missing, smoke, fixed_reuse, stream_sum):
     return cell
 
 
-def summarize(cases, label="G540", *, lengths, helper_loads, owner_loads=None, fixed_reuse=False, stream_sum=fsum):
+def summarize(
+    cases,
+    label="G540",
+    *,
+    lengths,
+    helper_loads,
+    owner_loads=None,
+    fixed_reuse=False,
+    answer_reuse=False,
+    stream_sum=fsum,
+):
     require(label in ("G540", "G540_SMOKE"), "Expected G5.40")
-    require(type(fixed_reuse) is bool, "Invalid G5.40 reuse mode")
+    require(
+        type(fixed_reuse) is bool and type(answer_reuse) is bool and not (answer_reuse and fixed_reuse),
+        "Invalid G5.40 reuse mode",
+    )
     for case in cases:
-        _check_reuse(case, fixed_reuse)
+        _check_reuse(case, fixed_reuse, answer_reuse)
     smoke = label == "G540_SMOKE"
     loads, different = _grid(cases, lengths, helper_loads, smoke, owner_loads)
     reasons = {"smoke_only" if smoke else "diagnostic_only"}
@@ -247,7 +265,7 @@ def summarize(cases, label="G540", *, lengths, helper_loads, owner_loads=None, f
             cells = {}
             for length in lengths:
                 selected = [c for c in rows if c["helper_load"] == count and c["suffix"] == length]
-                cell = _cell(selected, matched, missing, smoke, fixed_reuse, stream_sum)
+                cell = _cell(selected, matched, missing, smoke, fixed_reuse or answer_reuse, stream_sum)
                 reasons.update(f"bg{load}_h{count}_u{length}_{r}" for r in cell["review_reasons"])
                 cells[str(length)] = cell
             by_helper[str(count)] = dict(
@@ -267,6 +285,7 @@ def summarize(cases, label="G540", *, lengths, helper_loads, owner_loads=None, f
         by_background=result,
         cases=cases,
         fixed_reuse=fixed_reuse,
+        **({"answer_reuse": True} if answer_reuse else {}),
     )
 
 
@@ -326,6 +345,8 @@ def table(report):
                 cells.append(f"helper={n} [{', '.join(map(str, selected))}]")
             lines.append(f"owner={load}  " + "  ".join(cells))
     protocol = "fixed follow-up" if report.get("fixed_reuse") else "conversation"
+    if report.get("answer_reuse"):
+        protocol = "generated answer only"
     lines.append(f"Reuse ({protocol}): owner / per-helper / tokens, both correct / comparable, exclusions by cause")
     groups = defaultdict(list)
     for case in cases:
@@ -427,11 +448,13 @@ def review(report):
     require(type(report["smoke"]) is bool, "Invalid G5.40 profile")
     label = "G540_SMOKE" if report["smoke"] else "G540"
     fixed = report.get("fixed_reuse", False)
+    answer = report.get("answer_reuse", False)
     options = dict(
         lengths=report["lengths"],
         helper_loads=report["helper_loads"],
         owner_loads=report.get("owner_loads"),
         fixed_reuse=fixed,
+        answer_reuse=answer,
     )
     rebuilt = summarize(report["cases"], label, **options)
     if report["by_background"] != rebuilt["by_background"]:
@@ -442,7 +465,7 @@ def review(report):
         "G5.40 summary differs from the paired cases",
     )
     for case in (*report["warmup"], *report["drain"]):
-        _check_reuse(case, fixed)
+        _check_reuse(case, fixed, answer)
     _receipts(report)
     return table(dict(rebuilt, execution=report["execution"]))
 

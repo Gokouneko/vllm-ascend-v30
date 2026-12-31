@@ -133,6 +133,77 @@ class TestNight(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "parts"):
             night._check_archive(self.root, False)
 
+    def _boundary(self, name=None, turn=None, **updates):
+        self.args.after = None
+        self.args.batch = "boundary"
+        stages = iter(night.BOUNDARY)
+
+        def launch(command, env, **kwargs):
+            stage = next(stages)
+            self.assertEqual(command[command.index("--helper-loads") + 1], night._csv(stage.helpers))
+            self.assertIn("--answer-reuse", command)
+            self.assertNotIn("--fixed-reuse", command)
+            root = Path(env["OUT"])
+            root.mkdir()
+            seeds = 1 if stage.smoke else 6
+            scores = {turn: dict(n=2 * seeds, both_correct=2 * seeds, excluded=0) for turn in ("append", "reuse")}
+            cell = dict(paired_scores=scores, net_saved_stream_ms_per_token=dict(n=seeds))
+            helpers = {str(n): dict(by_length={"4096": cell}) for n in stage.helpers}
+            report = dict(
+                smoke=stage.smoke,
+                status="G540_SMOKE_REVIEW" if stage.smoke else "G540_REVIEW",
+                trials=stage.trials,
+                fixed_reuse=False,
+                answer_reuse=True,
+                owner_loads=[24],
+                helper_loads=list(stage.helpers),
+                lengths=[4096],
+                by_background={"24": dict(by_helper_load=helpers)},
+            )
+            if name == stage.name:
+                (scores[turn] if turn else report).update(updates)
+            (root / "summary.json").write_text(json.dumps(report))
+            result_files(root, stage="g540_smoke" if stage.smoke else "g540")
+            return SimpleNamespace(returncode=1)
+
+        with (
+            patch("g540_night.subprocess.run", side_effect=launch),
+            patch("g540_stats.review", return_value="sample"),
+            patch("g540_followup.inspect", return_value=[{"seed": 39987}]),
+            redirect_stdout(io.StringIO()),
+        ):
+            night.run(self.args)
+
+    def test_boundary(self):
+        self.assertEqual([s.trials for s in night.BATCHES["boundary"]], [9, 34, 100])
+        self.assertEqual([s.helpers for s in night.BOUNDARY], [(4,), (4,), (4, 6, 8)])
+        self._boundary()
+        for stage in night.BOUNDARY:
+            export = self.args.out / "return" / stage.name
+            self.assertEqual((export / "review.txt").read_text(), "sample\n")
+            self.assertEqual((export / "followup.json").exists(), stage.name != "boundary")
+
+    def test_boundary_stops_after_calibration_failure(self):
+        for name, turn, updates in (
+            ("answer-smoke", "append", dict(both_correct=1)),
+            ("answer-check", "reuse", dict(both_correct=11)),
+            ("answer-check", "reuse", dict(n=11, excluded=1)),
+        ):
+            with self.subTest(name=name, turn=turn, updates=updates):
+                self.args.out = self.root.parent / f"{name}-{len(updates)}"
+                with self.assertRaisesRegex(ValueError, "calibration"):
+                    self._boundary(name, turn, **updates)
+                export = self.args.out / "return" / name
+                self.assertTrue((export / "followup.json").is_file())
+                self.assertTrue((export / "review.txt").is_file())
+                self.assertFalse((self.args.out / ("answer-check" if name == "answer-smoke" else "boundary")).exists())
+
+    def test_boundary_rejects_other_protocols(self):
+        for fixed in (False, True):
+            self.args.out = self.root.parent / str(fixed)
+            with self.assertRaisesRegex(ValueError, "profile"):
+                self._boundary("answer-smoke", fixed_reuse=fixed, answer_reuse=False)
+
 
 if __name__ == "__main__":
     unittest.main()

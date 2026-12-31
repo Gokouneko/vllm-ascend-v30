@@ -106,7 +106,7 @@ async def turns(a, mode, folder, client, *, cache_salt=None, suffix=4096):
         or getattr(a, "g526", False)
         or getattr(a, "g527", False)
     ):
-        from g59_inputs import for_run
+        from g59_inputs import for_run, reuse_reply
 
         task = for_run(vars(a), a.seed, suffix)
     bg_rng = rngs["bg"]
@@ -257,7 +257,9 @@ async def turns(a, mode, folder, client, *, cache_salt=None, suffix=4096):
                     job.cancel()
             await asyncio.gather(*jobs, return_exceptions=True)
 
-        reply = task.get("reuse_bridge", append["output_ids"]) if task is not None else append["output_ids"]
+        reply = append["output_ids"]
+        if task is not None and "reuse_bridge" in task:
+            reply = reuse_reply(a.model, task, reply)
         reuse = target("reuse", 3, append_length + 128, append["prompt_ids"] + reply)
         await send(reuse)
     return rows

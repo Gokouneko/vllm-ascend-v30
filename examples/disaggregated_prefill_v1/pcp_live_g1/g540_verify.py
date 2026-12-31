@@ -46,16 +46,17 @@ def check_helpers(folder, spec, trial, append):
 def _observe(root, spec, pool, trial, residents, active, task):
     data, traces = g534_verify._observe(root, spec, pool, trial, residents, active, task)
     data[0].update(check_helpers(trial_dir(root, trial), spec, trial, data[2]["append"]))
-    if spec.get("fixed_reuse"):
+    if spec.get("fixed_reuse") or spec.get("answer_reuse"):
         result, _, turns = data
         prompt = turns["reuse"]["prompt_ids"]
         end = 8192 + trial["suffix"]
         require(
             result["readback"]["reuse_hit"] == end
             and prompt[:end] == turns["append"]["prompt_ids"]
-            and prompt[end:] == task["reuse_bridge"] + task["reuse"]
+            and prompt[end:]
+            == g59_inputs.reuse_reply(spec["model"], task, turns["append"]["output_ids"]) + task["reuse"]
             and len(prompt) == end + 128,
-            "G5.40 fixed reuse requires the full append KV and the pinned follow-up",
+            "G5.40 controlled reuse requires the full append KV and the pinned follow-up",
         )
         # Preserve the original generation diagnostic, but score leakage only on
         # the bytes actually sent after the cached prompt in this control.
@@ -64,6 +65,8 @@ def _observe(root, spec, pool, trial, residents, active, task):
             reuse_leaked=g59_inputs.contains_answer(spec["model"], prompt[end:], task["answers"]["reuse"]),
             reuse_prompt_sha256=digest(prompt),
         )
+        if spec.get("answer_reuse"):
+            result["answer_reuse"] = True
     return data, traces
 
 
@@ -92,6 +95,7 @@ def verify(root):
             helper_loads=loads,
             owner_loads=owner_loads,
             fixed_reuse=spec.get("fixed_reuse", False),
+            answer_reuse=spec.get("answer_reuse", False),
         ),
         case_details=_details,
         expected_cases=len(lengths) * len(loads) * len(owner_loads) * (1 if smoke else 6),

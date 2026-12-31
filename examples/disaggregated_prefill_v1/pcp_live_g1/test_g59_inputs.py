@@ -53,6 +53,24 @@ class TestG59Inputs(unittest.TestCase):
             self.assertEqual(len(tail), 128)
             self.assertFalse(g59_inputs.contains_answer(self.model, tail, fixed["answers"]["reuse"]))
 
+    def test_normalized_reply_uses_generated_digits_only(self):
+        spec = dict(model=self.model, g538_sweep=True, g540_load=True, answer_reuse=True)
+        task = g59_inputs.for_run(spec, 39987, 4096)
+        first, second = task["answers"]["append"], task["answers"]["reuse"]
+
+        def reply(text):
+            ids = g59_inputs.reuse_reply(self.model, task, list(map(ord, text)))
+            self.assertEqual(len(ids + task["reuse"]), 128)
+            return "".join(map(chr, ids))
+
+        self.assertEqual(reply(f" {first}. Other record {second}"), f" {first}.\n" + "-" * 23)
+        self.assertEqual(reply(f"{first}<|im_end|>{second}"), reply(first))
+        self.assertEqual(reply(f"000001 {first}"), " 000001.\n" + "-" * 23)
+        for invalid in (f"<|im_end|>{first}", "no code", "12345", "1234567", "12 3456"):
+            self.assertEqual(reply(invalid), "-" * 32)
+        with self.assertRaises(ValueError):
+            g59_inputs.for_run(dict(spec, fixed_reuse=True), 39987, 4096)
+
     def test_record_placement_and_turn_budgets(self):
         for suffix in (2048, 4096):
             coverage = {"append": set(), "reuse": set()}
